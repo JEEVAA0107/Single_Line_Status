@@ -1,0 +1,96 @@
+const SharedFilters = {
+  KEY: 'otd_shared_filters_v1',
+
+  defaults() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayStr = fmt(now);
+    const monthStartStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    return {
+      orderNo: 'All',
+      merchandiser: 'All',
+      orderTakenBy: 'All',
+      partyName: 'All',
+      fabricType: 'All',
+      designNo: 'All',
+      orderCategory: 'ALL',
+      orderSize: 'ALL',
+      dateType: 'both',
+      fromDate: monthStartStr,
+      toDate: todayStr
+    };
+  },
+
+  load() {
+    const base = this.defaults();
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw);
+      return { ...base, ...parsed };
+    } catch {
+      return base;
+    }
+  },
+
+  save(filters) {
+    if (!filters) return;
+    try {
+      const clean = {
+        orderNo: filters.orderNo || 'All',
+        merchandiser: filters.merchandiser || 'All',
+        orderTakenBy: filters.orderTakenBy || 'All',
+        partyName: filters.partyName || 'All',
+        fabricType: filters.fabricType || 'All',
+        designNo: filters.designNo || 'All',
+        orderCategory: filters.orderCategory || 'ALL',
+        orderSize: filters.orderSize || 'ALL',
+        dateType: filters.dateType || 'both',
+        fromDate: filters.fromDate || '',
+        toDate: filters.toDate || ''
+      };
+      localStorage.setItem(this.KEY, JSON.stringify(clean));
+    } catch {}
+  },
+
+  reset() {
+    const d = this.defaults();
+    this.save(d);
+    return d;
+  },
+
+  appendParams(params, f) {
+    if (!f) return params;
+    if (f.orderNo && f.orderNo !== 'All') params.set('orderNo', f.orderNo);
+    if (f.merchandiser && f.merchandiser !== 'All') params.set('merchandiser', f.merchandiser);
+    if (f.orderTakenBy && f.orderTakenBy !== 'All') params.set('orderTakenBy', f.orderTakenBy);
+    if (f.partyName && f.partyName !== 'All') params.set('partyName', f.partyName);
+    if (f.fabricType && f.fabricType !== 'All') params.set('fabricType', f.fabricType);
+    if (f.designNo && f.designNo !== 'All') params.set('designNo', f.designNo);
+    if (f.orderCategory && f.orderCategory !== 'ALL') params.set('orderCategory', f.orderCategory);
+    if (f.orderSize && f.orderSize !== 'ALL') params.set('orderSize', f.orderSize);
+    if (f.dateType) params.set('dateType', f.dateType);
+    if (f.fromDate) params.set('fromDate', f.fromDate);
+    if (f.toDate) params.set('toDate', f.toDate);
+    return params;
+  },
+
+  activeTags(f) {
+    if (!f) return [];
+    const tags = [];
+    if (f.orderCategory && f.orderCategory !== 'ALL') tags.push(f.orderCategory);
+    if (f.orderSize && f.orderSize !== 'ALL') {
+      const m = { BULK: 'Bulk >500m', SAMPLE1: 'S1 0-100m', SAMPLE2: 'S2 101-500m', SAMPLE: 'Sample <=500m' };
+      tags.push(m[f.orderSize] || f.orderSize);
+    }
+    if (f.orderNo && f.orderNo !== 'All') tags.push(`#${f.orderNo}`);
+    if (f.designNo && f.designNo !== 'All') tags.push(f.designNo);
+    if (f.orderTakenBy && f.orderTakenBy !== 'All') tags.push(f.orderTakenBy);
+    if (f.merchandiser && f.merchandiser !== 'All') tags.push(f.merchandiser);
+    if (f.partyName && f.partyName !== 'All') tags.push(f.partyName);
+    if (f.fabricType && f.fabricType !== 'All') tags.push(f.fabricType);
+    if (f.fromDate && f.toDate) tags.push(`${f.fromDate} → ${f.toDate}`);
+    return tags;
+  }
+};

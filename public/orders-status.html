@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Single-Line Order Status & Timeline Board | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=2.6">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="status-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="max-w-[1680px] mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <a href="/" onclick="StatusBoard.goDashboard(event)" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 shadow-2xs">
+          <span>←</span>
+          <span>Dashboard</span>
+        </a>
+        <div class="flex items-center gap-2 min-w-0 pl-2.5 border-l border-slate-200">
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd</h1>
+            <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold uppercase tracking-wider shrink-0">Status Board</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 bg-indigo-50/80 border border-indigo-200 rounded-lg px-2.5 py-1">
+          <span class="text-[10px] font-extrabold text-indigo-800 uppercase whitespace-nowrap">Sort:</span>
+          <select id="sort-by-days" onchange="StatusBoard.onSortChange()" class="text-[11px] font-bold text-indigo-900 bg-transparent focus:outline-none cursor-pointer">
+            <option value="overdue_desc" selected>Most Overdue First</option>
+            <option value="total_days_desc">Total Days: High to Low</option>
+            <option value="total_days_asc">Total Days: Low to High</option>
+            <option value="remaining_asc">Delivery Due Soonest</option>
+            <option value="early_saved_desc">Most Early Days Saved</option>
+            <option value="po_age_desc">Oldest PO Order First</option>
+          </select>
+        </div>
+
+        <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
+          <button type="button" data-board-preset="today" class="px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
+          <button type="button" data-board-preset="month" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]">Month</button>
+          <button type="button" data-board-preset="90d" class="px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
+          <button type="button" data-board-preset="year" class="px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+        </div>
+
+        <button type="button" onclick="StatusBoard.loadBoard({ forceRefresh: true })" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1680px] w-full mx-auto px-3 sm:px-6 py-3 flex-1 space-y-2.5">
+
+    <!-- Sticky Static Filter & Search Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 sticky top-[49px] z-30">
+      <form id="design-search-form" onsubmit="StatusBoard.onSearchSubmit(event)" class="flex flex-wrap items-center gap-1.5">
+        <div class="relative flex-1 min-w-[180px] max-w-[260px]">
+          <input id="design-search-input" list="design-datalist" type="text"
+            placeholder="Design No..."
+            class="w-full h-8 pl-2.5 pr-6 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+          <datalist id="design-datalist"></datalist>
+        </div>
+
+        <button id="btn-search-designs" type="submit" class="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
+          Search
+        </button>
+        <button type="button" onclick="StatusBoard.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
+          Clear
+        </button>
+
+        <div class="h-5 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+        <select id="board-filter-cat" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="board-filter-size" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Size</option>
+          <option value="BULK">Bulk &gt;500m</option>
+          <option value="SAMPLE1">S1 0-100m</option>
+          <option value="SAMPLE2">S2 101-500m</option>
+        </select>
+
+        <select id="board-filter-merch" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 max-w-[125px] cursor-pointer">
+          <option value="All">All Merch</option>
+        </select>
+
+        <select id="board-filter-taker" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 max-w-[125px] cursor-pointer">
+          <option value="All">All Takers</option>
+        </select>
+
+        <select id="board-filter-party" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 max-w-[145px] cursor-pointer">
+          <option value="All">All Parties</option>
+        </select>
+
+        <select id="board-filter-fabric" onchange="StatusBoard.onFilterChange()" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 max-w-[120px] cursor-pointer">
+          <option value="All">All Fabric</option>
+        </select>
+
+        <div class="h-8 flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="board-from-date" type="date" onchange="StatusBoard.onFilterChange()" class="text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none">
+          <span class="text-[10px] text-slate-400">–</span>
+          <input id="board-to-date" type="date" onchange="StatusBoard.onFilterChange()" class="text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none">
+        </div>
+
+        <button type="button" onclick="StatusBoard.resetAllFilters()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+          Reset
+        </button>
+      </form>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+        <div id="board-status-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-status-pill="ALL" onclick="StatusBoard.setStatus('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All (0)</button>
+          <button type="button" data-status-pill="OVERDUE" onclick="StatusBoard.setStatus('OVERDUE')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Overdue (0)</button>
+          <button type="button" data-status-pill="PENDING" onclick="StatusBoard.setStatus('PENDING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer">Pending (0)</button>
+          <button type="button" data-status-pill="EARLY" onclick="StatusBoard.setStatus('EARLY')" class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">Early (0)</button>
+          <button type="button" data-status-pill="ON TIME" onclick="StatusBoard.setStatus('ON TIME')" class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-700 border border-sky-200 cursor-pointer">On Time (0)</button>
+          <button type="button" data-status-pill="DELAYED" onclick="StatusBoard.setStatus('DELAYED')" class="px-2.5 py-0.5 rounded-md font-semibold bg-red-50 text-red-700 border border-red-200 cursor-pointer">Delayed (0)</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold text-slate-600">
+          <span id="board-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 / 0</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Early</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-500"></span>Done</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Late</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-indigo-500"></span>Now</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Single-Line Horizontal Order Status Board -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-slate-100 border-b border-slate-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-slate-600">
+            <tr>
+              <th class="px-3 py-2 whitespace-nowrap w-px">Design No</th>
+              <th class="px-3 py-2 whitespace-nowrap w-full">Stages</th>
+              <th class="px-2.5 py-2 whitespace-nowrap text-center w-px">Info</th>
+              <th class="px-3 py-2 whitespace-nowrap text-right w-px">Open</th>
+            </tr>
+          </thead>
+          <tbody id="status-board-tbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="4" class="px-4 py-10 text-center text-slate-400 text-xs">Loading...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="max-w-[1680px] mx-auto px-3 sm:px-6 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+    </div>
+  </footer>
+
+  <script src="/js/shared-filters.js?v=1.0"></script>
+  <script src="/js/orders-status.js?v=1.9"></script>
+</body>
+</html>

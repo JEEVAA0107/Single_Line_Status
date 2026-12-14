@@ -1,0 +1,317 @@
+const express = require('express');
+const router = express.Router();
+const {
+  getFilterOptions,
+  searchDesigns,
+  getDashboardSummary,
+  getDashboardStages,
+  getDashboardData,
+  getOrderJourney,
+  getFilteredOrders,
+  getOrdersStatusBoard
+} = require('../services/otdService');
+const { getCalendarEvents } = require('../services/calendarService');
+
+// Short fresh SWR cache (30s fresh, 90s auto-warmed) + inflight deduplication
+const cache = new Map();
+const inflight = new Map();
+
+const FILTERS_FRESH_MS = 60 * 1000;
+const FILTERS_STALE_MS = 5 * 60 * 1000;
+const DATA_FRESH_MS = 30 * 1000;
+const DATA_STALE_MS = 90 * 1000;
+
+function setCached(key, data) {
+  if (cache.size > 120) {
+    cache.delete(cache.keys().next().value);
+  }
+  cache.set(key, { data, timestamp: Date.now() });
+}
+
+async function fetchWithDedupe(key, freshMs, staleMs, loaderFn, forceRefresh = false) {
+  if (!forceRefresh) {
+    const entry = cache.get(key);
+    const age = entry ? (Date.now() - entry.timestamp) : Infinity;
+    if (entry && age <= staleMs) {
+      if (age > freshMs && !inflight.has(key)) {
+        const bg = (async () => {
+          try {
+            const d = await loaderFn();
+            setCached(key, d);
+            return d;
+          } finally {
+            inflight.delete(key);
+          }
+        })();
+        inflight.set(key, bg);
+        bg.catch(() => {});
+      }
+      return { cached: true, data: entry.data };
+    }
+    if (inflight.has(key)) {
+      const data = await inflight.get(key);
+      return { cached: true, data };
+    }
+  }
+
+  const p = (async () => {
+    try {
+      const data = await loaderFn();
+      setCached(key, data);
+      return data;
+    } finally {
+      inflight.delete(key);
+    }
+  })();
+  inflight.set(key, p);
+  const data = await p;
+  return { cached: false, data };
+}
+
+async function warmLandingCaches() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const monthStartStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+  const defaultParams = extractFilterParams({ fromDate: monthStartStr, toDate: todayStr, dateType: 'both' });
+  const keySuffix = buildDashboardKey(defaultParams);
+
+  await Promise.all([
+    fetchWithDedupe('filters_all', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFilterOptions(), true),
+    fetchWithDedupe(`summary:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+      const t0 = Date.now();
+      const data = await getDashboardSummary(defaultParams, true);
+      return { queryTimeMs: Date.now() - t0, appliedFilters: defaultParams, ...data };
+    }, true),
+    fetchWithDedupe(`stages:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+      const t0 = Date.now();
+      const data = await getDashboardStages(defaultParams, false);
+      return { queryTimeMs: Date.now() - t0, appliedFilters: defaultParams, ...data };
+    }, true)
+  ]);
+}
+
+function buildDashboardKey(params) {
+  const norm = (v) => {
+    if (!v) return '';
+    const s = String(v).trim();
+    return (s.toUpperCase() === 'ALL') ? '' : s;
+  };
+  return JSON.stringify({
+    orderNo: norm(params.orderNo),
+    fromDate: norm(params.fromDate),
+    toDate: norm(params.toDate),
+    dateType: String(params.dateType || 'both').trim().toLowerCase(),
+    merchandiser: norm(params.merchandiser),
+    orderTakenBy: norm(params.orderTakenBy),
+    partyName: norm(params.partyName),
+    designNo: norm(params.designNo),
+    designQuery: norm(params.designQuery),
+    fabricType: norm(params.fabricType),
+    orderCategory: norm(params.orderCategory).toUpperCase(),
+    orderSize: norm(params.orderSize).toUpperCase()
+  });
+}
+
+function extractFilterParams(q) {
+  return {
+    orderNo: q.orderNo,
+    fromDate: q.fromDate,
+    toDate: q.toDate,
+    dateType: q.dateType || 'both',
+    merchandiser: q.merchandiser,
+    orderTakenBy: q.orderTakenBy,
+    partyName: q.partyName,
+    designNo: q.designNo,
+    designQuery: q.designQuery,
+    fabricType: q.fabricType,
+    orderCategory: q.orderCategory || 'ALL',
+    orderSize: q.orderSize || 'ALL'
+  };
+}
+
+// 1. Filter dropdown options
+router.get('/filters', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('filters_all', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFilterOptions(), force);
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching filter options:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 2. Search Designs
+router.get('/designs', async (req, res) => {
+  try {
+    const q = req.query.q || '';
+    const results = await searchDesigns(q);
+    res.json({ success: true, data: results });
+  } catch (err) {
+    console.error('Error searching designs:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3A. Progressive Endpoint: Fast Summary KPIs, Charts, Party/Merch/Fabric & Master Orders
+router.get('/dashboard/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const cacheKey = `summary:${buildDashboardKey(queryParams)}`;
+
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+      const t0 = Date.now();
+      const data = await getDashboardSummary(queryParams, force);
+      return { queryTimeMs: Date.now() - t0, appliedFilters: queryParams, ...data };
+    }, force);
+
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error generating dashboard summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3B. Progressive Endpoint: Stage-Wise Delay Analysis, Critical Delays & Upcoming Pending
+router.get('/dashboard/stages', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const cacheKey = `stages:${buildDashboardKey(queryParams)}`;
+
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+      const t0 = Date.now();
+      const data = await getDashboardStages(queryParams, force);
+      return { queryTimeMs: Date.now() - t0, appliedFilters: queryParams, ...data };
+    }, force);
+
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error generating dashboard stages:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3. Full Dashboard Endpoint (backwards compatible)
+router.get('/dashboard', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const cacheKey = `dash:${buildDashboardKey(queryParams)}`;
+
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+      const t0 = Date.now();
+      const data = await getDashboardData(queryParams, force);
+      return { queryTimeMs: Date.now() - t0, appliedFilters: queryParams, ...data };
+    }, force);
+
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error generating dashboard data:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3C. Single-Line Order Status & Timeline Board (sorted by days + multi-design search)
+router.get('/orders/status-board', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const {
+      designQuery = '',
+      status = 'ALL',
+      sortByDays = 'overdue_desc',
+      limit = 250
+    } = req.query;
+    const cacheKey = `statusBoard:${buildDashboardKey(queryParams)}:${String(status).toUpperCase()}:${sortByDays}:${limit}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () =>
+      getOrdersStatusBoard({
+        filters: queryParams,
+        designQuery,
+        status,
+        sortByDays,
+        limit: parseInt(limit, 10) || 250,
+        forceRefresh: force
+      }), force);
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching orders status board:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 4. Order Journey / Timeline for a specific order
+router.get('/order/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Order No or Design No is required.' });
+    }
+
+    const cacheKey = `order:${String(id).trim().toLowerCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getOrderJourney(id), req.query.refresh === '1');
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `Order or Design ${id} not found.` });
+    }
+
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching order journey:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 5. Orders List filtered by status, search, and page (for interactive KPI cards)
+router.get('/orders', async (req, res) => {
+  try {
+    const {
+      status = 'ALL',
+      search = '',
+      page = 1,
+      limit = 100,
+      sortBy = 'orderNo',
+      sortDir = 'desc'
+    } = req.query;
+
+    const filters = {
+      ...extractFilterParams(req.query),
+      sortBy,
+      sortDir
+    };
+    const result = await getFilteredOrders({
+      filters,
+      status,
+      search,
+      page: parseInt(page, 10) || 1,
+      limit: limit === 'all' ? 'all' : (parseInt(limit, 10) || 100)
+    });
+
+    res.json(result);
+  } catch (err) {
+    console.error('Error fetching filtered orders:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Google Calendar Events (Read-only proxy using backend GOOGLE_CALENDAR_API_KEY & GOOGLE_CALENDAR_ID)
+router.get('/calendar/events', async (req, res) => {
+  try {
+    const { from, to, refresh } = req.query;
+    const timeMin = from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined;
+    const timeMax = to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined;
+    const data = await getCalendarEvents({
+      timeMin,
+      timeMax,
+      forceRefresh: refresh === '1'
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching Google Calendar events:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.warmLandingCaches = warmLandingCaches;
+module.exports = router;
