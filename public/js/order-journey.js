@@ -98,21 +98,70 @@ const OrderPage = {
     this.loadOrder(val, true);
   },
 
+  getCachedOrder(identifier) {
+    try {
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v1');
+      if (!raw) return null;
+      const map = JSON.parse(raw);
+      const entry = map[String(identifier).trim().toLowerCase()];
+      if (!entry || (Date.now() - (entry.ts || 0) > 5 * 60 * 1000)) return null;
+      return entry.data || null;
+    } catch {
+      return null;
+    }
+  },
+
+  saveCachedOrder(identifier, rawData) {
+    try {
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v1');
+      const map = raw ? JSON.parse(raw) : {};
+      const keys = Object.keys(map);
+      if (keys.length >= 15) {
+        delete map[keys[0]];
+      }
+      const key = String(identifier).trim().toLowerCase();
+      map[key] = { ts: Date.now(), data: rawData };
+      if (rawData?.designNo) map[String(rawData.designNo).trim().toLowerCase()] = { ts: Date.now(), data: rawData };
+      sessionStorage.setItem('otd_order_journey_swr_v1', JSON.stringify(map));
+    } catch {}
+  },
+
+  applyLoadedOrder(rawData, identifier, pushUrl) {
+    this.activeOrder = this.normalizeOrder(rawData);
+    if (pushUrl) {
+      const nextUrl = `/order.html?id=${encodeURIComponent(this.activeOrder.designNo || this.activeOrder.orderNo)}`;
+      window.history.pushState({ id: identifier }, '', nextUrl);
+    }
+    document.title = `Order #${this.activeOrder.orderNo} (${this.activeOrder.designNo}) • Order Journey`;
+    const subEl = document.getElementById('page-subtitle');
+    if (subEl) {
+      subEl.textContent = `Order #${this.activeOrder.orderNo} • ${this.activeOrder.designNo} • ${this.activeOrder.partyName}`;
+    }
+    this.renderOrderJourney(this.activeOrder);
+    this.updateNavButtons();
+  },
+
   async loadOrder(identifier, pushUrl = true) {
     this.focusedStageId = null;
     this.showRelated = false;
 
-    const container = document.getElementById('order-journey-page-content');
-    if (container) {
-      container.innerHTML = `
-        <div class="flex items-center justify-center p-16 text-slate-500 text-sm">
-          <svg class="animate-spin -ml-1 mr-3 h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
-          Loading Order Journey for ${identifier}...
-        </div>
-      `;
+    const cachedRaw = this.getCachedOrder(identifier);
+    if (cachedRaw) {
+      this.applyLoadedOrder(cachedRaw, identifier, pushUrl);
+      pushUrl = false; // URL already updated if needed
+    } else {
+      const container = document.getElementById('order-journey-page-content');
+      if (container) {
+        container.innerHTML = `
+          <div class="flex items-center justify-center p-16 text-slate-500 text-sm">
+            <svg class="animate-spin -ml-1 mr-3 h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            Loading Order Journey for ${identifier}...
+          </div>
+        `;
+      }
     }
 
     try {
@@ -120,23 +169,15 @@ const OrderPage = {
       const json = await res.json();
 
       if (json.success && json.data) {
-        this.activeOrder = this.normalizeOrder(json.data);
-        if (pushUrl) {
-          const nextUrl = `/order.html?id=${encodeURIComponent(this.activeOrder.designNo || this.activeOrder.orderNo)}`;
-          window.history.pushState({ id: identifier }, '', nextUrl);
-        }
-        document.title = `Order #${this.activeOrder.orderNo} (${this.activeOrder.designNo}) • Order Journey`;
-        const subEl = document.getElementById('page-subtitle');
-        if (subEl) {
-          subEl.textContent = `Order #${this.activeOrder.orderNo} • ${this.activeOrder.designNo} • ${this.activeOrder.partyName}`;
-        }
-        this.renderOrderJourney(this.activeOrder);
-        this.updateNavButtons();
-      } else {
+        this.saveCachedOrder(identifier, json.data);
+        this.applyLoadedOrder(json.data, identifier, pushUrl);
+      } else if (!cachedRaw) {
         this.renderError(json.error || `Order "${identifier}" not found.`);
       }
     } catch (err) {
-      this.renderError(`Failed to load order journey: ${err.message}`);
+      if (!cachedRaw) {
+        this.renderError(`Failed to load order journey: ${err.message}`);
+      }
     }
   },
 

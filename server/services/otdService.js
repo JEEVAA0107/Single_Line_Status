@@ -945,10 +945,10 @@ async function runWithConcurrency(tasks, limit = 3) {
   return out;
 }
 
-// Micro-cache + inflight sharing between /summary & /stages progressive requests (15s TTL)
+// Micro-cache + inflight sharing between /summary, /stages & /status-board (60s TTL)
 const baseRowsCache = new Map();
 const baseRowsInflight = new Map();
-const BASE_CACHE_TTL_MS = 15000;
+const BASE_CACHE_TTL_MS = 60000;
 
 /**
  * Apply stage-by-stage plan days from Dinesh_Weaving_Master.dbo.cloth_wf
@@ -1020,6 +1020,7 @@ function mergeStageMapsIntoRow(r, maps) {
  */
 async function fetchMatchedBaseRows(filters = {}, forceRefresh = false) {
   const cacheKey = getOrdersCacheKey(filters);
+  const forceKey = `force:${cacheKey}`;
   if (!forceRefresh) {
     const hit = baseRowsCache.get(cacheKey);
     if (hit && (Date.now() - hit.ts <= BASE_CACHE_TTL_MS)) {
@@ -1028,6 +1029,8 @@ async function fetchMatchedBaseRows(filters = {}, forceRefresh = false) {
     if (baseRowsInflight.has(cacheKey)) {
       return baseRowsInflight.get(cacheKey);
     }
+  } else if (baseRowsInflight.has(forceKey)) {
+    return baseRowsInflight.get(forceKey);
   }
 
   const run = async () => {
@@ -1213,12 +1216,13 @@ async function fetchMatchedBaseRows(filters = {}, forceRefresh = false) {
     return payload;
   };
 
-  if (!forceRefresh) {
-    const p = run().finally(() => baseRowsInflight.delete(cacheKey));
-    baseRowsInflight.set(cacheKey, p);
-    return p;
-  }
-  return run();
+  const p = run().finally(() => {
+    if (baseRowsInflight.get(cacheKey) === p) baseRowsInflight.delete(cacheKey);
+    if (forceRefresh && baseRowsInflight.get(forceKey) === p) baseRowsInflight.delete(forceKey);
+  });
+  baseRowsInflight.set(cacheKey, p);
+  if (forceRefresh) baseRowsInflight.set(forceKey, p);
+  return p;
 }
 
 /**
@@ -1683,7 +1687,30 @@ async function getOrderJourney(identifier) {
   const r = rows[0];
   applyClothWfPlanDays(r);
   const dn = (r.Designno || '').trim();
-  const maps = await fetchStageMapsForDesigns(dn ? [dn] : []);
+  const partyVal = (r.pnam || '').trim();
+
+  const relatedQuery = `
+    SELECT TOP 8
+      BP.refno, BP.Designno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, GRA.GRADT,
+      ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
+      BP.Fabric_type
+    FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
+    OUTER APPLY (
+      SELECT MAX(GRADt) AS GRADT
+      FROM dbo.Cloth_GRA
+      WHERE Designno = BP.Designno
+    ) GRA
+    WHERE BP.Com = 0 AND BP.pnam = @partyName AND BP.Designno <> @currentDesign
+    ORDER BY BP.refno DESC;
+  `;
+
+  const [maps, relatedRows] = await Promise.all([
+    fetchStageMapsForDesigns(dn ? [dn] : []),
+    partyVal
+      ? executeReadOnlyQuery(relatedQuery, { partyName: partyVal, currentDesign: dn })
+      : Promise.resolve([])
+  ]);
+
   const processed = processOrderRow(mergeStageMapsIntoRow(r, maps), new Date());
 
   // Attach additional ERP technical specs from BuyOrd_Posting
@@ -1702,27 +1729,7 @@ async function getOrderJourney(identifier) {
     deliveryInstructions: (r.deliveryInstructions || '').trim()
   };
 
-  // Fetch recent related orders for the same Party (excluding current Designno)
-  const partyVal = (r.pnam || '').trim();
-  if (partyVal) {
-    const relatedQuery = `
-      SELECT TOP 8
-        BP.refno, BP.Designno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, GRA.GRADT,
-        ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
-        BP.Fabric_type
-      FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-      OUTER APPLY (
-        SELECT MAX(GRADt) AS GRADT
-        FROM dbo.Cloth_GRA
-        WHERE Designno = BP.Designno
-      ) GRA
-      WHERE BP.Com = 0 AND BP.pnam = @partyName AND BP.Designno <> @currentDesign
-      ORDER BY BP.refno DESC;
-    `;
-    const relatedRows = await executeReadOnlyQuery(relatedQuery, {
-      partyName: partyVal,
-      currentDesign: (r.Designno || '').trim()
-    });
+  if (relatedRows.length > 0) {
     const todayOnly = toDateOnly(new Date());
     processed.relatedOrders = relatedRows.map(rel => {
       const pPlan = toDateOnly(rel.Pcom_dt);
@@ -2012,6 +2019,19 @@ async function getOrdersStatusBoard({
     else if (it.orderStatus === 'DELAYED') statusCounts.DELAYED++;
   }
 
+  return filterAndSortStatusBoard({
+    totalMatched: rows.length,
+    returnedCount: items.length,
+    statusCounts,
+    orders: items
+  }, status, sortByDays);
+}
+
+/**
+ * Instant in-memory filter & sort on cached Status Board payload (avoids redundant SQL queries on pill/sort clicks)
+ */
+function filterAndSortStatusBoard(boardData, status = 'ALL', sortByDays = 'overdue_desc') {
+  const items = Array.isArray(boardData?.orders) ? boardData.orders : [];
   const st = String(status || 'ALL').trim().toUpperCase();
   let filtered = items;
   if (st === 'OVERDUE') filtered = items.filter(o => o.orderStatus === 'OVERDUE');
@@ -2019,6 +2039,7 @@ async function getOrdersStatusBoard({
   else if (st === 'EARLY') filtered = items.filter(o => o.orderStatus === 'EARLY');
   else if (st === 'ON TIME' || st === 'ON_TIME') filtered = items.filter(o => o.orderStatus === 'ON TIME');
   else if (st === 'DELAYED') filtered = items.filter(o => o.orderStatus === 'DELAYED');
+  else filtered = items.slice();
 
   const sortMode = String(sortByDays || 'overdue_desc').toLowerCase();
   filtered.sort((a, b) => {
@@ -2042,7 +2063,6 @@ async function getOrdersStatusBoard({
     if (sortMode === 'po_age_desc') {
       return (b.poAgeDays - a.poAgeDays) || (b.orderNo - a.orderNo);
     }
-    // Default: Overdue / Delay days highest first, then Total Days desc
     return (b.overdueAddedDays - a.overdueAddedDays)
       || (b.orderDelayDays - a.orderDelayDays)
       || (b.effectiveTotalDays - a.effectiveTotalDays)
@@ -2050,9 +2070,9 @@ async function getOrdersStatusBoard({
   });
 
   return {
-    totalMatched: rows.length,
+    totalMatched: boardData?.totalMatched ?? items.length,
     returnedCount: filtered.length,
-    statusCounts,
+    statusCounts: boardData?.statusCounts || { ALL: items.length, OVERDUE: 0, PENDING: 0, EARLY: 0, ON_TIME: 0, DELAYED: 0 },
     orders: filtered
   };
 }
@@ -2067,6 +2087,7 @@ module.exports = {
   getOrderJourney,
   getFilteredOrders,
   getOrdersStatusBoard,
+  filterAndSortStatusBoard,
   diffDays,
   formatDate
 };

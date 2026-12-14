@@ -1,5 +1,5 @@
-require('dotenv').config();
 const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
 const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
@@ -108,10 +108,15 @@ const server = app.listen(PORT, async () => {
     if (typeof otdRoutes.warmLandingCaches === 'function') {
       const tWarm = Date.now();
       await otdRoutes.warmLandingCaches();
-      console.log(`[Startup] Pre-warmed filters, summary & stages caches in ${Date.now() - tWarm}ms.`);
+      console.log(`[Startup] Pre-warmed landing & status board caches in ${Date.now() - tWarm}ms.`);
+      let isWarming = false;
       setInterval(() => {
-        otdRoutes.warmLandingCaches().catch(err => console.error('[Cache Refresh Error]:', err.message));
-      }, 45 * 1000);
+        if (isWarming) return;
+        isWarming = true;
+        otdRoutes.warmLandingCaches()
+          .catch(err => console.error('[Cache Refresh Error]:', err.message))
+          .finally(() => { isWarming = false; });
+      }, 60 * 1000);
     }
   } catch (err) {
     console.error('[Startup Warning] Initial DB connection check:', err.message);

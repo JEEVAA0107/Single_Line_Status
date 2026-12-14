@@ -73,10 +73,10 @@ const App = {
       this.setDefaultDates('month'); // Default to current month
     }
 
-    // Clear any legacy stale localStorage cache
+    // Paint cached filter options immediately (0ms) while refreshing silently in background
+    this.applyCachedFilterOptions();
     try {
       localStorage.removeItem('otd_dash_cache_v1');
-      localStorage.removeItem('otd_filters_cache_v1');
     } catch {}
 
     // Fetch filter dropdowns, progressive dashboard endpoints & Google Calendar IN PARALLEL
@@ -85,6 +85,17 @@ const App = {
       this.fetchDashboardData(),
       this.fetchCalendarEvents(false)
     ]);
+  },
+
+  applyCachedFilterOptions() {
+    try {
+      const raw = localStorage.getItem('otd_filters_cache_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.data && (Date.now() - (parsed.ts || 0) <= 30 * 60 * 1000)) {
+        this.applyFilterOptions(parsed.data);
+      }
+    } catch {}
   },
 
   applyFilterOptions(data) {
@@ -577,16 +588,60 @@ const App = {
     return params;
   },
 
+  saveDashboardSwr(filterKey, payload) {
+    try {
+      if (!filterKey || !payload) return;
+      sessionStorage.setItem('otd_dash_swr_v2', JSON.stringify({
+        key: filterKey,
+        ts: Date.now(),
+        data: payload
+      }));
+    } catch {}
+  },
+
+  loadDashboardSwr(filterKey) {
+    try {
+      const raw = sessionStorage.getItem('otd_dash_swr_v2');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.key !== filterKey) return null;
+      if (Date.now() - (parsed.ts || 0) > 5 * 60 * 1000) return null;
+      return parsed.data || null;
+    } catch {
+      return null;
+    }
+  },
+
   /**
    * Progressive Parallel Dashboard Data Loader:
+   * 0) Instant paint from sessionStorage SWR cache (if matching filters & <5m old).
    * 1) /api/dashboard/summary renders KPIs, charts, Party/Merch/Fabric & Master Orders immediately.
    * 2) /api/dashboard/stages runs concurrently and renders stage analysis, critical delays & pending groups as soon as ready.
    */
   async fetchDashboardData(opts = {}) {
     this.saveDashboardState();
     const seq = ++this._fetchSeq;
-    this.setLoading(true);
-    this.setStagesLoading(true);
+    const baseKey = this.buildFilterQueryParams(false).toString();
+    let paintedFromSwr = false;
+
+    if (!opts.forceRefresh) {
+      const cached = this.loadDashboardSwr(baseKey);
+      if (cached) {
+        this.dashboardData = cached;
+        this.renderSummarySections();
+        if (cached.stagePerformance) {
+          this.renderStageSections();
+        }
+        const timerEl = document.getElementById('query-timer');
+        if (timerEl) timerEl.textContent = '0ms (cached)';
+        paintedFromSwr = true;
+      }
+    }
+
+    if (!paintedFromSwr) {
+      this.setLoading(true);
+      this.setStagesLoading(true);
+    }
 
     const qs = this.buildFilterQueryParams(Boolean(opts.forceRefresh)).toString();
     const sumPromise = fetch(`/api/dashboard/summary?${qs}`).then(r => r.json());
@@ -597,6 +652,7 @@ const App = {
       if (json && json.success) {
         this.dashboardData = { ...(this.dashboardData || {}), ...json };
         this.renderSummarySections();
+        this.saveDashboardSwr(baseKey, this.dashboardData);
         const timerEl = document.getElementById('query-timer');
         if (timerEl) timerEl.textContent = `${json.queryTimeMs || 15}ms`;
       } else {
@@ -613,6 +669,7 @@ const App = {
       if (json && json.success) {
         this.dashboardData = { ...(this.dashboardData || {}), ...json };
         this.renderStageSections();
+        this.saveDashboardSwr(baseKey, this.dashboardData);
       } else {
         console.error('Stages error:', json?.error);
       }

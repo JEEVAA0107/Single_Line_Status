@@ -1,5 +1,7 @@
 const StatusBoard = {
+  allOrders: [],
   orders: [],
+  totalMatched: 0,
   statusCounts: {},
   activeStatus: 'ALL',
   sortByDays: 'overdue_desc',
@@ -8,6 +10,7 @@ const StatusBoard = {
   optionsLoaded: false,
   expandedOrderKey: null,
   suggestTimer: null,
+  _loadSeq: 0,
 
   async init() {
     this.filters = typeof SharedFilters !== 'undefined' ? SharedFilters.load() : {
@@ -110,24 +113,41 @@ const StatusBoard = {
     window.location.href = `/order.html?id=${encodeURIComponent(identifier)}`;
   },
 
+  applyFilterOptionsData(d) {
+    if (!d) return;
+    const fill = (id, items, defLabel, curVal) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      sel.innerHTML = `<option value="All">${defLabel}</option>` +
+        (items || []).map(v => `<option value="${this.esc(v)}">${this.esc(v)}</option>`).join('');
+      if (curVal) sel.value = curVal;
+    };
+    fill('board-filter-merch', d.merchandisers, 'All Merch', this.filters.merchandiser);
+    fill('board-filter-taker', d.orderTakenBy, 'All Takers', this.filters.orderTakenBy);
+    fill('board-filter-party', d.parties, 'All Parties', this.filters.partyName);
+    fill('board-filter-fabric', d.fabricTypes, 'All Fabric', this.filters.fabricType);
+    this.optionsLoaded = true;
+  },
+
   async loadFilterOptions() {
+    try {
+      const cachedRaw = localStorage.getItem('otd_filters_cache_v1');
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed?.data && (Date.now() - (parsed.ts || 0) <= 30 * 60 * 1000)) {
+          this.applyFilterOptionsData(parsed.data);
+        }
+      }
+    } catch {}
+
     try {
       const res = await fetch('/api/filters');
       const json = await res.json();
       if (!json.success || !json.data) return;
-      const d = json.data;
-      const fill = (id, items, defLabel, curVal) => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        sel.innerHTML = `<option value="All">${defLabel}</option>` +
-          (items || []).map(v => `<option value="${this.esc(v)}">${this.esc(v)}</option>`).join('');
-        if (curVal) sel.value = curVal;
-      };
-      fill('board-filter-merch', d.merchandisers, 'All Merch', this.filters.merchandiser);
-      fill('board-filter-taker', d.orderTakenBy, 'All Takers', this.filters.orderTakenBy);
-      fill('board-filter-party', d.parties, 'All Parties', this.filters.partyName);
-      fill('board-filter-fabric', d.fabricTypes, 'All Fabric', this.filters.fabricType);
-      this.optionsLoaded = true;
+      this.applyFilterOptionsData(json.data);
+      try {
+        localStorage.setItem('otd_filters_cache_v1', JSON.stringify({ ts: Date.now(), data: json.data }));
+      } catch {}
     } catch {}
   },
 
@@ -239,16 +259,70 @@ const StatusBoard = {
     this.loadBoard();
   },
 
+  applyStatusAndSort() {
+    const items = Array.isArray(this.allOrders) ? this.allOrders : [];
+    const st = String(this.activeStatus || 'ALL').trim().toUpperCase();
+    let filtered = items;
+    if (st === 'OVERDUE') filtered = items.filter(o => o.orderStatus === 'OVERDUE');
+    else if (st === 'PENDING') filtered = items.filter(o => o.orderStatus === 'PENDING' || o.orderStatus === 'OVERDUE');
+    else if (st === 'EARLY') filtered = items.filter(o => o.orderStatus === 'EARLY');
+    else if (st === 'ON TIME' || st === 'ON_TIME') filtered = items.filter(o => o.orderStatus === 'ON TIME');
+    else if (st === 'DELAYED') filtered = items.filter(o => o.orderStatus === 'DELAYED');
+    else filtered = items.slice();
+
+    const sortMode = String(this.sortByDays || 'overdue_desc').toLowerCase();
+    filtered.sort((a, b) => {
+      if (sortMode === 'total_days_desc') {
+        return (b.effectiveTotalDays - a.effectiveTotalDays) || (b.overdueAddedDays - a.overdueAddedDays) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'total_days_asc') {
+        return (a.effectiveTotalDays - b.effectiveTotalDays) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'remaining_asc') {
+        const aDone = a.orderStatus === 'EARLY' || a.orderStatus === 'ON TIME' || a.orderStatus === 'DELAYED';
+        const bDone = b.orderStatus === 'EARLY' || b.orderStatus === 'ON TIME' || b.orderStatus === 'DELAYED';
+        if (aDone !== bDone) return aDone ? 1 : -1;
+        const aScore = a.overdueAddedDays > 0 ? -a.overdueAddedDays : a.orderDaysRemaining;
+        const bScore = b.overdueAddedDays > 0 ? -b.overdueAddedDays : b.orderDaysRemaining;
+        return (aScore - bScore) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'early_saved_desc') {
+        return (b.earlyRemainingDays - a.earlyRemainingDays) || (a.overdueAddedDays - b.overdueAddedDays) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'po_age_desc') {
+        return (b.poAgeDays - a.poAgeDays) || (b.orderNo - a.orderNo);
+      }
+      return (b.overdueAddedDays - a.overdueAddedDays)
+        || (b.orderDelayDays - a.orderDelayDays)
+        || (b.effectiveTotalDays - a.effectiveTotalDays)
+        || (b.orderNo - a.orderNo);
+    });
+
+    this.orders = filtered;
+  },
+
   setStatus(status) {
     this.activeStatus = status || 'ALL';
     this.updateStatusPills();
-    this.loadBoard();
+    if (this.allOrders.length > 0) {
+      this.applyStatusAndSort();
+      this.renderTable({ totalMatched: this.totalMatched });
+      this.saveBoardState();
+    } else {
+      this.loadBoard();
+    }
   },
 
   onSortChange() {
     const sel = document.getElementById('sort-by-days');
     this.sortByDays = sel ? sel.value : 'overdue_desc';
-    this.loadBoard();
+    if (this.allOrders.length > 0) {
+      this.applyStatusAndSort();
+      this.renderTable({ totalMatched: this.totalMatched });
+      this.saveBoardState();
+    } else {
+      this.loadBoard();
+    }
   },
 
   updateStatusPills() {
@@ -287,52 +361,96 @@ const StatusBoard = {
     if (bar) bar.classList.toggle('hidden', !show);
   },
 
+  applyBoardPayload(json, isFromSwr = false) {
+    this.allOrders = json.orders || [];
+    this.totalMatched = json.totalMatched || this.allOrders.length;
+    this.statusCounts = json.statusCounts || {};
+    this.applyStatusAndSort();
+    this.updateStatusPills();
+    this.renderTable({ totalMatched: this.totalMatched });
+    if (!isFromSwr) {
+      this.saveBoardState();
+    }
+    if (this._pendingScrollY) {
+      const y = this._pendingScrollY;
+      this._pendingScrollY = 0;
+      setTimeout(() => window.scrollTo(0, y), 60);
+    }
+  },
+
   async loadBoard({ forceRefresh = false } = {}) {
-    this.setLoading(true);
+    const seq = ++this._loadSeq;
+    const sortEl = document.getElementById('sort-by-days');
+    const searchEl = document.getElementById('design-search-input');
+
+    this.sortByDays = sortEl ? sortEl.value : this.sortByDays;
+    this.designQuery = searchEl ? searchEl.value.trim() : this.designQuery;
+
+    const baseParams = new URLSearchParams({
+      status: 'ALL',
+      sortByDays: 'overdue_desc',
+      limit: '250'
+    });
+    if (typeof SharedFilters !== 'undefined') {
+      SharedFilters.appendParams(baseParams, this.filters);
+    }
+    if (this.designQuery) {
+      baseParams.set('designQuery', this.designQuery);
+    }
+    const swrKey = baseParams.toString();
+
+    let paintedFromSwr = false;
+    if (!forceRefresh) {
+      try {
+        const raw = sessionStorage.getItem('otd_status_board_swr_v1');
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && cached.key === swrKey && (Date.now() - (cached.ts || 0) <= 5 * 60 * 1000) && cached.data) {
+            this.applyBoardPayload(cached.data, true);
+            paintedFromSwr = true;
+          }
+        }
+      } catch {}
+    }
+
+    if (!paintedFromSwr) {
+      this.setLoading(true);
+    }
+
     try {
-      const sortEl = document.getElementById('sort-by-days');
-      const searchEl = document.getElementById('design-search-input');
+      const reqParams = new URLSearchParams(swrKey);
+      if (forceRefresh) reqParams.set('refresh', '1');
 
-      this.sortByDays = sortEl ? sortEl.value : this.sortByDays;
-      this.designQuery = searchEl ? searchEl.value.trim() : this.designQuery;
-
-      const params = new URLSearchParams({
-        status: this.activeStatus,
-        sortByDays: this.sortByDays,
-        limit: '250'
-      });
-      if (typeof SharedFilters !== 'undefined') {
-        SharedFilters.appendParams(params, this.filters);
-      }
-      if (this.designQuery) {
-        params.set('designQuery', this.designQuery);
-      }
-      if (forceRefresh) params.set('refresh', '1');
-
-      const res = await fetch(`/api/orders/status-board?${params.toString()}`);
+      const res = await fetch(`/api/orders/status-board?${reqParams.toString()}`);
       const json = await res.json();
+      if (seq !== this._loadSeq) return;
 
       if (!json.success) {
         throw new Error(json.error || 'Failed to load orders status board');
       }
 
-      this.orders = json.orders || [];
-      this.statusCounts = json.statusCounts || {};
-      this.updateStatusPills();
-      this.renderTable(json);
-      this.saveBoardState();
-      if (this._pendingScrollY) {
-        const y = this._pendingScrollY;
-        this._pendingScrollY = 0;
-        setTimeout(() => window.scrollTo(0, y), 60);
-      }
+      try {
+        sessionStorage.setItem('otd_status_board_swr_v1', JSON.stringify({
+          key: swrKey,
+          ts: Date.now(),
+          data: {
+            orders: json.orders || [],
+            totalMatched: json.totalMatched || 0,
+            statusCounts: json.statusCounts || {}
+          }
+        }));
+      } catch {}
+
+      this.applyBoardPayload(json, false);
     } catch (err) {
-      const tbody = document.getElementById('status-board-tbody');
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-rose-600 text-xs font-semibold">${this.esc(err.message)}</td></tr>`;
+      if (!paintedFromSwr) {
+        const tbody = document.getElementById('status-board-tbody');
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-rose-600 text-xs font-semibold">${this.esc(err.message)}</td></tr>`;
+        }
       }
     } finally {
-      this.setLoading(false);
+      if (seq === this._loadSeq) this.setLoading(false);
     }
   },
 

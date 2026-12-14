@@ -8,21 +8,22 @@ const {
   getDashboardData,
   getOrderJourney,
   getFilteredOrders,
-  getOrdersStatusBoard
+  getOrdersStatusBoard,
+  filterAndSortStatusBoard
 } = require('../services/otdService');
 const { getCalendarEvents } = require('../services/calendarService');
 
-// Short fresh SWR cache (30s fresh, 90s auto-warmed) + inflight deduplication
+// Longer SWR cache (60s fresh, 10m stale-while-revalidate, 60s background warmer) + inflight deduplication
 const cache = new Map();
 const inflight = new Map();
 
-const FILTERS_FRESH_MS = 60 * 1000;
-const FILTERS_STALE_MS = 5 * 60 * 1000;
-const DATA_FRESH_MS = 30 * 1000;
-const DATA_STALE_MS = 90 * 1000;
+const FILTERS_FRESH_MS = 5 * 60 * 1000;
+const FILTERS_STALE_MS = 30 * 60 * 1000;
+const DATA_FRESH_MS = 60 * 1000;
+const DATA_STALE_MS = 10 * 60 * 1000;
 
 function setCached(key, data) {
-  if (cache.size > 120) {
+  if (cache.size > 250) {
     cache.delete(cache.keys().next().value);
   }
   cache.set(key, { data, timestamp: Date.now() });
@@ -68,27 +69,89 @@ async function fetchWithDedupe(key, freshMs, staleMs, loaderFn, forceRefresh = f
   return { cached: false, data };
 }
 
-async function warmLandingCaches() {
-  const now = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const monthStartStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
-  const defaultParams = extractFilterParams({ fromDate: monthStartStr, toDate: todayStr, dateType: 'both' });
-  const keySuffix = buildDashboardKey(defaultParams);
+let warmPromise = null;
 
-  await Promise.all([
-    fetchWithDedupe('filters_all', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFilterOptions(), true),
-    fetchWithDedupe(`summary:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
-      const t0 = Date.now();
-      const data = await getDashboardSummary(defaultParams, true);
-      return { queryTimeMs: Date.now() - t0, appliedFilters: defaultParams, ...data };
-    }, true),
-    fetchWithDedupe(`stages:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
-      const t0 = Date.now();
-      const data = await getDashboardStages(defaultParams, false);
-      return { queryTimeMs: Date.now() - t0, appliedFilters: defaultParams, ...data };
-    }, true)
-  ]);
+async function warmPresetBundle(params, { includeBoard = true, includeStages = true } = {}) {
+  const keySuffix = buildDashboardKey(params);
+  // Step 1: Summary populates baseRowsCache so stages & statusBoard reuse matched rows with zero duplicate SQL
+  await fetchWithDedupe(`summary:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+    const t0 = Date.now();
+    const data = await getDashboardSummary(params, true);
+    return { queryTimeMs: Date.now() - t0, appliedFilters: params, ...data };
+  }, true);
+
+  const followups = [];
+  if (includeStages) {
+    followups.push(
+      fetchWithDedupe(`stages:${keySuffix}`, DATA_FRESH_MS, DATA_STALE_MS, async () => {
+        const t0 = Date.now();
+        const data = await getDashboardStages(params, false);
+        return { queryTimeMs: Date.now() - t0, appliedFilters: params, ...data };
+      }, true)
+    );
+  }
+  if (includeBoard) {
+    followups.push(
+      fetchWithDedupe(`statusBoard:${keySuffix}:250`, DATA_FRESH_MS, DATA_STALE_MS, () =>
+        getOrdersStatusBoard({
+          filters: params,
+          designQuery: '',
+          status: 'ALL',
+          sortByDays: 'overdue_desc',
+          limit: 250,
+          forceRefresh: false
+        }), true)
+    );
+  }
+  if (followups.length > 0) {
+    await Promise.all(followups);
+  }
+}
+
+async function warmLandingCaches() {
+  if (warmPromise) return warmPromise;
+  warmPromise = (async () => {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayStr = fmt(now);
+    const monthStartStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const yearStartStr = `${now.getFullYear()}-01-01`;
+    const d90Str = fmt(new Date(now.getTime() - 90 * 86400000));
+
+    const monthParams = extractFilterParams({ fromDate: monthStartStr, toDate: todayStr, dateType: 'both' });
+    const todayParams = extractFilterParams({ fromDate: todayStr, toDate: todayStr, dateType: 'both' });
+    const d90Params = extractFilterParams({ fromDate: d90Str, toDate: todayStr, dateType: 'both' });
+    const yearParams = extractFilterParams({ fromDate: yearStartStr, toDate: todayStr, dateType: 'both' });
+
+    // Critical path: Filters + Default Month (Dashboard & Status Board) ready right away
+    await Promise.all([
+      fetchWithDedupe('filters_all', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFilterOptions(), true),
+      warmPresetBundle(monthParams, { includeBoard: true, includeStages: true })
+    ]);
+
+    // Secondary presets warmed sequentially in background so switching Today / 90d / Year is instant
+    setImmediate(async () => {
+      try {
+        await warmPresetBundle(todayParams, { includeBoard: true, includeStages: true });
+        await fetchWithDedupe(`statusBoard:${buildDashboardKey(d90Params)}:250`, DATA_FRESH_MS, DATA_STALE_MS, () =>
+          getOrdersStatusBoard({
+            filters: d90Params,
+            designQuery: '',
+            status: 'ALL',
+            sortByDays: 'overdue_desc',
+            limit: 250,
+            forceRefresh: true
+          }), true);
+        await warmPresetBundle(yearParams, { includeBoard: false, includeStages: true });
+      } catch (err) {
+        console.error('[Secondary Warm Error]:', err.message);
+      }
+    });
+  })().finally(() => {
+    warmPromise = null;
+  });
+  return warmPromise;
 }
 
 function buildDashboardKey(params) {
@@ -225,17 +288,19 @@ router.get('/orders/status-board', async (req, res) => {
       sortByDays = 'overdue_desc',
       limit = 250
     } = req.query;
-    const cacheKey = `statusBoard:${buildDashboardKey(queryParams)}:${String(status).toUpperCase()}:${sortByDays}:${limit}`;
+    const parsedLimit = parseInt(limit, 10) || 250;
+    const cacheKey = `statusBoard:${buildDashboardKey(queryParams)}:${parsedLimit}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () =>
       getOrdersStatusBoard({
         filters: queryParams,
         designQuery,
-        status,
-        sortByDays,
-        limit: parseInt(limit, 10) || 250,
+        status: 'ALL',
+        sortByDays: 'overdue_desc',
+        limit: parsedLimit,
         forceRefresh: force
       }), force);
-    res.json({ success: true, cached: result.cached, ...result.data });
+    const viewPayload = filterAndSortStatusBoard(result.data, status, sortByDays);
+    res.json({ success: true, cached: result.cached, ...viewPayload });
   } catch (err) {
     console.error('Error fetching orders status board:', err);
     res.status(500).json({ success: false, error: err.message });
