@@ -2210,7 +2210,7 @@ async function getOrdersStatusBoard({
 /**
  * Instant in-memory filter & sort on cached Status Board payload (avoids redundant SQL queries on pill/sort clicks)
  */
-function filterAndSortStatusBoard(boardData, status = 'ALL', sortByDays = 'overdue_desc') {
+function filterAndSortStatusBoard(boardData, status = 'ALL', sortByDays = 'urgent_first') {
   const items = Array.isArray(boardData?.orders) ? boardData.orders : [];
   const st = String(status || 'ALL').trim().toUpperCase();
   let filtered = items;
@@ -2221,28 +2221,44 @@ function filterAndSortStatusBoard(boardData, status = 'ALL', sortByDays = 'overd
   else if (st === 'DELAYED') filtered = items.filter(o => o.orderStatus === 'DELAYED');
   else filtered = items.slice();
 
-  const sortMode = String(sortByDays || 'overdue_desc').toLowerCase();
+  const isDone = (o) => o.orderStatus === 'EARLY' || o.orderStatus === 'ON TIME' || o.orderStatus === 'DELAYED';
+  const sortMode = String(sortByDays || 'urgent_first').toLowerCase();
+
   filtered.sort((a, b) => {
-    if (sortMode === 'total_days_desc') {
-      return (b.effectiveTotalDays - a.effectiveTotalDays) || (b.overdueAddedDays - a.overdueAddedDays) || (b.orderNo - a.orderNo);
-    }
-    if (sortMode === 'total_days_asc') {
-      return (a.effectiveTotalDays - b.effectiveTotalDays) || (b.orderNo - a.orderNo);
-    }
-    if (sortMode === 'remaining_asc') {
-      const aDone = a.orderStatus === 'EARLY' || a.orderStatus === 'ON TIME' || a.orderStatus === 'DELAYED';
-      const bDone = b.orderStatus === 'EARLY' || b.orderStatus === 'ON TIME' || b.orderStatus === 'DELAYED';
+    if (sortMode === 'urgent_first' || sortMode === 'remaining_asc') {
+      const aDone = isDone(a);
+      const bDone = isDone(b);
       if (aDone !== bDone) return aDone ? 1 : -1;
-      const aScore = a.overdueAddedDays > 0 ? -a.overdueAddedDays : a.orderDaysRemaining;
-      const bScore = b.overdueAddedDays > 0 ? -b.overdueAddedDays : b.orderDaysRemaining;
-      return (aScore - bScore) || (b.orderNo - a.orderNo);
+      if (aDone && bDone) return (b.orderNo - a.orderNo);
+      const aUrg = a.overdueAddedDays > 0 ? -a.overdueAddedDays : (a.orderDaysRemaining ?? 9999);
+      const bUrg = b.overdueAddedDays > 0 ? -b.overdueAddedDays : (b.orderDaysRemaining ?? 9999);
+      const aSpan = a.totalAllocatedDays || a.effectiveTotalDays || 9999;
+      const bSpan = b.totalAllocatedDays || b.effectiveTotalDays || 9999;
+      return (aUrg - bUrg) || (aSpan - bSpan) || (b.orderNo - a.orderNo);
+    }
+    if (sortMode === 'latest_first') {
+      const aPo = a.poDateRaw ? Date.parse(a.poDateRaw) : 0;
+      const bPo = b.poDateRaw ? Date.parse(b.poDateRaw) : 0;
+      return (bPo - aPo) || (b.orderNo - a.orderNo);
+    }
+    if (sortMode === 'days_asc' || sortMode === 'total_days_asc') {
+      const aSpan = a.effectiveTotalDays || a.totalAllocatedDays || 9999;
+      const bSpan = b.effectiveTotalDays || b.totalAllocatedDays || 9999;
+      return (aSpan - bSpan) || (b.orderNo - a.orderNo);
+    }
+    if (sortMode === 'days_desc' || sortMode === 'total_days_desc') {
+      return (b.effectiveTotalDays - a.effectiveTotalDays) || (b.overdueAddedDays - a.overdueAddedDays) || (b.orderNo - a.orderNo);
     }
     if (sortMode === 'early_saved_desc') {
       return (b.earlyRemainingDays - a.earlyRemainingDays) || (a.overdueAddedDays - b.overdueAddedDays) || (b.orderNo - a.orderNo);
     }
-    if (sortMode === 'po_age_desc') {
+    if (sortMode === 'oldest_po' || sortMode === 'po_age_desc') {
+      const aDone = isDone(a);
+      const bDone = isDone(b);
+      if (aDone !== bDone) return aDone ? 1 : -1;
       return (b.poAgeDays - a.poAgeDays) || (b.orderNo - a.orderNo);
     }
+    // overdue_desc: Most Overdue / Delayed First
     return (b.overdueAddedDays - a.overdueAddedDays)
       || (b.orderDelayDays - a.orderDelayDays)
       || (b.effectiveTotalDays - a.effectiveTotalDays)

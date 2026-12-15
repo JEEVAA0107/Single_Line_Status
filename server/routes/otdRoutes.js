@@ -285,7 +285,7 @@ router.get('/orders/status-board', async (req, res) => {
     const {
       designQuery = '',
       status = 'ALL',
-      sortByDays = 'overdue_desc',
+      sortByDays = 'urgent_first',
       limit = 250
     } = req.query;
     const parsedLimit = parseInt(limit, 10) || 250;

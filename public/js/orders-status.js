@@ -4,7 +4,7 @@ const StatusBoard = {
   totalMatched: 0,
   statusCounts: {},
   activeStatus: 'ALL',
-  sortByDays: 'overdue_desc',
+  sortByDays: 'urgent_first',
   designQuery: '',
   filters: {},
   optionsLoaded: false,
@@ -104,8 +104,16 @@ const StatusBoard = {
       }
       if (s.activeStatus) this.activeStatus = s.activeStatus;
       if (s.sortByDays) {
-        this.sortByDays = s.sortByDays;
+        const legacyMap = {
+          total_days_desc: 'days_desc',
+          total_days_asc: 'days_asc',
+          remaining_asc: 'urgent_first',
+          po_age_desc: 'oldest_po'
+        };
+        const mapped = legacyMap[s.sortByDays] || s.sortByDays;
         const sel = document.getElementById('sort-by-days');
+        const hasOpt = sel && Array.from(sel.options).some(o => o.value === mapped);
+        this.sortByDays = hasOpt ? mapped : 'urgent_first';
         if (sel) sel.value = this.sortByDays;
       }
       if (s.expandedOrderKey) this.expandedOrderKey = s.expandedOrderKey;
@@ -287,26 +295,40 @@ const StatusBoard = {
     else if (st === 'DELAYED') filtered = items.filter(o => o.orderStatus === 'DELAYED');
     else filtered = items.slice();
 
-    const sortMode = String(this.sortByDays || 'overdue_desc').toLowerCase();
+    const isDone = (o) => o.orderStatus === 'EARLY' || o.orderStatus === 'ON TIME' || o.orderStatus === 'DELAYED';
+    const sortMode = String(this.sortByDays || 'urgent_first').toLowerCase();
     filtered.sort((a, b) => {
-      if (sortMode === 'total_days_desc') {
-        return (b.effectiveTotalDays - a.effectiveTotalDays) || (b.overdueAddedDays - a.overdueAddedDays) || (b.orderNo - a.orderNo);
-      }
-      if (sortMode === 'total_days_asc') {
-        return (a.effectiveTotalDays - b.effectiveTotalDays) || (b.orderNo - a.orderNo);
-      }
-      if (sortMode === 'remaining_asc') {
-        const aDone = a.orderStatus === 'EARLY' || a.orderStatus === 'ON TIME' || a.orderStatus === 'DELAYED';
-        const bDone = b.orderStatus === 'EARLY' || b.orderStatus === 'ON TIME' || b.orderStatus === 'DELAYED';
+      if (sortMode === 'urgent_first' || sortMode === 'remaining_asc') {
+        const aDone = isDone(a);
+        const bDone = isDone(b);
         if (aDone !== bDone) return aDone ? 1 : -1;
-        const aScore = a.overdueAddedDays > 0 ? -a.overdueAddedDays : a.orderDaysRemaining;
-        const bScore = b.overdueAddedDays > 0 ? -b.overdueAddedDays : b.orderDaysRemaining;
-        return (aScore - bScore) || (b.orderNo - a.orderNo);
+        if (aDone && bDone) return (b.orderNo - a.orderNo);
+        const aUrg = a.overdueAddedDays > 0 ? -a.overdueAddedDays : (a.orderDaysRemaining ?? 9999);
+        const bUrg = b.overdueAddedDays > 0 ? -b.overdueAddedDays : (b.orderDaysRemaining ?? 9999);
+        const aSpan = a.totalAllocatedDays || a.effectiveTotalDays || 9999;
+        const bSpan = b.totalAllocatedDays || b.effectiveTotalDays || 9999;
+        return (aUrg - bUrg) || (aSpan - bSpan) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'latest_first') {
+        const aPo = a.poDateRaw ? Date.parse(a.poDateRaw) : 0;
+        const bPo = b.poDateRaw ? Date.parse(b.poDateRaw) : 0;
+        return (bPo - aPo) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'days_asc' || sortMode === 'total_days_asc') {
+        const aSpan = a.effectiveTotalDays || a.totalAllocatedDays || 9999;
+        const bSpan = b.effectiveTotalDays || b.totalAllocatedDays || 9999;
+        return (aSpan - bSpan) || (b.orderNo - a.orderNo);
+      }
+      if (sortMode === 'days_desc' || sortMode === 'total_days_desc') {
+        return (b.effectiveTotalDays - a.effectiveTotalDays) || (b.overdueAddedDays - a.overdueAddedDays) || (b.orderNo - a.orderNo);
       }
       if (sortMode === 'early_saved_desc') {
         return (b.earlyRemainingDays - a.earlyRemainingDays) || (a.overdueAddedDays - b.overdueAddedDays) || (b.orderNo - a.orderNo);
       }
-      if (sortMode === 'po_age_desc') {
+      if (sortMode === 'oldest_po' || sortMode === 'po_age_desc') {
+        const aDone = isDone(a);
+        const bDone = isDone(b);
+        if (aDone !== bDone) return aDone ? 1 : -1;
         return (b.poAgeDays - a.poAgeDays) || (b.orderNo - a.orderNo);
       }
       return (b.overdueAddedDays - a.overdueAddedDays)
@@ -332,7 +354,7 @@ const StatusBoard = {
 
   onSortChange() {
     const sel = document.getElementById('sort-by-days');
-    this.sortByDays = sel ? sel.value : 'overdue_desc';
+    this.sortByDays = sel ? sel.value : 'urgent_first';
     if (this.allOrders.length > 0) {
       this.applyStatusAndSort();
       this.renderTable({ totalMatched: this.totalMatched });
