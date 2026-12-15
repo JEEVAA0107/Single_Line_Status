@@ -441,7 +441,7 @@ const StatusBoard = {
     let paintedFromSwr = false;
     if (!forceRefresh) {
       try {
-        const raw = sessionStorage.getItem('otd_status_board_swr_v1');
+        const raw = sessionStorage.getItem('otd_status_board_swr_v2');
         if (raw) {
           const cached = JSON.parse(raw);
           if (cached && cached.key === swrKey && (Date.now() - (cached.ts || 0) <= 5 * 60 * 1000) && cached.data) {
@@ -469,7 +469,7 @@ const StatusBoard = {
       }
 
       try {
-        sessionStorage.setItem('otd_status_board_swr_v1', JSON.stringify({
+        sessionStorage.setItem('otd_status_board_swr_v2', JSON.stringify({
           key: swrKey,
           ts: Date.now(),
           data: {
@@ -582,8 +582,9 @@ const StatusBoard = {
          </div>`
       : '';
 
+    const unitLbl = s.dcUnit || ((s.stageId === 'greige_yarn' || s.stageId === 'dyed_yarn') ? 'kg' : 'm');
     const msTip = msList.length === 4
-      ? ' | ' + msList.map(m => `${m.pct}% (${m.dayOffset}d): ${m.actualPctAtPoint}% DC [${m.status}]`).join(' • ')
+      ? ' | ' + msList.map(m => `${m.pct}% (${m.dayOffset}d): ${Number(m.actualQtyAtPoint || 0).toLocaleString()}/${Number(m.expectedQty || 0).toLocaleString()} ${m.unit || unitLbl} (${m.actualPctAtPoint}%) [${m.status}]`).join(' • ')
       : '';
     const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}${msTip} (Click to inspect stage)`;
     return `

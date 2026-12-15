@@ -1372,13 +1372,18 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
     const stageActDt = toDateOnly(stg.actualDateRaw);
     const stageActMs = stageActDt ? stageActDt.getTime() : null;
 
+    const dcUnit = (stg.stageId === 'greige_yarn' || stg.stageId === 'dyed_yarn') ? 'kg' : 'm';
     let effectiveTargetQty = 0;
-    if (stg.planQty !== null && Number(stg.planQty) > 0) {
-      effectiveTargetQty = Number(stg.planQty);
-    } else if (['processing_issue', 'finished_inward', 'inspection', 'dispatch'].includes(stg.stageId) && Number(order.orderQty) > 0) {
-      effectiveTargetQty = Number(order.orderQty);
-    } else if (Number(stg.actualQty) > 0) {
-      effectiveTargetQty = Number(stg.actualQty);
+    if (dcUnit === 'kg') {
+      effectiveTargetQty = (stg.planQty !== null && Number(stg.planQty) > 0) ? Number(stg.planQty) : 0;
+    } else if (stg.stageId === 'warp' || stg.stageId === 'weaving') {
+      effectiveTargetQty = (stg.planQty !== null && Number(stg.planQty) > 0)
+        ? Number(stg.planQty)
+        : (Number(order.orderQty) > 0 ? Number(order.orderQty) : 0);
+    } else {
+      effectiveTargetQty = Number(order.orderQty) > 0
+        ? Number(order.orderQty)
+        : (stg.planQty !== null && Number(stg.planQty) > 0 ? Number(stg.planQty) : 0);
     }
 
     const totalDcQty = dcEvents.length > 0
@@ -1386,22 +1391,22 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
       : (Number(stg.actualQty) || 0);
 
     const dcProgressPct = effectiveTargetQty > 0
-      ? Math.min(100, Math.round((totalDcQty / effectiveTargetQty) * 100))
+      ? Math.min(100, Math.floor((totalDcQty / effectiveTargetQty) * 100))
       : (stg.actualDateRaw ? 100 : 0);
 
     const milestones = MILESTONE_PCTS.map((pct) => {
       if (stg.isNotApplicable) {
-        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
+        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
       }
       if (stg.isBypassed) {
-        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
+        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
       }
 
       const dayOffset = Number(((stagePlanDays * pct) / 100).toFixed(1));
       const dueExactMs = stageStartMs !== null ? (stageStartMs + dayOffset * 86400000) : null;
       const dueDtOnly = dueExactMs !== null ? toDateOnly(new Date(dueExactMs)) : null;
       const dueDtMs = dueDtOnly ? dueDtOnly.getTime() : null;
-      const expectedQty = effectiveTargetQty > 0 ? Number(((effectiveTargetQty * pct) / 100).toFixed(1)) : 0;
+      const expectedQty = effectiveTargetQty > 0 ? Number(((effectiveTargetQty * pct) / 100).toFixed(2)) : 0;
 
       let cumQty = 0;
       if (dcEvents.length > 0 && dueExactMs !== null) {
@@ -1413,20 +1418,23 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
         cumQty = Number(stg.actualQty) || 0;
       }
 
-      const actualQtyAtPoint = Number(cumQty.toFixed(1));
+      const actualQtyAtPoint = Number(cumQty.toFixed(2));
+      // Floor percentage so 1249/5000 never rounds up to 25% — green only when exact split qty reached
       const actualPctAtPoint = effectiveTargetQty > 0
-        ? Math.min(100, Math.round((cumQty / effectiveTargetQty) * 100))
+        ? Math.min(100, Math.floor((cumQty / effectiveTargetQty) * 100))
         : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs ? 100 : 0);
 
-      const metWithinTolerance = pct === 100 && stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs && (effectiveTargetQty === 0 || actualPctAtPoint >= 95);
-      const isMet = metWithinTolerance || (effectiveTargetQty > 0
-        ? actualPctAtPoint >= pct
-        : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs));
+      const isMet = effectiveTargetQty > 0
+        ? (cumQty + 1e-6 >= expectedQty)
+        : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs);
 
       let mStatus = 'PENDING';
       if (isMet) {
         mStatus = 'GREEN';
-      } else if (dueDtMs !== null && (asOfMs > dueDtMs || (stageActMs !== null && stageActMs > dueDtMs))) {
+      } else if (
+        (stageActMs !== null && effectiveTargetQty > 0) ||
+        (dueDtMs !== null && (asOfMs > dueDtMs || (stageActMs !== null && stageActMs > dueDtMs)))
+      ) {
         mStatus = 'RED';
       }
 
@@ -1435,6 +1443,7 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
         dayOffset,
         dueDate: formatDate(dueDtOnly),
         dueDateRaw: dueDtOnly ? dueDtOnly.toISOString() : null,
+        unit: dcUnit,
         expectedQty,
         actualQtyAtPoint,
         actualPctAtPoint,
@@ -1442,7 +1451,9 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
       };
     });
 
-    stg.dcTargetQty = Number(effectiveTargetQty.toFixed(1));
+    stg.dcUnit = dcUnit;
+    stg.dcTargetQty = Number(effectiveTargetQty.toFixed(2));
+    stg.dcTotalQty = Number(totalDcQty.toFixed(2));
     stg.dcProgressPct = dcProgressPct;
     stg.stagePlanStartDate = stageStartMs !== null ? formatDate(toDateOnly(new Date(stageStartMs))) : '-';
     stg.milestones = milestones;
@@ -2185,6 +2196,8 @@ async function getOrdersStatusBoard({
         isBypassed: s.isBypassed,
         dcProgressPct: s.dcProgressPct || 0,
         dcTargetQty: s.dcTargetQty || 0,
+        dcTotalQty: s.dcTotalQty || 0,
+        dcUnit: s.dcUnit || ((s.stageId === 'greige_yarn' || s.stageId === 'dyed_yarn') ? 'kg' : 'm'),
         milestones: s.milestones || []
       }))
     };

@@ -237,20 +237,27 @@ const OrderPage = {
       const stageEarlyDays = s.stageEarlyDays != null ? Number(s.stageEarlyDays) : (Number(s.earlyDays) || 0);
       const stageVarianceDays = s.stageVarianceDays != null ? Number(s.stageVarianceDays) : (Number(s.varianceDays) || 0);
       const stageIsExcess = s.stageIsExcess != null ? Boolean(s.stageIsExcess) : Boolean(s.isExcess);
-      const fallbackPct = s.planQty > 0 ? Math.min(100, Math.round(((Number(s.actualQty) || 0) / Number(s.planQty)) * 100)) : (s.actualDateRaw ? 100 : 0);
+      const dcUnit = s.dcUnit || ((s.stageId === 'greige_yarn' || s.stageId === 'dyed_yarn') ? 'kg' : 'm');
+      const fallbackTarget = dcUnit === 'kg'
+        ? (Number(s.planQty) || 0)
+        : (Number(s.planQty) > 0 ? Number(s.planQty) : (Number(raw.orderQty) || 0));
+      const fallbackAct = Number(s.actualQty) || 0;
+      const fallbackPct = fallbackTarget > 0 ? Math.min(100, Math.floor((fallbackAct / fallbackTarget) * 100)) : (s.actualDateRaw ? 100 : 0);
       const milestones = (Array.isArray(s.milestones) && s.milestones.length === 4)
-        ? s.milestones
+        ? s.milestones.map(m => ({ ...m, unit: m.unit || dcUnit }))
         : [25, 50, 75, 100].map(pct => {
-            if (s.isNotApplicable) return { pct, dayOffset: 0, dueDate: '-', expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
-            if (s.isBypassed) return { pct, dayOffset: 0, dueDate: '-', expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
-            const isMet = s.actualDateRaw ? (!stageIsExcess || fallbackPct >= pct) : (fallbackPct >= pct && fallbackPct > 0);
-            const mStatus = isMet ? 'GREEN' : (s.status === 'OVERDUE' ? 'RED' : 'PENDING');
+            if (s.isNotApplicable) return { pct, dayOffset: 0, dueDate: '-', unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
+            if (s.isBypassed) return { pct, dayOffset: 0, dueDate: '-', unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
+            const expectedQty = fallbackTarget > 0 ? Number(((fallbackTarget * pct) / 100).toFixed(2)) : 0;
+            const isMet = fallbackTarget > 0 ? (fallbackAct + 1e-6 >= expectedQty) : (s.actualDateRaw && !stageIsExcess);
+            const mStatus = isMet ? 'GREEN' : ((s.status === 'OVERDUE' || (s.actualDateRaw && fallbackTarget > 0)) ? 'RED' : 'PENDING');
             return {
               pct,
               dayOffset: Number(((stagePlanDays * pct) / 100).toFixed(1)),
               dueDate: s.planDate || '-',
-              expectedQty: s.planQty ? Number(((Number(s.planQty) * pct) / 100).toFixed(1)) : 0,
-              actualQtyAtPoint: Number(s.actualQty) || 0,
+              unit: dcUnit,
+              expectedQty,
+              actualQtyAtPoint: Number(fallbackAct.toFixed(2)),
               actualPctAtPoint: fallbackPct,
               status: mStatus
             };
@@ -263,8 +270,10 @@ const OrderPage = {
         stageEarlyDays,
         stageVarianceDays,
         stageIsExcess,
+        dcUnit,
         dcProgressPct: s.dcProgressPct != null ? Number(s.dcProgressPct) : fallbackPct,
-        dcTargetQty: Number(s.dcTargetQty) || 0,
+        dcTargetQty: Number(s.dcTargetQty || fallbackTarget) || 0,
+        dcTotalQty: Number(s.dcTotalQty != null ? s.dcTotalQty : fallbackAct) || 0,
         milestones,
         prevStageName: s.prevStageName || 'Previous Stage',
         daysRemaining: Number(s.daysRemaining) || 0,
@@ -816,7 +825,8 @@ const OrderPage = {
         ? 'text-emerald-700 font-extrabold'
         : (m.status === 'RED' ? 'text-rose-700 font-extrabold' : 'text-slate-400 font-semibold');
       const mark = m.status === 'GREEN' ? '✓' : (m.status === 'RED' ? '!' : '');
-      const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): DC ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} (${m.actualPctAtPoint}%) — ${m.status === 'GREEN' ? 'On Pace' : (m.status === 'RED' ? 'DC Lagging' : 'Upcoming')}`;
+      const unitLbl = m.unit || stg.dcUnit || ((stg.stageId === 'greige_yarn' || stg.stageId === 'dyed_yarn') ? 'kg' : 'm');
+      const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): DC ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} ${unitLbl} (${m.actualPctAtPoint}%) — ${m.status === 'GREEN' ? 'Exact / On Pace' : (m.status === 'RED' ? 'Short / Lagging' : 'Upcoming')}`;
 
       if (compact) {
         return `
@@ -1126,7 +1136,8 @@ const OrderPage = {
                 const barC = m.status === 'GREEN' ? 'bg-emerald-500' : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
                 const txtC = m.status === 'GREEN' ? 'text-emerald-700' : (m.status === 'RED' ? 'text-rose-700' : 'text-slate-400');
                 const isSel = this.selectedMilestone && this.selectedMilestone.stageId === stg.stageId && this.selectedMilestone.pct === m.pct;
-                const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} (${m.actualPctAtPoint}%)`;
+                const unitLbl = m.unit || stg.dcUnit || 'm';
+                const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} ${unitLbl} (${m.actualPctAtPoint}%)`;
                 return `
                   <button type="button" onclick="OrderPage.selectMilestone(event, '${stg.stageId}', ${m.pct})" title="${tip}"
                     class="flex flex-col items-center leading-none py-0.5 rounded cursor-pointer hover:bg-white/70 ${isSel ? 'ring-1 ring-slate-900 bg-white' : ''}">
@@ -1150,11 +1161,12 @@ const OrderPage = {
         const cls = selM.status === 'GREEN'
           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
           : (selM.status === 'RED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-slate-50 border-slate-200 text-slate-700');
+        const unitLbl = selM.unit || selStg.dcUnit || 'm';
         selectedMilestoneStrip = `
           <div class="mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-2 ${cls}">
             <span><strong>${selStg.shortName} @ ${selM.pct}%</strong> (${selM.dayOffset}d • Due ${selM.dueDate})</span>
             <div class="flex items-center gap-2">
-              <span class="font-mono font-bold">DC: ${selM.actualQtyAtPoint.toLocaleString()} / ${selM.expectedQty.toLocaleString()} (${selM.actualPctAtPoint}%) — ${selM.status === 'GREEN' ? 'On Pace' : (selM.status === 'RED' ? 'DC Lagging' : 'Upcoming')}</span>
+              <span class="font-mono font-bold">DC: ${selM.actualQtyAtPoint.toLocaleString()} / ${selM.expectedQty.toLocaleString()} ${unitLbl} (${selM.actualPctAtPoint}%) — ${selM.status === 'GREEN' ? 'Exact / On Pace' : (selM.status === 'RED' ? 'Short / Lagging' : 'Upcoming')}</span>
               <button type="button" onclick="OrderPage.selectMilestone(event, '${selStg.stageId}', ${selM.pct})" class="font-extrabold opacity-70 hover:opacity-100 cursor-pointer">✕</button>
             </div>
           </div>
