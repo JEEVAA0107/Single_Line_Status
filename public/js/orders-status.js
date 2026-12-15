@@ -441,7 +441,7 @@ const StatusBoard = {
     let paintedFromSwr = false;
     if (!forceRefresh) {
       try {
-        const raw = sessionStorage.getItem('otd_status_board_swr_v2');
+        const raw = sessionStorage.getItem('otd_status_board_swr_v3');
         if (raw) {
           const cached = JSON.parse(raw);
           if (cached && cached.key === swrKey && (Date.now() - (cached.ts || 0) <= 5 * 60 * 1000) && cached.data) {
@@ -469,7 +469,7 @@ const StatusBoard = {
       }
 
       try {
-        sessionStorage.setItem('otd_status_board_swr_v2', JSON.stringify({
+        sessionStorage.setItem('otd_status_board_swr_v3', JSON.stringify({
           key: swrKey,
           ts: Date.now(),
           data: {
@@ -568,7 +568,20 @@ const StatusBoard = {
       bottomTxt = `${s.stagePlanDays}d +${s.overdueDays}`;
     }
 
-    const msList = Array.isArray(s.milestones) ? s.milestones : [];
+    const msList = (Array.isArray(s.milestones) && s.milestones.length === 4)
+      ? s.milestones
+      : [25, 50, 75, 100].map(pct => {
+          const isMet = hasAct && !(s.stageExcessDays > 0);
+          const mStatus = isMet ? 'GREEN' : (s.status === 'OVERDUE' ? 'RED' : 'PENDING');
+          return {
+            pct,
+            dayOffset: Number((((Number(s.stagePlanDays) || 0) * pct) / 100).toFixed(1)),
+            expectedQty: 0,
+            actualQtyAtPoint: 0,
+            actualPctAtPoint: hasAct ? 100 : 0,
+            status: mStatus
+          };
+        });
     const miniLineHtml = msList.length === 4
       ? `<div class="grid grid-cols-4 gap-0.5 w-full mt-0.5">
            ${msList.map(m => {

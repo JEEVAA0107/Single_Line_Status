@@ -88,10 +88,10 @@
     <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
       <form id="design-search-form" onsubmit="StatusBoard.onSearchSubmit(event)" class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
         <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[180px] lg:max-w-[260px] flex items-center gap-1.5">
-          <div class="relative flex-1">
+          <div class="relative flex-1 min-w-0">
             <input id="design-search-input" list="design-datalist" type="text"
               placeholder="Design or Order # (e.g. 12615, 12596)..."
-              class="w-full h-8 pl-2.5 pr-4 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+              class="w-full h-8 pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
             <datalist id="design-datalist"></datalist>
           </div>
           <button id="btn-search-designs" type="submit" class="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
@@ -99,6 +99,9 @@
           </button>
           <button type="button" onclick="StatusBoard.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
             Clear
+          </button>
+          <button type="button" onclick="StatusBoard.resetAllFilters()" class="lg:hidden h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+            Reset
           </button>
         </div>
 
@@ -133,13 +136,13 @@
           <option value="All">All Fabric</option>
         </select>
 
-        <div class="col-span-2 sm:col-span-3 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+        <div class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
           <input id="board-from-date" type="date" onchange="StatusBoard.onFilterChange()" class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
           <span class="text-[10px] text-slate-400 shrink-0">–</span>
           <input id="board-to-date" type="date" onchange="StatusBoard.onFilterChange()" class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
         </div>
 
-        <button type="button" onclick="StatusBoard.resetAllFilters()" class="col-span-2 sm:col-span-1 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+        <button type="button" onclick="StatusBoard.resetAllFilters()" class="hidden lg:inline-flex items-center h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
           Reset
         </button>
       </form>
@@ -203,6 +206,6 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=1.0"></script>
-  <script src="/js/orders-status.js?v=2.7"></script>
+  <script src="/js/orders-status.js?v=2.8"></script>
 </body>
 </html>
