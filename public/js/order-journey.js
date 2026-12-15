@@ -1161,10 +1161,10 @@ const OrderPage = {
         const meta = this.getStageVisualMeta(stg);
         if (stg.isNotApplicable || stg.isBypassed) {
           return `
-            <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-3 py-2 border-b border-slate-100 opacity-60">
-              <div class="col-span-3 text-xs font-semibold text-slate-500 truncate">${stg.shortName}</div>
-              <div class="col-span-7 text-[11px] text-slate-400 italic">${stg.isBypassed ? 'Bypassed (Later stage / Dispatch completed)' : `Not applicable for ${order.fabricType || 'this fabric'}`}</div>
-              <div class="col-span-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] font-bold badge-na">${stg.status}</span></div>
+            <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-2 sm:gap-3 py-2 border-b border-slate-100 opacity-60">
+              <div class="col-span-5 sm:col-span-3 text-xs font-semibold text-slate-500 truncate">${stg.shortName}</div>
+              <div class="col-span-4 sm:col-span-7 text-[10.5px] sm:text-[11px] text-slate-400 italic truncate">${stg.isBypassed ? 'Bypassed (Later stage / Dispatch completed)' : `Not applicable for ${order.fabricType || 'this fabric'}`}</div>
+              <div class="col-span-3 sm:col-span-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] font-bold badge-na">${stg.status}</span></div>
             </div>
           `;
         }
@@ -1177,12 +1177,12 @@ const OrderPage = {
           : 0;
 
         return `
-          <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-3 py-2 border-b border-slate-100 transition-colors ${this.focusedStageId === stg.stageId ? 'bg-indigo-50/90 ring-2 ring-indigo-500 rounded px-2' : 'hover:bg-slate-50/60'}">
-            <div class="col-span-4 sm:col-span-3">
+          <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-2 sm:gap-3 py-2.5 sm:py-2 border-b border-slate-100 transition-colors ${this.focusedStageId === stg.stageId ? 'bg-indigo-50/90 ring-2 ring-indigo-500 rounded px-2' : 'hover:bg-slate-50/60'}">
+            <div class="col-span-12 sm:col-span-3 flex sm:block items-center justify-between gap-2">
               <div class="text-xs font-bold text-slate-800 truncate">${stg.shortName}</div>
               <div class="text-[10px] text-slate-400">Plan: ${stg.planDate} (${stg.stagePlanDays}d step)</div>
             </div>
-            <div class="col-span-6 sm:col-span-7 space-y-1">
+            <div class="col-span-9 sm:col-span-7 space-y-1">
               <div class="flex items-center gap-2">
                 <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden relative">
                   <div class="bg-indigo-400 h-full rounded-full" style="margin-left: ${planLeftPct}%; width: ${planWidthPct}%"></div>
@@ -1200,7 +1200,7 @@ const OrderPage = {
                 </span>
               </div>
             </div>
-            <div class="col-span-2 text-right">
+            <div class="col-span-3 sm:col-span-2 text-right">
               <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold ${stg.stageExcessDays > 0 ? 'badge-delayed' : (stg.stageEarlyDays > 0 ? 'badge-early' : meta.badgeClass)}">
                 ${stg.stageExcessDays > 0 ? `+${stg.stageExcessDays}d` : (stg.stageEarlyDays > 0 ? `-${stg.stageEarlyDays}d` : stg.status)}
               </span>
@@ -1359,7 +1359,7 @@ const OrderPage = {
 
     const sharedTags = (typeof SharedFilters !== 'undefined') ? SharedFilters.activeTags(SharedFilters.load()) : [];
     const staticFilterBarHtml = sharedTags.length > 0
-      ? `<div class="no-print sticky top-[52px] z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
+      ? `<div class="no-print lg:sticky lg:top-[52px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
            <div class="flex flex-wrap items-center gap-1.5">
              <span class="text-[10px] font-extrabold text-slate-400 uppercase">Filters:</span>
              ${sharedTags.map(t => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${t}</span>`).join('')}
@@ -1513,14 +1513,14 @@ const OrderPage = {
           </span>
           <span class="text-[11px] font-semibold text-slate-500">${doneStages.length}/${trackedStages.length}</span>
         </div>
-        <div class="grid grid-cols-4 lg:grid-cols-8 gap-2">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           ${pipelineStepperHtml}
         </div>
       </div>
 
       <!-- 6. View Switcher Tabs -->
       <div class="no-print flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <div class="inline-flex flex-wrap bg-slate-200/70 p-1 rounded-xl gap-1">
+        <div class="w-full sm:w-auto grid grid-cols-2 sm:inline-flex bg-slate-200/70 p-1 rounded-xl gap-1">
           <button type="button" onclick="OrderPage.switchTab('tracking')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${mode === 'tracking' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
             Live Tracking & Charts
           </button>

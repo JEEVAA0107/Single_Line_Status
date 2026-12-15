@@ -1783,7 +1783,7 @@ const App = {
     const cells = [];
 
     for (let b = 0; b < firstWeekday; b++) {
-      cells.push('<div class="h-16 sm:h-20 rounded-lg bg-slate-50/60 border border-slate-100"></div>');
+      cells.push('<div class="h-12 sm:h-20 rounded-lg bg-slate-50/60 border border-slate-100"></div>');
     }
 
     for (let d = 1; d <= daysInMonth; d++) {
@@ -1800,27 +1800,35 @@ const App = {
         : (isToday ? 'border-indigo-300 bg-sky-50/40 hover:bg-slate-50' : 'border-slate-200/80 bg-white hover:bg-slate-50');
 
       const badges = [];
+      const dots = [];
       const holList = evList.filter(e => e.source === 'holiday');
       const perList = evList.filter(e => e.source !== 'holiday');
       if (holList.length > 0) {
-        badges.push(`<div class="px-1 py-0.2 rounded bg-purple-100 text-purple-800 text-[9px] font-bold truncate" title="${holList.map(h => h.summary).join(', ')}">${holList[0].summary}</div>`);
+        badges.push(`<div class="hidden sm:block px-1 py-0.2 rounded bg-purple-100 text-purple-800 text-[9px] font-bold truncate" title="${holList.map(h => h.summary).join(', ')}">${holList[0].summary}</div>`);
+        dots.push(`<span class="w-1.5 h-1.5 rounded-full bg-purple-600"></span>`);
       }
       if (perList.length > 0) {
-        badges.push(`<div class="px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold truncate" title="${perList[0].summary}">${perList.length} Event${perList.length > 1 ? 's' : ''}</div>`);
+        badges.push(`<div class="hidden sm:block px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold truncate" title="${perList[0].summary}">${perList.length} Event${perList.length > 1 ? 's' : ''}</div>`);
+        dots.push(`<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>`);
       }
       if (dueList.length > 0) {
-        badges.push(`<div class="px-1 py-0.2 rounded ${hasOverdue ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'} text-[9px] font-bold truncate">${dueList.length} Due</div>`);
+        badges.push(`<div class="hidden sm:block px-1 py-0.2 rounded ${hasOverdue ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'} text-[9px] font-bold truncate">${dueList.length} Due</div>`);
+        dots.push(`<span class="w-1.5 h-1.5 rounded-full ${hasOverdue ? 'bg-rose-500' : 'bg-amber-500'}"></span>`);
       }
       if (dispList.length > 0) {
-        badges.push(`<div class="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold truncate">${dispList.length} Disp</div>`);
+        badges.push(`<div class="hidden sm:block px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold truncate">${dispList.length} Disp</div>`);
+        dots.push(`<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>`);
       }
 
       cells.push(`
-        <button type="button" onclick="App.selectCalendarDate('${key}')" class="h-16 sm:h-20 rounded-lg border p-1 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${cls}">
+        <button type="button" onclick="App.selectCalendarDate('${key}')" class="h-12 sm:h-20 rounded-lg border p-1 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${cls}">
           <div class="flex items-center justify-between w-full">
-            <span class="text-[11px] font-extrabold ${isToday ? 'px-1.5 py-0 rounded-full bg-indigo-600 text-white' : 'text-slate-700'}">${d}</span>
+            <span class="text-[10.5px] sm:text-[11px] font-extrabold ${isToday ? 'px-1.5 py-0 rounded-full bg-indigo-600 text-white' : 'text-slate-700'}">${d}</span>
           </div>
-          <div class="space-y-0.5 w-full overflow-hidden">${badges.join('')}</div>
+          <div class="space-y-0.5 w-full overflow-hidden">
+            ${badges.join('')}
+            ${dots.length > 0 ? `<div class="flex sm:hidden items-center gap-0.5 flex-wrap pt-0.5">${dots.join('')}</div>` : ''}
+          </div>
         </button>
       `);
     }

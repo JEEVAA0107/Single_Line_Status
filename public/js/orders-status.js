@@ -448,6 +448,10 @@ const StatusBoard = {
         if (tbody) {
           tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-rose-600 text-xs font-semibold">${this.esc(err.message)}</td></tr>`;
         }
+        const cardsEl = document.getElementById('status-board-cards');
+        if (cardsEl) {
+          cardsEl.innerHTML = `<div class="bg-white rounded-xl border border-rose-200 px-4 py-8 text-center text-rose-600 text-xs font-semibold">${this.esc(err.message)}</div>`;
+        }
       }
     } finally {
       if (seq === this._loadSeq) this.setLoading(false);
@@ -539,19 +543,24 @@ const StatusBoard = {
 
   renderTable(meta) {
     const tbody = document.getElementById('status-board-tbody');
+    const cardsEl = document.getElementById('status-board-cards');
     const metaEl = document.getElementById('board-result-meta');
-    if (!tbody) return;
 
     if (metaEl) {
       metaEl.textContent = `${this.orders.length} / ${meta.totalMatched || this.orders.length}`;
     }
 
     if (this.orders.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 text-xs">No orders</td></tr>`;
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 text-xs">No orders</td></tr>`;
+      }
+      if (cardsEl) {
+        cardsEl.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No orders</div>`;
+      }
       return;
     }
 
-    tbody.innerHTML = this.orders.map(o => {
+    const rowData = this.orders.map(o => {
       const orderKey = `${o.orderNo}|${o.designNo}`;
       const isExpanded = this.expandedOrderKey === orderKey;
       const detailUrl = `/order.html?id=${encodeURIComponent(o.designNo || o.orderNo)}`;
@@ -561,60 +570,107 @@ const StatusBoard = {
       const activeIdx = ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus) || (o.deliveryActualDate && o.deliveryActualDate !== '-')
         ? -1
         : (o.stages || []).findIndex((s, i) => i > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !this.hasStageActual(s));
-      const activeStg = activeIdx >= 0 ? o.stages[activeIdx] : null;
 
       const cardsHtml = (o.stages || []).map((s, idx) => this.getStageCardHtml(s, idx, idx === activeIdx)).join('');
-
       const hoverSummary = `${o.partyName} | ${o.fabricType || '-'} | ${(Number(o.orderQty) || 0).toLocaleString()} m | PO: ${o.poDate} -> Target: ${o.partyDeliveryPlan} | Total: ${o.effectiveTotalDays}d`;
 
-      const inspectDrawer = isExpanded ? `
-        <tr class="bg-slate-50/90 border-b border-indigo-200">
-          <td colspan="4" class="px-4 py-2">
-            <div class="flex flex-wrap items-center justify-between gap-3 text-[11px] bg-white rounded-lg border border-slate-200 px-3 py-2 shadow-2xs">
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Order</span><strong class="text-slate-900">#${this.esc(String(o.orderNo))}</strong></div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Party</span><strong class="text-slate-900">${this.esc(o.partyName || '-')}</strong></div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Fabric / Qty</span><strong class="text-slate-900">${this.esc(o.fabricType || '-')} • ${(Number(o.orderQty) || 0).toLocaleString()} m</strong></div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Merch / Taker</span><strong class="text-slate-800">${this.esc(o.merchandiser || '-')} / ${this.esc(o.orderTakenBy || '-')}</strong></div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">PO → Target</span><strong class="text-slate-900">${this.esc(o.poDate)} → ${this.esc(o.partyDeliveryPlan)}</strong></div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Target Delivery Days</span><strong class="text-slate-900">${o.poTargetDays != null ? o.poTargetDays : o.totalAllocatedDays}d</strong></div>
-              <div>
-                <span class="text-slate-400 text-[9px] uppercase font-bold block">Actual Plan Days</span>
-                <strong class="${o.overdueAddedDays > 0 ? 'text-rose-700' : (o.earlyRemainingDays > 0 ? 'text-emerald-700' : 'text-indigo-700')}">
-                  ${o.actualPlanDays > 0
-                    ? `${o.actualPlanDays}d${o.overdueAddedDays > 0 ? ` → ${o.actualPlanDays + o.overdueAddedDays}d (+${o.overdueAddedDays}d)` : (o.earlyRemainingDays > 0 ? ` (-${o.earlyRemainingDays}d saved)` : '')}`
-                    : '—'}
-                </strong>
-              </div>
-              <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Status</span><strong class="text-slate-900">${this.esc(o.orderStatus)}</strong></div>
-            </div>
-          </td>
-        </tr>
-      ` : '';
-
-      return `
-        <tr class="hover:bg-slate-50/80 transition-colors text-[11px] ${isExpanded ? 'bg-indigo-50/40' : ''}">
-          <td class="px-3 py-1.5 whitespace-nowrap">
-            <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${this.esc(o.designNo || String(o.orderNo)).replace(/'/g, "\\'")}')" class="font-mono text-xs font-extrabold text-indigo-700 hover:underline" title="${this.esc(hoverSummary)}">${this.esc(o.designNo)}</a>
-          </td>
-          <td class="px-3 py-1.5 whitespace-nowrap w-full">
-            <div class="grid grid-cols-8 gap-2 w-full min-w-[680px]">${cardsHtml}</div>
-          </td>
-          <td class="px-2.5 py-1.5 whitespace-nowrap text-center">
-            <button type="button" onclick="StatusBoard.toggleInspect('${this.esc(orderKey).replace(/'/g, "\\'")}')" title="${this.esc(hoverSummary)}"
-              class="px-2.5 py-1 rounded-md text-[10.5px] font-bold border cursor-pointer transition-colors ${isExpanded ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'}">
-              ${isExpanded ? 'Hide ▴' : 'Info ▾'}
-            </button>
-          </td>
-          <td class="px-3 py-1.5 whitespace-nowrap text-right">
-            <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${this.esc(o.designNo || String(o.orderNo)).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-bold text-[10.5px] transition-colors">
-              <span>View</span>
-              <span>→</span>
-            </a>
-          </td>
-        </tr>
-        ${inspectDrawer}
+      const infoBodyHtml = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center justify-between gap-2.5 text-[11px] bg-white rounded-lg border border-slate-200 px-3 py-2 shadow-2xs">
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Order</span><strong class="text-slate-900">#${this.esc(String(o.orderNo))}</strong></div>
+          <div class="min-w-0"><span class="text-slate-400 text-[9px] uppercase font-bold block">Party</span><strong class="text-slate-900 truncate block">${this.esc(o.partyName || '-')}</strong></div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Fabric / Qty</span><strong class="text-slate-900">${this.esc(o.fabricType || '-')} • ${(Number(o.orderQty) || 0).toLocaleString()} m</strong></div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Merch / Taker</span><strong class="text-slate-800">${this.esc(o.merchandiser || '-')} / ${this.esc(o.orderTakenBy || '-')}</strong></div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">PO → Target</span><strong class="text-slate-900">${this.esc(o.poDate)} → ${this.esc(o.partyDeliveryPlan)}</strong></div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Target Delivery Days</span><strong class="text-slate-900">${o.poTargetDays != null ? o.poTargetDays : o.totalAllocatedDays}d</strong></div>
+          <div>
+            <span class="text-slate-400 text-[9px] uppercase font-bold block">Actual Plan Days</span>
+            <strong class="${o.overdueAddedDays > 0 ? 'text-rose-700' : (o.earlyRemainingDays > 0 ? 'text-emerald-700' : 'text-indigo-700')}">
+              ${o.actualPlanDays > 0
+                ? `${o.actualPlanDays}d${o.overdueAddedDays > 0 ? ` → ${o.actualPlanDays + o.overdueAddedDays}d (+${o.overdueAddedDays}d)` : (o.earlyRemainingDays > 0 ? ` (-${o.earlyRemainingDays}d saved)` : '')}`
+                : '—'}
+            </strong>
+          </div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Status</span><strong class="text-slate-900">${this.esc(o.orderStatus)}</strong></div>
+        </div>
       `;
-    }).join('');
+
+      return { o, orderKey, isExpanded, detailUrl, cardsHtml, hoverSummary, infoBodyHtml };
+    });
+
+    if (tbody) {
+      tbody.innerHTML = rowData.map(({ o, orderKey, isExpanded, detailUrl, cardsHtml, hoverSummary, infoBodyHtml }) => {
+        const safeKey = this.esc(orderKey).replace(/'/g, "\\'");
+        const safeId = this.esc(o.designNo || String(o.orderNo)).replace(/'/g, "\\'");
+        const inspectDrawer = isExpanded ? `
+          <tr class="bg-slate-50/90 border-b border-indigo-200">
+            <td colspan="4" class="px-4 py-2">${infoBodyHtml}</td>
+          </tr>
+        ` : '';
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition-colors text-[11px] ${isExpanded ? 'bg-indigo-50/40' : ''}">
+            <td class="px-3 py-1.5 whitespace-nowrap">
+              <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs font-extrabold text-indigo-700 hover:underline" title="${this.esc(hoverSummary)}">${this.esc(o.designNo)}</a>
+            </td>
+            <td class="px-3 py-1.5 whitespace-nowrap w-full">
+              <div class="grid grid-cols-8 gap-2 w-full min-w-[680px]">${cardsHtml}</div>
+            </td>
+            <td class="px-2.5 py-1.5 whitespace-nowrap text-center">
+              <button type="button" onclick="StatusBoard.toggleInspect('${safeKey}')" title="${this.esc(hoverSummary)}"
+                class="px-2.5 py-1 rounded-md text-[10.5px] font-bold border cursor-pointer transition-colors ${isExpanded ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'}">
+                ${isExpanded ? 'Hide ▴' : 'Info ▾'}
+              </button>
+            </td>
+            <td class="px-3 py-1.5 whitespace-nowrap text-right">
+              <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-bold text-[10.5px] transition-colors">
+                <span>View</span>
+                <span>→</span>
+              </a>
+            </td>
+          </tr>
+          ${inspectDrawer}
+        `;
+      }).join('');
+    }
+
+    if (cardsEl) {
+      cardsEl.innerHTML = rowData.map(({ o, orderKey, isExpanded, detailUrl, cardsHtml, infoBodyHtml }) => {
+        const safeKey = this.esc(orderKey).replace(/'/g, "\\'");
+        const safeId = this.esc(o.designNo || String(o.orderNo)).replace(/'/g, "\\'");
+        const stCls = {
+          OVERDUE: 'bg-rose-100 text-rose-700 border-rose-200',
+          PENDING: 'bg-amber-100 text-amber-800 border-amber-200',
+          EARLY: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+          'ON TIME': 'bg-sky-100 text-sky-700 border-sky-200',
+          DELAYED: 'bg-red-100 text-red-700 border-red-200'
+        }[o.orderStatus] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+        return `
+          <div class="bg-white rounded-xl border ${isExpanded ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-slate-200'} p-2.5 shadow-2xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs sm:text-sm font-extrabold text-indigo-700 hover:underline truncate">${this.esc(o.designNo)}</a>
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border shrink-0 ${stCls}">${this.esc(o.orderStatus)}</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="StatusBoard.toggleInspect('${safeKey}')"
+                  class="px-2.5 py-1 rounded-md text-[10.5px] font-bold border cursor-pointer transition-colors ${isExpanded ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'}">
+                  ${isExpanded ? 'Hide ▴' : 'Info ▾'}
+                </button>
+                <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 font-bold text-[10.5px] transition-colors">
+                  <span>View</span>
+                  <span>→</span>
+                </a>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              ${cardsHtml}
+            </div>
+            ${isExpanded ? `<div class="pt-1">${infoBodyHtml}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
   },
 
   esc(str) {

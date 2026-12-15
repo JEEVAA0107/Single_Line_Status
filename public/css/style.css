@@ -7,6 +7,11 @@
   --pending-color: #f59e0b;
 }
 
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
