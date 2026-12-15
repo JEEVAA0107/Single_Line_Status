@@ -1535,15 +1535,12 @@ const OrderPage = {
 
     const sharedTags = (typeof SharedFilters !== 'undefined') ? SharedFilters.activeTags(SharedFilters.load()) : [];
     const staticFilterBarHtml = sharedTags.length > 0
-      ? `<div class="no-print lg:sticky lg:top-[52px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
+      ? `<div class="no-print lg:sticky lg:top-[50px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
            <div class="flex flex-wrap items-center gap-1.5">
              <span class="text-[10px] font-extrabold text-slate-400 uppercase">Filters:</span>
              ${sharedTags.map(t => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${t}</span>`).join('')}
            </div>
-           <div class="flex items-center gap-2 shrink-0">
-             <a href="/orders-status.html" class="text-emerald-700 font-bold hover:underline">Status Board</a>
-             <button type="button" onclick="OrderPage.goBack()" class="text-indigo-700 font-bold hover:underline cursor-pointer">Edit Filters</button>
-           </div>
+           <button type="button" onclick="OrderPage.goBack()" class="text-indigo-700 font-bold hover:underline cursor-pointer shrink-0">Edit</button>
          </div>`
       : '';
 
