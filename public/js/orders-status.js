@@ -469,7 +469,7 @@ const StatusBoard = {
 
   getStageCardHtml(s, idx, isCurrent) {
     const stepNo = idx + 1;
-    const baseBox = 'w-full h-[46px] box-border rounded-lg px-2 py-1 flex flex-col justify-between overflow-hidden transition-all';
+    const baseBox = 'w-full h-[60px] box-border rounded-lg px-2 py-1 flex flex-col justify-between overflow-hidden transition-all';
     const shortLabels = {
       greige_yarn: 'Greige',
       dyed_yarn: 'Dyed',
@@ -528,15 +528,35 @@ const StatusBoard = {
       bottomTxt = `${s.stagePlanDays}d +${s.overdueDays}`;
     }
 
-    const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}`;
+    const msList = Array.isArray(s.milestones) ? s.milestones : [];
+    const miniLineHtml = msList.length === 4
+      ? `<div class="grid grid-cols-4 gap-0.5 w-full mt-0.5">
+           ${msList.map(m => {
+             const barC = m.status === 'GREEN' ? 'bg-emerald-500' : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
+             const txtC = m.status === 'GREEN' ? 'text-emerald-700' : (m.status === 'RED' ? 'text-rose-700' : 'text-slate-400');
+             return `<div class="flex flex-col items-center leading-none">
+                       <span class="w-full h-1 rounded-full ${barC}"></span>
+                       <span class="text-[7px] font-extrabold mt-0.5 ${txtC}">${m.pct}</span>
+                     </div>`;
+           }).join('')}
+         </div>`
+      : '';
+
+    const msTip = msList.length === 4
+      ? ' | ' + msList.map(m => `${m.pct}% (${m.dayOffset}d): ${m.actualPctAtPoint}% DC [${m.status}]`).join(' • ')
+      : '';
+    const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}${msTip}`;
     return `
       <div class="${baseBox} ${cardCls}" title="${this.esc(tip)}">
         <div class="flex items-center justify-between gap-1 text-[8.5px] leading-none">
           <span class="font-bold opacity-70">${stepNo}</span>
           ${topTag}
         </div>
-        <div class="text-[10px] font-extrabold truncate leading-tight">${this.esc(label)}</div>
-        <div class="text-[9.5px] font-mono font-bold truncate leading-none opacity-90">${this.esc(bottomTxt)}</div>
+        <div class="flex items-center justify-between gap-1 leading-tight">
+          <span class="text-[10px] font-extrabold truncate">${this.esc(label)}</span>
+          <span class="text-[9px] font-mono font-bold shrink-0 opacity-90">${this.esc(bottomTxt)}</span>
+        </div>
+        ${miniLineHtml}
       </div>
     `;
   },

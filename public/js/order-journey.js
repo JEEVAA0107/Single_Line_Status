@@ -200,6 +200,9 @@ const OrderPage = {
         stageEarlyDays,
         stageVarianceDays,
         stageIsExcess,
+        dcProgressPct: Number(s.dcProgressPct) || 0,
+        dcTargetQty: Number(s.dcTargetQty) || 0,
+        milestones: Array.isArray(s.milestones) ? s.milestones : [],
         prevStageName: s.prevStageName || 'Previous Stage',
         daysRemaining: Number(s.daysRemaining) || 0,
         overdueDays: Number(s.overdueDays) || 0,
@@ -735,6 +738,117 @@ const OrderPage = {
   /**
    * New Default View: Live Courier / Checkpoint Tracking + Visual Delay & Qty Funnel
    */
+  buildStageMilestoneLineHtml(stg, compact = false) {
+    const ms = Array.isArray(stg.milestones) ? stg.milestones : [];
+    if (stg.isNotApplicable || stg.isBypassed || ms.length === 0) return '';
+
+    const nodesHtml = ms.map((m) => {
+      const barCls = m.status === 'GREEN'
+        ? 'bg-emerald-500'
+        : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
+      const nodeCls = m.status === 'GREEN'
+        ? 'bg-emerald-500 text-white border-emerald-600'
+        : (m.status === 'RED' ? 'bg-rose-500 text-white border-rose-600' : 'bg-white text-slate-500 border-slate-300');
+      const txtCls = m.status === 'GREEN'
+        ? 'text-emerald-700 font-extrabold'
+        : (m.status === 'RED' ? 'text-rose-700 font-extrabold' : 'text-slate-400 font-semibold');
+      const mark = m.status === 'GREEN' ? '✓' : (m.status === 'RED' ? '!' : '');
+      const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): DC ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} (${m.actualPctAtPoint}%) — ${m.status === 'GREEN' ? 'On Pace' : (m.status === 'RED' ? 'DC Lagging' : 'Upcoming')}`;
+
+      if (compact) {
+        return `
+          <div class="flex-1 flex flex-col items-center min-w-0" title="${tip}">
+            <div class="w-full flex items-center">
+              <div class="h-1.5 flex-1 rounded-l-full ${barCls}"></div>
+              <span class="w-4 h-4 rounded-full border text-[8px] font-black flex items-center justify-center shrink-0 ${nodeCls}">${mark || m.pct}</span>
+            </div>
+            <div class="w-full flex items-center justify-end pr-0.5 text-[8.5px] leading-tight mt-0.5 ${txtCls}">
+              <span>${m.pct}% (${m.dayOffset}d)</span>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex-1 flex flex-col min-w-0" title="${tip}">
+          <div class="flex items-center w-full">
+            <div class="h-2 flex-1 rounded-l-full transition-all ${barCls}"></div>
+            <span class="px-1.5 py-0.5 rounded-full border text-[9px] sm:text-[9.5px] font-black leading-none shrink-0 shadow-2xs ${nodeCls}">
+              ${mark ? `${mark} ` : ''}${m.pct}%
+            </span>
+          </div>
+          <div class="flex items-center justify-between gap-1 text-[9px] mt-1 px-0.5 ${txtCls}">
+            <span>${m.dayOffset}d</span>
+            <span class="font-mono">${m.actualPctAtPoint}%</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `<div class="flex items-start gap-0.5 w-full">${nodesHtml}</div>`;
+  },
+
+  buildAllStagesMilestoneCardHtml(order, activeStage) {
+    const rowsHtml = (order.stages || []).map((stg, idx) => {
+      const isActive = activeStage && activeStage.stageId === stg.stageId;
+      if (stg.isNotApplicable || stg.isBypassed) {
+        return `
+          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 py-2 border-b border-slate-100 last:border-b-0 opacity-55">
+            <div class="md:col-span-3 flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-500">${idx + 1}. ${stg.shortName}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold badge-na">${stg.isBypassed ? 'SKIP' : 'N/A'}</span>
+            </div>
+            <div class="md:col-span-9 text-[11px] text-slate-400 italic">${stg.isBypassed ? 'Bypassed (Direct / Next stage done)' : 'Not Required'}</div>
+          </div>
+        `;
+      }
+
+      const hasRed = (stg.milestones || []).some(m => m.status === 'RED');
+      const allGreen = (stg.milestones || []).length === 4 && stg.milestones.every(m => m.status === 'GREEN');
+      const pctBadgeCls = allGreen
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+        : (hasRed ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200');
+
+      return `
+        <div onclick="OrderPage.focusStage('${stg.stageId}')" class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 sm:gap-3 py-2.5 border-b border-slate-100 last:border-b-0 cursor-pointer hover:bg-slate-50/70 rounded-lg px-1.5 transition-colors ${isActive ? 'bg-indigo-50/40' : ''}">
+          <div class="md:col-span-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold text-slate-900 truncate">${idx + 1}. ${stg.shortName}</span>
+                ${isActive ? '<span class="px-1 py-0 rounded bg-indigo-600 text-white text-[8px] font-extrabold uppercase">NOW</span>' : ''}
+              </div>
+              <div class="text-[10px] text-slate-500 font-medium">${stg.stagePlanDays}d plan (${stg.stagePlanStartDate || order.poDate} → ${stg.planDate})</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${pctBadgeCls}">${stg.dcProgressPct || 0}% DC</span>
+          </div>
+          <div class="md:col-span-9">
+            ${this.buildStageMilestoneLineHtml(stg, false)}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 mb-3 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
+          <div>
+            <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+              8 Stages • 100% Split Line (25% / 50% / 75% / 100% DC Pace)
+            </h4>
+            <p class="text-[10.5px] text-slate-500">Every stage = 100% split by planned days (25%, 50%, 75%, 100%). Green = DC done on pace • Red = DC lagging</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold">
+            <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> DC On Pace</span>
+            <span class="flex items-center gap-1 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> DC Lagging</span>
+            <span class="flex items-center gap-1 text-slate-500"><span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span> Upcoming</span>
+          </div>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>
+    `;
+  },
+
   buildLiveTrackingTabHtml(order, activeStage, isOrderCompleted) {
     const tracked = order.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
     const maxDaysBar = Math.max(
@@ -813,6 +927,7 @@ const OrderPage = {
               <span>Act: <strong class="text-slate-700">${stg.actualDateRaw ? stg.actualDate : '—'}</strong>${stg.stageActualDays != null ? ` (${stg.stageActualDays}d)` : ''}</span>
             </div>
             ${qtyLine}
+            ${(stg.milestones && stg.milestones.length > 0) ? `<div class="mt-2 pt-1.5 border-t border-slate-100">${this.buildStageMilestoneLineHtml(stg, true)}</div>` : ''}
           </div>
         </div>
       `;
@@ -1517,6 +1632,9 @@ const OrderPage = {
           ${pipelineStepperHtml}
         </div>
       </div>
+
+      <!-- 5B. All 8 Stages 25% / 50% / 75% / 100% DC Pace Line -->
+      ${this.buildAllStagesMilestoneCardHtml(order, activeStage)}
 
       <!-- 6. View Switcher Tabs -->
       <div class="no-print flex flex-wrap items-center justify-between gap-2 mb-2.5">

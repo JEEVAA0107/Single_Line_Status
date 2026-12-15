@@ -1289,6 +1289,168 @@ async function fetchStageMapsForDesigns(designNos) {
   return maps;
 }
 
+const STAGE_DC_SOURCES = [
+  { stageId: 'greige_yarn',      table: 'dbo.Yarn_Received',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: '' },
+  { stageId: 'dyed_yarn',        table: 'dbo.Yarn_Delivery',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: "Delivery_Type = 'Dyeing' AND " },
+  { stageId: 'warp',             table: 'dbo.Sizing_SetRepHead', dnCol: 'SPNo',     qtyCol: 'TotSizMtr', dtCol: 'SetDt', extraWhere: '' },
+  { stageId: 'weaving',          table: 'dbo.Vendor_Cloth_Inw',  dnCol: 'DesignNo', qtyCol: 'Mtr',       dtCol: 'Inwdt', extraWhere: '' },
+  { stageId: 'processing_issue', table: 'dbo.Cloth_Delivery',    dnCol: 'DesignNo', qtyCol: 'Mtr',       dtCol: 'Dcdt',  extraWhere: '' },
+  { stageId: 'finished_inward',  table: 'dbo.Cloth_Pur_Inw',     dnCol: 'DesignNo', qtyCol: 'TMtr',      dtCol: 'Dcdt',  extraWhere: '' },
+  { stageId: 'inspection',       table: 'dbo.Cloth_Inw_Chk',     dnCol: 'DesignNo', qtyCol: 'okmtr',     dtCol: 'chkdt', extraWhere: '' },
+  { stageId: 'dispatch',         table: 'dbo.Cloth_GRA',         dnCol: 'Designno', qtyCol: 'Mtr',       dtCol: 'GRADt', extraWhere: '' }
+];
+
+/**
+ * Fetch per-day DC/inward entries for matched DesignNos (STRICT READ-ONLY)
+ * Returns Map<designNo, Map<stageId, Array<{ dateMs: number, qty: number }>>>
+ */
+async function fetchStageDcTimelineForDesigns(designNos) {
+  const uniqueDns = Array.from(new Set(designNos.filter(Boolean)));
+  const dcByDesign = new Map();
+  if (uniqueDns.length === 0) return dcByDesign;
+
+  const ensureStageList = (dn, stageId) => {
+    let stgMap = dcByDesign.get(dn);
+    if (!stgMap) {
+      stgMap = new Map();
+      dcByDesign.set(dn, stgMap);
+    }
+    let arr = stgMap.get(stageId);
+    if (!arr) {
+      arr = [];
+      stgMap.set(stageId, arr);
+    }
+    return arr;
+  };
+
+  const useFilteredIn = uniqueDns.length <= 900;
+  const tasks = STAGE_DC_SOURCES.map(src => async () => {
+    const rows = useFilteredIn
+      ? await queryByDesignChunks(
+          uniqueDns,
+          ph => `SELECT ${src.dnCol} AS DN, CAST(${src.dtCol} AS DATE) AS dcDate, SUM(${src.qtyCol}) AS dcQty FROM ${src.table} WHERE ${src.extraWhere}${src.dnCol} IN (${ph}) AND ${src.dtCol} IS NOT NULL GROUP BY ${src.dnCol}, CAST(${src.dtCol} AS DATE) ORDER BY CAST(${src.dtCol} AS DATE) ASC`
+        )
+      : await executeReadOnlyQuery(
+          `SELECT ${src.dnCol} AS DN, CAST(${src.dtCol} AS DATE) AS dcDate, SUM(${src.qtyCol}) AS dcQty FROM ${src.table} WHERE ${src.extraWhere}${src.dtCol} IS NOT NULL GROUP BY ${src.dnCol}, CAST(${src.dtCol} AS DATE)`
+        );
+
+    for (const r of rows) {
+      const dn = (r.DN || '').trim();
+      const dt = toDateOnly(r.dcDate);
+      if (!dn || !dt) continue;
+      ensureStageList(dn, src.stageId).push({
+        dateMs: dt.getTime(),
+        qty: Number(r.dcQty) || 0
+      });
+    }
+  });
+
+  await runWithConcurrency(tasks, 4);
+  for (const stgMap of dcByDesign.values()) {
+    for (const arr of stgMap.values()) {
+      arr.sort((a, b) => a.dateMs - b.dateMs);
+    }
+  }
+  return dcByDesign;
+}
+
+const MILESTONE_PCTS = [25, 50, 75, 100];
+
+/**
+ * Evaluate 25% / 50% / 75% / 100% time & DC checkpoints for each stage of an order
+ */
+function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) {
+  if (!order || !Array.isArray(order.stages)) return order;
+  const asOfMs = toDateOnly(asOfDate).getTime();
+
+  for (const stg of order.stages) {
+    const dcEvents = (dcStageMap && dcStageMap.get(stg.stageId)) || [];
+    const stagePlanDays = Number(stg.stagePlanDays) || 0;
+    const stageEndDt = toDateOnly(stg.planDateRaw);
+    const stageEndMs = stageEndDt ? stageEndDt.getTime() : null;
+    const stageStartMs = stageEndMs !== null ? (stageEndMs - stagePlanDays * 86400000) : null;
+    const stageActDt = toDateOnly(stg.actualDateRaw);
+    const stageActMs = stageActDt ? stageActDt.getTime() : null;
+
+    let effectiveTargetQty = 0;
+    if (stg.planQty !== null && Number(stg.planQty) > 0) {
+      effectiveTargetQty = Number(stg.planQty);
+    } else if (['processing_issue', 'finished_inward', 'inspection', 'dispatch'].includes(stg.stageId) && Number(order.orderQty) > 0) {
+      effectiveTargetQty = Number(order.orderQty);
+    } else if (Number(stg.actualQty) > 0) {
+      effectiveTargetQty = Number(stg.actualQty);
+    }
+
+    const totalDcQty = dcEvents.length > 0
+      ? dcEvents.reduce((sum, e) => sum + e.qty, 0)
+      : (Number(stg.actualQty) || 0);
+
+    const dcProgressPct = effectiveTargetQty > 0
+      ? Math.min(100, Math.round((totalDcQty / effectiveTargetQty) * 100))
+      : (stg.actualDateRaw ? 100 : 0);
+
+    const milestones = MILESTONE_PCTS.map((pct) => {
+      if (stg.isNotApplicable) {
+        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
+      }
+      if (stg.isBypassed) {
+        return { pct, dayOffset: 0, dueDate: '-', dueDateRaw: null, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
+      }
+
+      const dayOffset = Number(((stagePlanDays * pct) / 100).toFixed(1));
+      const dueExactMs = stageStartMs !== null ? (stageStartMs + dayOffset * 86400000) : null;
+      const dueDtOnly = dueExactMs !== null ? toDateOnly(new Date(dueExactMs)) : null;
+      const dueDtMs = dueDtOnly ? dueDtOnly.getTime() : null;
+      const expectedQty = effectiveTargetQty > 0 ? Number(((effectiveTargetQty * pct) / 100).toFixed(1)) : 0;
+
+      let cumQty = 0;
+      if (dcEvents.length > 0 && dueExactMs !== null) {
+        for (const ev of dcEvents) {
+          if (ev.dateMs <= dueExactMs) cumQty += ev.qty;
+          else break;
+        }
+      } else if (dcEvents.length === 0 && stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs) {
+        cumQty = Number(stg.actualQty) || 0;
+      }
+
+      const actualQtyAtPoint = Number(cumQty.toFixed(1));
+      const actualPctAtPoint = effectiveTargetQty > 0
+        ? Math.min(100, Math.round((cumQty / effectiveTargetQty) * 100))
+        : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs ? 100 : 0);
+
+      const metWithinTolerance = pct === 100 && stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs && (effectiveTargetQty === 0 || actualPctAtPoint >= 95);
+      const isMet = metWithinTolerance || (effectiveTargetQty > 0
+        ? actualPctAtPoint >= pct
+        : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs));
+
+      let mStatus = 'PENDING';
+      if (isMet) {
+        mStatus = 'GREEN';
+      } else if (dueDtMs !== null && (asOfMs > dueDtMs || (stageActMs !== null && stageActMs > dueDtMs))) {
+        mStatus = 'RED';
+      }
+
+      return {
+        pct,
+        dayOffset,
+        dueDate: formatDate(dueDtOnly),
+        dueDateRaw: dueDtOnly ? dueDtOnly.toISOString() : null,
+        expectedQty,
+        actualQtyAtPoint,
+        actualPctAtPoint,
+        status: mStatus
+      };
+    });
+
+    stg.dcTargetQty = Number(effectiveTargetQty.toFixed(1));
+    stg.dcProgressPct = dcProgressPct;
+    stg.stagePlanStartDate = stageStartMs !== null ? formatDate(toDateOnly(new Date(stageStartMs))) : '-';
+    stg.milestones = milestones;
+  }
+
+  return order;
+}
+
 /**
  * Aggregate KPIs, Delivery Distribution, Order Taken By, Monthly Trend, Party, Merch, Fabric from order list
  */
@@ -1704,14 +1866,20 @@ async function getOrderJourney(identifier) {
     ORDER BY BP.refno DESC;
   `;
 
-  const [maps, relatedRows] = await Promise.all([
+  const [maps, relatedRows, dcTimelineMap] = await Promise.all([
     fetchStageMapsForDesigns(dn ? [dn] : []),
     partyVal
       ? executeReadOnlyQuery(relatedQuery, { partyName: partyVal, currentDesign: dn })
-      : Promise.resolve([])
+      : Promise.resolve([]),
+    fetchStageDcTimelineForDesigns(dn ? [dn] : [])
   ]);
 
-  const processed = processOrderRow(mergeStageMapsIntoRow(r, maps), new Date());
+  const asOfNow = new Date();
+  const processed = attachStageMilestones(
+    processOrderRow(mergeStageMapsIntoRow(r, maps), asOfNow),
+    dcTimelineMap.get(dn) || null,
+    asOfNow
+  );
 
   // Attach additional ERP technical specs from BuyOrd_Posting
   processed.specs = {
@@ -1943,12 +2111,21 @@ async function getOrdersStatusBoard({
   const { rows } = await fetchMatchedBaseRows(effectiveFilters, forceRefresh);
   const maxFetch = effectiveFilters.designQuery ? Math.min(rows.length, 400) : Math.min(rows.length, Number(limit) || 250);
   const targetRows = rows.slice(0, maxFetch);
-  const maps = await fetchStageMapsForDesigns(targetRows.map(r => (r.Designno || '').trim()));
+  const targetDns = targetRows.map(r => (r.Designno || '').trim());
+  const [maps, dcTimelineMap] = await Promise.all([
+    fetchStageMapsForDesigns(targetDns),
+    fetchStageDcTimelineForDesigns(targetDns)
+  ]);
   const asOfDate = new Date();
   const todayOnly = toDateOnly(asOfDate);
 
   const items = targetRows.map(r => {
-    const o = processOrderRow(mergeStageMapsIntoRow(r, maps), asOfDate);
+    const dn = (r.Designno || '').trim();
+    const o = attachStageMilestones(
+      processOrderRow(mergeStageMapsIntoRow(r, maps), asOfDate),
+      dcTimelineMap.get(dn) || null,
+      asOfDate
+    );
     const poDt = toDateOnly(o.poDateRaw);
     const poAgeDays = poDt ? Math.max(0, diffDays(todayOnly, poDt)) : 0;
     const trackedStages = o.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
@@ -2005,7 +2182,10 @@ async function getOrdersStatusBoard({
         actualDate: s.actualDate,
         status: s.status,
         isNotApplicable: s.isNotApplicable,
-        isBypassed: s.isBypassed
+        isBypassed: s.isBypassed,
+        dcProgressPct: s.dcProgressPct || 0,
+        dcTargetQty: s.dcTargetQty || 0,
+        milestones: s.milestones || []
       }))
     };
   });
@@ -2088,6 +2268,7 @@ module.exports = {
   getFilteredOrders,
   getOrdersStatusBoard,
   filterAndSortStatusBoard,
+  attachStageMilestones,
   diffDays,
   formatDate
 };
