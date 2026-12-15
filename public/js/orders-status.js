@@ -262,7 +262,7 @@ const StatusBoard = {
       if (!dl || !json.success || !Array.isArray(json.data)) return;
       dl.innerHTML = json.data
         .slice(0, 25)
-        .map(d => `<option value="${this.esc(d.Designno)}">${this.esc(d.pnam || '')} (${this.esc(d.Fabric_type || '')})</option>`)
+        .map(d => `<option value="${this.esc(d.Designno)}"></option>`)
         .join('');
     } catch {
       // Ignore autocomplete errors quietly

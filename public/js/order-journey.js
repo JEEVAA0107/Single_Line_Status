@@ -123,7 +123,7 @@ const OrderPage = {
       if (!dl || !json.success || !Array.isArray(json.data)) return;
       dl.innerHTML = json.data
         .slice(0, 20)
-        .map(d => `<option value="${d.Designno}">${d.pnam || ''} (${d.Fabric_type || ''})</option>`)
+        .map(d => `<option value="${d.Designno}"></option>`)
         .join('');
     } catch {}
   },
