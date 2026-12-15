@@ -204,14 +204,33 @@ const App = {
           : 'cat-pill px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1';
       });
 
-      document.querySelectorAll('[data-date-preset]').forEach(b => {
-        b.classList.remove('bg-indigo-600', 'text-white', 'font-semibold');
-      });
+      this.syncDatePresetUI();
 
       return true;
     } catch {
       return false;
     }
+  },
+
+  syncDatePresetUI() {
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const toStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const monthStart = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`;
+    const yearStart = `${today.getFullYear()}-01-01`;
+
+    let activePreset = '';
+    if (!this.filters.fromDate && !this.filters.toDate) activePreset = 'all';
+    else if (this.filters.fromDate === toStr && this.filters.toDate === toStr) activePreset = 'today';
+    else if (this.filters.fromDate === monthStart && this.filters.toDate === toStr) activePreset = 'month';
+    else if (this.filters.fromDate === yearStart && this.filters.toDate === toStr) activePreset = 'year';
+
+    document.querySelectorAll('[data-date-preset]').forEach(b => {
+      b.classList.remove('bg-indigo-600', 'text-white', 'font-semibold');
+      if (activePreset && b.getAttribute('data-date-preset') === activePreset) {
+        b.classList.add('bg-indigo-600', 'text-white', 'font-semibold');
+      }
+    });
   },
 
   /**
@@ -306,6 +325,19 @@ const App = {
         }, 300);
       });
     }
+
+    window.addEventListener('scroll', () => {
+      const topBtn = document.getElementById('dash-scroll-top');
+      if (topBtn) topBtn.classList.toggle('hidden', window.scrollY < 350);
+    }, { passive: true });
+
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (e.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        document.getElementById('filter-design')?.focus();
+      }
+    });
   },
 
   /**
@@ -1342,8 +1374,13 @@ const App = {
     if (!orders || orders.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="12" class="px-4 py-8 text-center text-xs text-slate-400">
-            No matching orders found for selected criteria.
+          <td colspan="12" class="px-4 py-8 text-center text-xs text-slate-500">
+            <div class="flex flex-col items-center gap-2">
+              <span>No matching orders found for selected criteria.</span>
+              <button type="button" onclick="App.resetFilters()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer transition-colors">
+                Reset All Filters
+              </button>
+            </div>
           </td>
         </tr>
       `;

@@ -5,6 +5,8 @@ const OrderPage = {
   activeOrder: null,
   viewMode: 'tracking', // 'tracking' | 'matrix' | 'gantt' | 'erp'
   focusedStageId: null,
+  selectedMilestone: null, // { stageId, pct }
+  jumpSuggestTimer: null,
   showSpecs: false,
   showRelated: false,
   navList: [],
@@ -13,6 +15,12 @@ const OrderPage = {
     this.loadNavList();
     this.bindEvents();
 
+    const params = new URLSearchParams(window.location.search);
+    const stageParam = params.get('stage');
+    if (stageParam && stageParam.trim()) {
+      this.focusedStageId = stageParam.trim();
+    }
+
     const identifier = this.getOrderIdFromUrl();
     if (!identifier) {
       this.renderError('No Order Number or Design Number specified in URL.');
@@ -20,6 +28,10 @@ const OrderPage = {
     }
 
     await this.loadOrder(identifier, false);
+    if (this.focusedStageId) {
+      const el = document.getElementById(`journey-stage-${this.focusedStageId}`);
+      if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    }
   },
 
   getOrderIdFromUrl() {
@@ -50,7 +62,19 @@ const OrderPage = {
           this.jumpToOrder();
         }
       });
+      jumpInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        clearTimeout(this.jumpSuggestTimer);
+        if (val.length >= 2) {
+          this.jumpSuggestTimer = setTimeout(() => this.fetchJumpSuggestions(val), 200);
+        }
+      });
     }
+
+    window.addEventListener('scroll', () => {
+      const topBtn = document.getElementById('btn-scroll-top');
+      if (topBtn) topBtn.classList.toggle('hidden', window.scrollY < 320);
+    }, { passive: true });
 
     document.addEventListener('keydown', (e) => {
       const tag = (e.target && e.target.tagName) || '';
@@ -91,11 +115,31 @@ const OrderPage = {
     window.location.href = '/orders-status.html';
   },
 
+  async fetchJumpSuggestions(term) {
+    try {
+      const res = await fetch(`/api/designs?q=${encodeURIComponent(term)}`);
+      const json = await res.json();
+      const dl = document.getElementById('jump-design-datalist');
+      if (!dl || !json.success || !Array.isArray(json.data)) return;
+      dl.innerHTML = json.data
+        .slice(0, 20)
+        .map(d => `<option value="${d.Designno}">${d.pnam || ''} (${d.Fabric_type || ''})</option>`)
+        .join('');
+    } catch {}
+  },
+
   jumpToOrder() {
     const input = document.getElementById('quick-order-jump');
     const val = input ? input.value.trim() : '';
     if (!val) return;
     this.loadOrder(val, true);
+  },
+
+  selectMilestone(evt, stageId, pct) {
+    if (evt) evt.stopPropagation();
+    const same = this.selectedMilestone && this.selectedMilestone.stageId === stageId && this.selectedMilestone.pct === pct;
+    this.selectedMilestone = same ? null : { stageId, pct };
+    if (this.activeOrder) this.renderOrderJourney(this.activeOrder);
   },
 
   getCachedOrder(identifier) {
@@ -142,7 +186,8 @@ const OrderPage = {
   },
 
   async loadOrder(identifier, pushUrl = true) {
-    this.focusedStageId = null;
+    if (pushUrl) this.focusedStageId = null;
+    this.selectedMilestone = null;
     this.showRelated = false;
 
     const cachedRaw = this.getCachedOrder(identifier);
@@ -770,10 +815,10 @@ const OrderPage = {
       }
 
       return `
-        <div class="flex-1 flex flex-col min-w-0" title="${tip}">
+        <button type="button" onclick="OrderPage.selectMilestone(event, '${stg.stageId}', ${m.pct})" class="flex-1 flex flex-col min-w-0 text-left cursor-pointer group" title="${tip}">
           <div class="flex items-center w-full">
             <div class="h-2 flex-1 rounded-l-full transition-all ${barCls}"></div>
-            <span class="px-1.5 py-0.5 rounded-full border text-[9px] sm:text-[9.5px] font-black leading-none shrink-0 shadow-2xs ${nodeCls}">
+            <span class="px-1.5 py-0.5 rounded-full border text-[9px] sm:text-[9.5px] font-black leading-none shrink-0 shadow-2xs group-hover:scale-105 transition-transform ${nodeCls} ${(this.selectedMilestone && this.selectedMilestone.stageId === stg.stageId && this.selectedMilestone.pct === m.pct) ? 'ring-2 ring-slate-900 ring-offset-1' : ''}">
               ${mark ? `${mark} ` : ''}${m.pct}%
             </span>
           </div>
@@ -781,7 +826,7 @@ const OrderPage = {
             <span>${m.dayOffset}d</span>
             <span class="font-mono">${m.actualPctAtPoint}%</span>
           </div>
-        </div>
+        </button>
       `;
     }).join('');
 
@@ -809,21 +854,37 @@ const OrderPage = {
         ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
         : (hasRed ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200');
 
+      const selM = (this.selectedMilestone && this.selectedMilestone.stageId === stg.stageId)
+        ? (stg.milestones || []).find(m => m.pct === this.selectedMilestone.pct)
+        : null;
+      const selDetailHtml = selM ? `
+        <div class="mt-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+          selM.status === 'GREEN' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' :
+          (selM.status === 'RED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-slate-50 border-slate-200 text-slate-700')
+        }">
+          <span><strong>${stg.shortName} @ ${selM.pct}%</strong> (${selM.dayOffset}d • Due ${selM.dueDate})</span>
+          <span class="font-mono font-bold">DC: ${selM.actualQtyAtPoint.toLocaleString()} / ${selM.expectedQty.toLocaleString()} (${selM.actualPctAtPoint}%) — ${selM.status === 'GREEN' ? 'On Pace' : (selM.status === 'RED' ? 'DC Lagging' : 'Upcoming')}</span>
+        </div>
+      ` : '';
+
       return `
-        <div onclick="OrderPage.focusStage('${stg.stageId}')" class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 sm:gap-3 py-2.5 border-b border-slate-100 last:border-b-0 cursor-pointer hover:bg-slate-50/70 rounded-lg px-1.5 transition-colors ${isActive ? 'bg-indigo-50/40' : ''}">
-          <div class="md:col-span-3 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs font-extrabold text-slate-900 truncate">${idx + 1}. ${stg.shortName}</span>
-                ${isActive ? '<span class="px-1 py-0 rounded bg-indigo-600 text-white text-[8px] font-extrabold uppercase">NOW</span>' : ''}
+        <div onclick="OrderPage.focusStage('${stg.stageId}')" class="py-2.5 border-b border-slate-100 last:border-b-0 cursor-pointer hover:bg-slate-50/70 rounded-lg px-1.5 transition-colors ${isActive ? 'bg-indigo-50/40' : ''}">
+          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 sm:gap-3">
+            <div class="md:col-span-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-extrabold text-slate-900 truncate">${idx + 1}. ${stg.shortName}</span>
+                  ${isActive ? '<span class="px-1 py-0 rounded bg-indigo-600 text-white text-[8px] font-extrabold uppercase">NOW</span>' : ''}
+                </div>
+                <div class="text-[10px] text-slate-500 font-medium">${stg.stagePlanDays}d plan (${stg.stagePlanStartDate || order.poDate} → ${stg.planDate})</div>
               </div>
-              <div class="text-[10px] text-slate-500 font-medium">${stg.stagePlanDays}d plan (${stg.stagePlanStartDate || order.poDate} → ${stg.planDate})</div>
+              <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${pctBadgeCls}">${stg.dcProgressPct || 0}% DC</span>
             </div>
-            <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${pctBadgeCls}">${stg.dcProgressPct || 0}% DC</span>
+            <div class="md:col-span-9">
+              ${this.buildStageMilestoneLineHtml(stg, false)}
+            </div>
           </div>
-          <div class="md:col-span-9">
-            ${this.buildStageMilestoneLineHtml(stg, false)}
-          </div>
+          ${selDetailHtml}
         </div>
       `;
     }).join('');

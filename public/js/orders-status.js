@@ -48,6 +48,22 @@ const StatusBoard = {
       });
     });
 
+    window.addEventListener('scroll', () => {
+      const topBtn = document.getElementById('board-scroll-top');
+      if (topBtn) topBtn.classList.toggle('hidden', window.scrollY < 320);
+    }, { passive: true });
+
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (e.key === 'Escape' && this.expandedOrderKey) {
+        this.expandedOrderKey = null;
+        this.renderTable({ totalMatched: this.totalMatched || this.orders.length });
+      } else if (e.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        searchInput?.focus();
+      }
+    });
+
     const urlParams = new URLSearchParams(window.location.search);
     const qParam = urlParams.get('q') || urlParams.get('design');
     if (qParam) {
@@ -106,11 +122,12 @@ const StatusBoard = {
     window.location.href = '/';
   },
 
-  openOrder(evt, identifier) {
+  openOrder(evt, identifier, stageId = '') {
     if (evt) evt.preventDefault();
     if (!identifier) return;
     this.saveBoardState();
-    window.location.href = `/order.html?id=${encodeURIComponent(identifier)}`;
+    const stageQs = stageId ? `&stage=${encodeURIComponent(stageId)}` : '';
+    window.location.href = `/order.html?id=${encodeURIComponent(identifier)}${stageQs}`;
   },
 
   applyFilterOptionsData(d) {
@@ -467,9 +484,10 @@ const StatusBoard = {
     return Boolean(s && (s.actualDateRaw || (s.actualDate && s.actualDate !== '-')));
   },
 
-  getStageCardHtml(s, idx, isCurrent) {
+  getStageCardHtml(s, idx, isCurrent, safeOrderId = '') {
     const stepNo = idx + 1;
     const baseBox = 'w-full h-[60px] box-border rounded-lg px-2 py-1 flex flex-col justify-between overflow-hidden transition-all';
+    const clickAttr = safeOrderId ? ` onclick="StatusBoard.openOrder(event, '${safeOrderId}', '${this.esc(s.stageId)}')" style="cursor:pointer;"` : '';
     const shortLabels = {
       greige_yarn: 'Greige',
       dyed_yarn: 'Dyed',
@@ -484,7 +502,7 @@ const StatusBoard = {
 
     if (s.isNotApplicable || s.isBypassed) {
       return `
-        <div class="${baseBox} border border-dashed border-slate-200 bg-slate-50/70 text-slate-400 opacity-70" title="${this.esc(s.shortName)}: ${s.isBypassed ? 'Skipped' : 'N/A'}">
+        <div${clickAttr} class="${baseBox} border border-dashed border-slate-200 bg-slate-50/70 text-slate-400 opacity-70 hover:opacity-100" title="${this.esc(s.shortName)}: ${s.isBypassed ? 'Skipped' : 'N/A'}">
           <div class="flex items-center justify-between text-[8.5px] font-bold leading-none">
             <span>${stepNo}</span>
             <span>${s.isBypassed ? 'SKIP' : 'N/A'}</span>
@@ -545,9 +563,9 @@ const StatusBoard = {
     const msTip = msList.length === 4
       ? ' | ' + msList.map(m => `${m.pct}% (${m.dayOffset}d): ${m.actualPctAtPoint}% DC [${m.status}]`).join(' • ')
       : '';
-    const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}${msTip}`;
+    const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}${msTip} (Click to inspect stage)`;
     return `
-      <div class="${baseBox} ${cardCls}" title="${this.esc(tip)}">
+      <div${clickAttr} class="${baseBox} ${cardCls} hover:shadow-xs" title="${this.esc(tip)}">
         <div class="flex items-center justify-between gap-1 text-[8.5px] leading-none">
           <span class="font-bold opacity-70">${stepNo}</span>
           ${topTag}
@@ -571,11 +589,19 @@ const StatusBoard = {
     }
 
     if (this.orders.length === 0) {
+      const emptyAction = `
+        <div class="flex flex-col items-center justify-center gap-2 py-8 text-slate-500 text-xs">
+          <span>No matching orders found for current filters.</span>
+          <button type="button" onclick="StatusBoard.resetAllFilters()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer transition-colors">
+            Clear Filters &amp; Show All
+          </button>
+        </div>
+      `;
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 text-xs">No orders</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4">${emptyAction}</td></tr>`;
       }
       if (cardsEl) {
-        cardsEl.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No orders</div>`;
+        cardsEl.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4">${emptyAction}</div>`;
       }
       return;
     }
@@ -583,6 +609,7 @@ const StatusBoard = {
     const rowData = this.orders.map(o => {
       const orderKey = `${o.orderNo}|${o.designNo}`;
       const isExpanded = this.expandedOrderKey === orderKey;
+      const safeId = this.esc(o.designNo || String(o.orderNo)).replace(/'/g, "\\'");
       const detailUrl = `/order.html?id=${encodeURIComponent(o.designNo || o.orderNo)}`;
 
       let lastDoneIdx = -1;
@@ -591,7 +618,7 @@ const StatusBoard = {
         ? -1
         : (o.stages || []).findIndex((s, i) => i > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !this.hasStageActual(s));
 
-      const cardsHtml = (o.stages || []).map((s, idx) => this.getStageCardHtml(s, idx, idx === activeIdx)).join('');
+      const cardsHtml = (o.stages || []).map((s, idx) => this.getStageCardHtml(s, idx, idx === activeIdx, safeId)).join('');
       const hoverSummary = `${o.partyName} | ${o.fabricType || '-'} | ${(Number(o.orderQty) || 0).toLocaleString()} m | PO: ${o.poDate} -> Target: ${o.partyDeliveryPlan} | Total: ${o.effectiveTotalDays}d`;
 
       const infoBodyHtml = `
