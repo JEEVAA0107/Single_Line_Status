@@ -144,7 +144,7 @@ const OrderPage = {
 
   getCachedOrder(identifier) {
     try {
-      const raw = sessionStorage.getItem('otd_order_journey_swr_v1');
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v2');
       if (!raw) return null;
       const map = JSON.parse(raw);
       const entry = map[String(identifier).trim().toLowerCase()];
@@ -157,7 +157,7 @@ const OrderPage = {
 
   saveCachedOrder(identifier, rawData) {
     try {
-      const raw = sessionStorage.getItem('otd_order_journey_swr_v1');
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v2');
       const map = raw ? JSON.parse(raw) : {};
       const keys = Object.keys(map);
       if (keys.length >= 15) {
@@ -166,7 +166,7 @@ const OrderPage = {
       const key = String(identifier).trim().toLowerCase();
       map[key] = { ts: Date.now(), data: rawData };
       if (rawData?.designNo) map[String(rawData.designNo).trim().toLowerCase()] = { ts: Date.now(), data: rawData };
-      sessionStorage.setItem('otd_order_journey_swr_v1', JSON.stringify(map));
+      sessionStorage.setItem('otd_order_journey_swr_v2', JSON.stringify(map));
     } catch {}
   },
 
@@ -237,6 +237,24 @@ const OrderPage = {
       const stageEarlyDays = s.stageEarlyDays != null ? Number(s.stageEarlyDays) : (Number(s.earlyDays) || 0);
       const stageVarianceDays = s.stageVarianceDays != null ? Number(s.stageVarianceDays) : (Number(s.varianceDays) || 0);
       const stageIsExcess = s.stageIsExcess != null ? Boolean(s.stageIsExcess) : Boolean(s.isExcess);
+      const fallbackPct = s.planQty > 0 ? Math.min(100, Math.round(((Number(s.actualQty) || 0) / Number(s.planQty)) * 100)) : (s.actualDateRaw ? 100 : 0);
+      const milestones = (Array.isArray(s.milestones) && s.milestones.length === 4)
+        ? s.milestones
+        : [25, 50, 75, 100].map(pct => {
+            if (s.isNotApplicable) return { pct, dayOffset: 0, dueDate: '-', expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
+            if (s.isBypassed) return { pct, dayOffset: 0, dueDate: '-', expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
+            const isMet = s.actualDateRaw ? (!stageIsExcess || fallbackPct >= pct) : (fallbackPct >= pct && fallbackPct > 0);
+            const mStatus = isMet ? 'GREEN' : (s.status === 'OVERDUE' ? 'RED' : 'PENDING');
+            return {
+              pct,
+              dayOffset: Number(((stagePlanDays * pct) / 100).toFixed(1)),
+              dueDate: s.planDate || '-',
+              expectedQty: s.planQty ? Number(((Number(s.planQty) * pct) / 100).toFixed(1)) : 0,
+              actualQtyAtPoint: Number(s.actualQty) || 0,
+              actualPctAtPoint: fallbackPct,
+              status: mStatus
+            };
+          });
       return {
         ...s,
         stagePlanDays,
@@ -245,9 +263,9 @@ const OrderPage = {
         stageEarlyDays,
         stageVarianceDays,
         stageIsExcess,
-        dcProgressPct: Number(s.dcProgressPct) || 0,
+        dcProgressPct: s.dcProgressPct != null ? Number(s.dcProgressPct) : fallbackPct,
         dcTargetQty: Number(s.dcTargetQty) || 0,
-        milestones: Array.isArray(s.milestones) ? s.milestones : [],
+        milestones,
         prevStageName: s.prevStageName || 'Previous Stage',
         daysRemaining: Number(s.daysRemaining) || 0,
         overdueDays: Number(s.overdueDays) || 0,
@@ -833,83 +851,6 @@ const OrderPage = {
     return `<div class="flex items-start gap-0.5 w-full">${nodesHtml}</div>`;
   },
 
-  buildAllStagesMilestoneCardHtml(order, activeStage) {
-    const rowsHtml = (order.stages || []).map((stg, idx) => {
-      const isActive = activeStage && activeStage.stageId === stg.stageId;
-      if (stg.isNotApplicable || stg.isBypassed) {
-        return `
-          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 py-2 border-b border-slate-100 last:border-b-0 opacity-55">
-            <div class="md:col-span-3 flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-slate-500">${idx + 1}. ${stg.shortName}</span>
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold badge-na">${stg.isBypassed ? 'SKIP' : 'N/A'}</span>
-            </div>
-            <div class="md:col-span-9 text-[11px] text-slate-400 italic">${stg.isBypassed ? 'Bypassed (Direct / Next stage done)' : 'Not Required'}</div>
-          </div>
-        `;
-      }
-
-      const hasRed = (stg.milestones || []).some(m => m.status === 'RED');
-      const allGreen = (stg.milestones || []).length === 4 && stg.milestones.every(m => m.status === 'GREEN');
-      const pctBadgeCls = allGreen
-        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-        : (hasRed ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-slate-100 text-slate-700 border-slate-200');
-
-      const selM = (this.selectedMilestone && this.selectedMilestone.stageId === stg.stageId)
-        ? (stg.milestones || []).find(m => m.pct === this.selectedMilestone.pct)
-        : null;
-      const selDetailHtml = selM ? `
-        <div class="mt-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-2 ${
-          selM.status === 'GREEN' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' :
-          (selM.status === 'RED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-slate-50 border-slate-200 text-slate-700')
-        }">
-          <span><strong>${stg.shortName} @ ${selM.pct}%</strong> (${selM.dayOffset}d • Due ${selM.dueDate})</span>
-          <span class="font-mono font-bold">DC: ${selM.actualQtyAtPoint.toLocaleString()} / ${selM.expectedQty.toLocaleString()} (${selM.actualPctAtPoint}%) — ${selM.status === 'GREEN' ? 'On Pace' : (selM.status === 'RED' ? 'DC Lagging' : 'Upcoming')}</span>
-        </div>
-      ` : '';
-
-      return `
-        <div onclick="OrderPage.focusStage('${stg.stageId}')" class="py-2.5 border-b border-slate-100 last:border-b-0 cursor-pointer hover:bg-slate-50/70 rounded-lg px-1.5 transition-colors ${isActive ? 'bg-indigo-50/40' : ''}">
-          <div class="grid grid-cols-1 md:grid-cols-12 items-center gap-2 sm:gap-3">
-            <div class="md:col-span-3 flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-xs font-extrabold text-slate-900 truncate">${idx + 1}. ${stg.shortName}</span>
-                  ${isActive ? '<span class="px-1 py-0 rounded bg-indigo-600 text-white text-[8px] font-extrabold uppercase">NOW</span>' : ''}
-                </div>
-                <div class="text-[10px] text-slate-500 font-medium">${stg.stagePlanDays}d plan (${stg.stagePlanStartDate || order.poDate} → ${stg.planDate})</div>
-              </div>
-              <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${pctBadgeCls}">${stg.dcProgressPct || 0}% DC</span>
-            </div>
-            <div class="md:col-span-9">
-              ${this.buildStageMilestoneLineHtml(stg, false)}
-            </div>
-          </div>
-          ${selDetailHtml}
-        </div>
-      `;
-    }).join('');
-
-    return `
-      <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-4 mb-3 shadow-2xs">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
-          <div>
-            <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-1.5">
-              <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
-              8 Stages • 100% Split Line (25% / 50% / 75% / 100% DC Pace)
-            </h4>
-            <p class="text-[10.5px] text-slate-500">Every stage = 100% split by planned days (25%, 50%, 75%, 100%). Green = DC done on pace • Red = DC lagging</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold">
-            <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> DC On Pace</span>
-            <span class="flex items-center gap-1 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> DC Lagging</span>
-            <span class="flex items-center gap-1 text-slate-500"><span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span> Upcoming</span>
-          </div>
-        </div>
-        <div>${rowsHtml}</div>
-      </div>
-    `;
-  },
-
   buildLiveTrackingTabHtml(order, activeStage, isOrderCompleted) {
     const tracked = order.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
     const maxDaysBar = Math.max(
@@ -1166,20 +1107,60 @@ const OrderPage = {
       else if (isActive) shortStat = `${stg.daysRemaining}d left`;
 
       return `
-        <button type="button" onclick="OrderPage.focusStage('${stg.stageId}')" class="h-full min-h-[58px] text-left relative rounded-lg border p-2 flex flex-col justify-between transition-all cursor-pointer hover:shadow-xs ${meta.stepBg} ${activeRing}" title="${stg.stageName} (${stg.stagePlanDays}d)">
-          <div class="flex items-center justify-between gap-1 mb-0.5">
+        <div onclick="OrderPage.focusStage('${stg.stageId}')" role="button" tabindex="0" class="h-full min-h-[76px] text-left relative rounded-lg border p-2 flex flex-col justify-between transition-all cursor-pointer hover:shadow-xs ${meta.stepBg} ${activeRing}" title="${stg.stageName} (${stg.stagePlanDays}d)">
+          <div class="flex items-center justify-between gap-1">
             <span class="text-[9px] font-bold text-slate-400">#${idx + 1}</span>
-            <span class="w-4 h-4 rounded-full text-[9px] font-extrabold flex items-center justify-center ${meta.dotClass}">${meta.dotIcon}</span>
+            <div class="flex items-center gap-1">
+              ${!stg.isNotApplicable && !stg.isBypassed ? `<span class="text-[8.5px] font-extrabold text-slate-600">${stg.dcProgressPct || 0}%</span>` : ''}
+              <span class="w-4 h-4 rounded-full text-[9px] font-extrabold flex items-center justify-center ${meta.dotClass}">${meta.dotIcon}</span>
+            </div>
           </div>
-          <div class="text-[10.5px] font-bold leading-tight truncate text-slate-800 w-full">${stg.shortName}</div>
-          <div class="mt-0.5 flex items-center justify-between text-[9.5px] w-full">
+          <div class="text-[10.5px] font-bold leading-tight truncate text-slate-800 w-full mt-0.5">${stg.shortName}</div>
+          <div class="flex items-center justify-between text-[9.5px] w-full mt-0.5">
             <span class="text-slate-500 font-medium">${stg.isNotApplicable ? '-' : `${stg.stagePlanDays}d`}</span>
             <span class="font-extrabold ${isActive && !stg.stageIsExcess ? 'text-indigo-700' : (stg.stageExcessDays > 0 ? 'text-red-600' : (stg.stageEarlyDays > 0 ? 'text-emerald-700' : 'text-slate-500'))}">${shortStat}</span>
           </div>
+          ${(!stg.isNotApplicable && !stg.isBypassed && stg.milestones && stg.milestones.length === 4) ? `
+            <div class="grid grid-cols-4 gap-0.5 w-full mt-1 pt-1 border-t border-slate-200/70">
+              ${stg.milestones.map(m => {
+                const barC = m.status === 'GREEN' ? 'bg-emerald-500' : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
+                const txtC = m.status === 'GREEN' ? 'text-emerald-700' : (m.status === 'RED' ? 'text-rose-700' : 'text-slate-400');
+                const isSel = this.selectedMilestone && this.selectedMilestone.stageId === stg.stageId && this.selectedMilestone.pct === m.pct;
+                const tip = `${stg.shortName} @ ${m.pct}% (${m.dayOffset}d • ${m.dueDate}): ${m.actualQtyAtPoint.toLocaleString()} / ${m.expectedQty.toLocaleString()} (${m.actualPctAtPoint}%)`;
+                return `
+                  <button type="button" onclick="OrderPage.selectMilestone(event, '${stg.stageId}', ${m.pct})" title="${tip}"
+                    class="flex flex-col items-center leading-none py-0.5 rounded cursor-pointer hover:bg-white/70 ${isSel ? 'ring-1 ring-slate-900 bg-white' : ''}">
+                    <span class="w-full h-1 rounded-full ${barC}"></span>
+                    <span class="text-[7.5px] font-extrabold mt-0.5 ${txtC}">${m.pct}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>` : '<div class="mt-1 pt-1 border-t border-slate-200/50 text-[8px] text-slate-400 text-center">—</div>'}
           ${isActive ? `<span class="absolute -top-1.5 right-1 px-1.5 py-0 text-[7.5px] font-extrabold uppercase bg-indigo-600 text-white rounded-full shadow-2xs">Now</span>` : ''}
-        </button>
+        </div>
       `;
     }).join('');
+
+    // Selected milestone compact 1-line detail strip (when user taps any 25/50/75/100%)
+    let selectedMilestoneStrip = '';
+    if (this.selectedMilestone) {
+      const selStg = order.stages.find(s => s.stageId === this.selectedMilestone.stageId);
+      const selM = selStg && (selStg.milestones || []).find(m => m.pct === this.selectedMilestone.pct);
+      if (selStg && selM) {
+        const cls = selM.status === 'GREEN'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : (selM.status === 'RED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-slate-50 border-slate-200 text-slate-700');
+        selectedMilestoneStrip = `
+          <div class="mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] flex flex-wrap items-center justify-between gap-2 ${cls}">
+            <span><strong>${selStg.shortName} @ ${selM.pct}%</strong> (${selM.dayOffset}d • Due ${selM.dueDate})</span>
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-bold">DC: ${selM.actualQtyAtPoint.toLocaleString()} / ${selM.expectedQty.toLocaleString()} (${selM.actualPctAtPoint}%) — ${selM.status === 'GREEN' ? 'On Pace' : (selM.status === 'RED' ? 'DC Lagging' : 'Upcoming')}</span>
+              <button type="button" onclick="OrderPage.selectMilestone(event, '${selStg.stageId}', ${selM.pct})" class="font-extrabold opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+            </div>
+          </div>
+        `;
+      }
+    }
 
     // Active Tab Body
     let tabBodyHtml = '';
@@ -1677,22 +1658,24 @@ const OrderPage = {
       <!-- 4. Plan vs Reality & Teams -->
       ${splitAndTeamsHtml}
 
-      <!-- 5. Quick Stage Selector Strip -->
-      <div class="bg-white rounded-xl border border-slate-200 p-3 sm:p-3.5 mb-3 shadow-2xs">
+      <!-- 5. Compact 8-Stage Horizontal Strip (with 25/50/75/100% DC Pace Line) -->
+      <div class="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 mb-3 shadow-2xs">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-          <span class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+          <div class="flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-            8 Stages
-          </span>
-          <span class="text-[11px] font-semibold text-slate-500">${doneStages.length}/${trackedStages.length}</span>
+            <span class="text-xs font-bold text-slate-800">8 Stages • 25 / 50 / 75 / 100%</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold">
+            <span class="flex items-center gap-1 text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>DC OK</span>
+            <span class="flex items-center gap-1 text-rose-700"><span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>Lagging</span>
+            <span class="text-slate-500">${doneStages.length}/${trackedStages.length} Done</span>
+          </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           ${pipelineStepperHtml}
         </div>
+        ${selectedMilestoneStrip}
       </div>
-
-      <!-- 5B. All 8 Stages 25% / 50% / 75% / 100% DC Pace Line -->
-      ${this.buildAllStagesMilestoneCardHtml(order, activeStage)}
 
       <!-- 6. View Switcher Tabs -->
       <div class="no-print flex flex-wrap items-center justify-between gap-2 mb-2.5">
