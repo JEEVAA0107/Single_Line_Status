@@ -682,8 +682,8 @@ const StatusBoard = {
             <td class="px-3 py-1.5 whitespace-nowrap">
               <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs font-extrabold text-indigo-700 hover:underline" title="${this.esc(hoverSummary)}">${this.esc(o.designNo)}</a>
             </td>
-            <td class="px-3 py-1.5 whitespace-nowrap w-full">
-              <div class="grid grid-cols-8 gap-2 w-full min-w-[680px]">${cardsHtml}</div>
+            <td class="px-2.5 py-1.5 whitespace-nowrap w-full">
+              <div class="grid grid-cols-8 gap-1.5 w-full">${cardsHtml}</div>
             </td>
             <td class="px-2.5 py-1.5 whitespace-nowrap text-center">
               <button type="button" onclick="StatusBoard.toggleInspect('${safeKey}')" title="${this.esc(hoverSummary)}"

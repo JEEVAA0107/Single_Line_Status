@@ -31,15 +31,18 @@
   <header class="no-print bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
     <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
       <!-- Left: Icon Back + Brand + Unified Switcher -->
-      <div class="flex items-center justify-between md:justify-start gap-2 sm:gap-2.5 w-full md:w-auto min-w-0">
+      <div class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
         <div class="flex items-center gap-2 min-w-0">
           <button type="button" onclick="OrderPage.goBack()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors cursor-pointer flex items-center justify-center shrink-0" title="Back" aria-label="Back">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
           </button>
-          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 sm:h-8 w-auto object-contain shrink-0">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports<span class="hidden sm:inline"> Pvt Ltd</span></h1>
-            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold uppercase tracking-wider shrink-0">Journey</span>
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd</h1>
+              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Journey</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of Textiles)</p>
           </div>
         </div>
 
@@ -50,7 +53,7 @@
       </div>
 
       <!-- Right: Quick Jump, Prev/Next Order, Cal, Copy, Print -->
-      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 w-full md:w-auto shrink-0">
+      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 w-full xl:w-auto shrink-0">
         <!-- Quick Jump to Order # / Design -->
         <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden flex-1 sm:flex-initial min-w-[130px] max-w-[205px] h-8">
           <input id="quick-order-jump" list="jump-design-datalist" type="text" placeholder="Order # or Design..." class="bg-transparent px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:outline-none w-full sm:w-32 md:w-36">
@@ -107,6 +110,6 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=1.0"></script>
-  <script src="/js/order-journey.js?v=3.4"></script>
+  <script src="/js/order-journey.js?v=3.6"></script>
 </body>
 </html>

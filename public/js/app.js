@@ -1357,7 +1357,8 @@ const App = {
   renderOrdersTable(orders, meta = {}) {
     this.currentOrdersList = orders || [];
     const tbody = document.getElementById('tbody-all-orders');
-    if (!tbody) return;
+    const cardsEl = document.getElementById('cards-all-orders');
+    if (!tbody && !cardsEl) return;
 
     const countEl = document.getElementById('orders-table-count');
     const totalCount = meta.total !== undefined ? meta.total : (orders ? orders.length : 0);
@@ -1372,22 +1373,20 @@ const App = {
     }
 
     if (!orders || orders.length === 0) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="12" class="px-4 py-8 text-center text-xs text-slate-500">
-            <div class="flex flex-col items-center gap-2">
-              <span>No matching orders found for selected criteria.</span>
-              <button type="button" onclick="App.resetFilters()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer transition-colors">
-                Reset All Filters
-              </button>
-            </div>
-          </td>
-        </tr>
+      const emptyBox = `
+        <div class="flex flex-col items-center gap-2 py-8 text-center text-xs text-slate-500">
+          <span>No matching orders found for selected criteria.</span>
+          <button type="button" onclick="App.resetFilters()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer transition-colors">
+            Reset All Filters
+          </button>
+        </div>
       `;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4">${emptyBox}</td></tr>`;
+      if (cardsEl) cardsEl.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50/50">${emptyBox}</div>`;
       return;
     }
 
-    tbody.innerHTML = orders.map(o => {
+    const mapped = orders.map(o => {
       let statusBadge = '';
       if (o.orderStatus === 'EARLY') statusBadge = '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold badge-early whitespace-nowrap">EARLY</span>';
       else if (o.orderStatus === 'ON TIME') statusBadge = '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold badge-ontime whitespace-nowrap">ON TIME</span>';
@@ -1400,7 +1399,11 @@ const App = {
         ? '<span class="inline-block px-1 py-0 rounded text-[8.5px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200 mr-1">MTM</span>'
         : '<span class="inline-block px-1 py-0 rounded text-[8.5px] font-extrabold bg-teal-50 text-teal-700 border border-teal-200 mr-1">DEPL</span>';
 
-      return `
+      return { o, statusBadge, catBadge };
+    });
+
+    if (tbody) {
+      tbody.innerHTML = mapped.map(({ o, statusBadge, catBadge }) => `
         <tr class="border-b border-slate-100 hover:bg-slate-50/80 transition-colors cursor-pointer text-[11px]" onclick="App.openOrderJourney('${o.designNo}')">
           <td class="px-2 py-1.5 font-bold text-indigo-600 hover:underline whitespace-nowrap" onclick="event.stopPropagation(); App.filterByOrderNo('${o.orderNo}')" title="Click to filter by Order #${o.orderNo}">${o.orderNo}</td>
           <td class="px-2 py-1.5 whitespace-nowrap">
@@ -1421,8 +1424,32 @@ const App = {
             </button>
           </td>
         </tr>
-      `;
-    }).join('');
+      `).join('');
+    }
+
+    if (cardsEl) {
+      cardsEl.innerHTML = mapped.map(({ o, statusBadge, catBadge }) => `
+        <div onclick="App.openOrderJourney('${o.designNo}')" class="rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs space-y-1.5 cursor-pointer active:scale-[0.99] transition-transform">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="text-xs font-extrabold text-indigo-700 shrink-0">#${o.orderNo}</span>
+              ${catBadge}
+              <span class="font-mono text-xs font-bold text-slate-900 truncate">${o.designNo}</span>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="text-[11px] font-semibold text-slate-700 truncate">${o.partyName}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500">
+            <span>${o.fabricType || '-'} • <strong class="text-slate-800 font-mono">${(Number(o.orderQty) || 0).toLocaleString()} m</strong></span>
+            <span>PO ${o.poDate} → <strong class="text-slate-700">${o.partyDeliveryPlan}</strong></span>
+          </div>
+          <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-[10.5px]">
+            <span class="text-slate-500 truncate">${o.orderTakenBy || '-'} / ${o.merchandiser || '-'}</span>
+            <span class="font-bold text-indigo-600 shrink-0">Timeline →</span>
+          </div>
+        </div>
+      `).join('');
+    }
   },
 
   /**

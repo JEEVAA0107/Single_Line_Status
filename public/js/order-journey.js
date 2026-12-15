@@ -69,6 +69,12 @@ const OrderPage = {
           this.jumpSuggestTimer = setTimeout(() => this.fetchJumpSuggestions(val), 200);
         }
       });
+      jumpInput.addEventListener('change', (e) => {
+        const val = e.target.value.trim();
+        if (val && this.activeOrder && val.toLowerCase() !== (this.activeOrder.designNo || '').toLowerCase()) {
+          this.jumpToOrder();
+        }
+      });
     }
 
     window.addEventListener('scroll', () => {
@@ -81,6 +87,7 @@ const OrderPage = {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); this.navigateOrder(-1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); this.navigateOrder(1); }
+      else if (e.key === '/') { e.preventDefault(); jumpInput?.focus(); jumpInput?.select(); }
     });
 
     window.addEventListener('popstate', () => {
@@ -619,157 +626,6 @@ const OrderPage = {
     `;
   },
 
-  /**
-   * Build Promise vs Reality Two-Track Split + 4-Team Department Scorecard
-   */
-  buildPromiseVsRealityAndTeamsHtml(order, activeStage) {
-    const tracked = order.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
-    const totalPlan = tracked.reduce((s, x) => s + Math.max(1, x.stagePlanDays || 0), 0) || 1;
-
-    const planSegments = tracked.map(s => {
-      const w = Math.max(6, Math.round((Math.max(1, s.stagePlanDays || 0) / totalPlan) * 100));
-      return `
-        <button type="button" onclick="OrderPage.focusStage('${s.stageId}')" style="width:${w}%" title="${s.shortName}: ${s.stagePlanDays}d planned (due ${s.planDate})"
-          class="h-7 px-1 border-r border-white/60 last:border-r-0 bg-indigo-500/85 hover:bg-indigo-600 text-white text-[9.5px] font-bold flex items-center justify-center truncate transition-colors cursor-pointer">
-          <span class="truncate">${s.shortName} (${s.stagePlanDays}d)</span>
-        </button>
-      `;
-    }).join('');
-
-    const totalActualWeight = tracked.reduce((sum, s) => {
-      const actW = s.stageActualDays != null ? Math.max(1, s.stageActualDays) : Math.max(1, s.stagePlanDays || 1);
-      return sum + actW;
-    }, 0) || 1;
-
-    const realitySegments = tracked.map(s => {
-      const isActive = activeStage && activeStage.stageId === s.stageId;
-      const daysVal = s.stageActualDays != null ? s.stageActualDays : s.stagePlanDays;
-      const w = Math.max(6, Math.round((Math.max(1, daysVal || 1) / totalActualWeight) * 100));
-      let bgCls = 'bg-slate-200 text-slate-600';
-      let tag = 'Queued';
-      if (s.actualDateRaw) {
-        if (s.stageExcessDays > 0) {
-          bgCls = 'bg-rose-500 text-white';
-          tag = `${s.stageActualDays}d (+${s.stageExcessDays}d)`;
-        } else if (s.stageEarlyDays > 0) {
-          bgCls = 'bg-emerald-500 text-white';
-          tag = `${s.stageActualDays}d (-${s.stageEarlyDays}d)`;
-        } else {
-          bgCls = 'bg-sky-500 text-white';
-          tag = `${s.stageActualDays}d`;
-        }
-      } else if (s.status === 'OVERDUE') {
-        bgCls = 'bg-red-600 text-white';
-        tag = `+${s.overdueDays}d late`;
-      } else if (isActive) {
-        bgCls = 'bg-amber-400 text-amber-950';
-        tag = `Now (${s.daysRemaining}d left)`;
-      }
-
-      return `
-        <button type="button" onclick="OrderPage.focusStage('${s.stageId}')" style="width:${w}%" title="${s.shortName}: ${tag}"
-          class="h-7 px-1 border-r border-white/70 last:border-r-0 ${bgCls} hover:opacity-90 text-[9.5px] font-bold flex items-center justify-center truncate transition-opacity cursor-pointer">
-          <span class="truncate">${s.shortName} · ${tag}</span>
-        </button>
-      `;
-    }).join('');
-
-    // 4-Team Department Scorecard
-    const teamDefs = [
-      { id: 'yarn', title: '1. Yarn Store', subtitle: 'Greige & Dyed Yarn', stageIds: ['greige_yarn', 'dyed_yarn'] },
-      { id: 'loom', title: '2. Loom Floor', subtitle: 'Warping & Weaving', stageIds: ['warp', 'weaving'] },
-      { id: 'process', title: '3. Process & QC', subtitle: 'Processing, Fin Inw, Insp', stageIds: ['processing_issue', 'finished_inward', 'inspection'] },
-      { id: 'dispatch', title: '4. Dispatch Team', subtitle: 'Final Shipment', stageIds: ['dispatch'] }
-    ];
-
-    const teamCardsHtml = teamDefs.map(td => {
-      const stages = order.stages.filter(s => td.stageIds.includes(s.stageId) && !s.isNotApplicable && !s.isBypassed);
-      if (stages.length === 0) {
-        return `
-          <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 opacity-70">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold text-slate-600">${td.title}</span>
-              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-500">N/A</span>
-            </div>
-            <div class="text-[10px] text-slate-400 mt-1">${td.subtitle}</div>
-          </div>
-        `;
-      }
-
-      const planSum = stages.reduce((acc, s) => acc + (s.stagePlanDays || 0), 0);
-      const actStages = stages.filter(s => s.stageActualDays != null);
-      const actSum = actStages.reduce((acc, s) => acc + (s.stageActualDays || 0), 0);
-      const doneCount = stages.filter(s => !!s.actualDateRaw).length;
-      const excessSum = stages.reduce((acc, s) => acc + (s.stageExcessDays || 0), 0);
-      const earlySum = stages.reduce((acc, s) => acc + (s.stageEarlyDays || 0), 0);
-      const hasOverdue = stages.some(s => s.status === 'OVERDUE');
-      const hasActive = stages.some(s => activeStage && activeStage.stageId === s.stageId);
-
-      let statusPill = '<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-slate-100 text-slate-600">Queued</span>';
-      let cardBorder = 'border-slate-200 bg-white';
-      if (hasOverdue || excessSum > 0) {
-        statusPill = `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-100 text-rose-800">+${excessSum}d Late</span>`;
-        cardBorder = 'border-rose-200 bg-rose-50/30';
-      } else if (doneCount === stages.length) {
-        statusPill = earlySum > 0
-          ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-100 text-emerald-800">-${earlySum}d Fast</span>`
-          : '<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-sky-100 text-sky-800">On Pace</span>';
-        cardBorder = 'border-emerald-200 bg-emerald-50/20';
-      } else if (hasActive) {
-        statusPill = '<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-100 text-amber-800">Active Now</span>';
-        cardBorder = 'border-amber-300 bg-amber-50/30';
-      }
-
-      return `
-        <div class="rounded-lg border p-2.5 ${cardBorder}">
-          <div class="flex items-center justify-between gap-1">
-            <span class="text-[11px] font-extrabold text-slate-900 truncate">${td.title}</span>
-            ${statusPill}
-          </div>
-          <div class="text-[10px] text-slate-500 mt-0.5 truncate">${td.subtitle}</div>
-          <div class="mt-2 pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[10.5px]">
-            <span class="text-slate-600">Plan: <strong>${planSum}d</strong></span>
-            <span class="${excessSum > 0 ? 'text-rose-700 font-extrabold' : 'text-slate-800 font-bold'}">
-              ${actStages.length > 0 ? `Taken: ${actSum}d` : `${doneCount}/${stages.length} done`}
-            </span>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    const totalRealityDays = tracked.filter(s => s.stageActualDays != null).reduce((a, s) => a + s.stageActualDays, 0);
-
-    return `
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 mb-3 shadow-2xs space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-xs font-extrabold text-slate-900">Plan vs Reality</h3>
-          <div class="flex items-center gap-3 text-[10px] font-bold">
-            <span class="flex items-center gap-1 text-indigo-700"><span class="w-2.5 h-2.5 rounded bg-indigo-500"></span> Plan</span>
-            <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded bg-emerald-500"></span> Faster</span>
-            <span class="flex items-center gap-1 text-sky-700"><span class="w-2.5 h-2.5 rounded bg-sky-500"></span> On Pace</span>
-            <span class="flex items-center gap-1 text-amber-700"><span class="w-2.5 h-2.5 rounded bg-amber-400"></span> Active</span>
-            <span class="flex items-center gap-1 text-rose-700"><span class="w-2.5 h-2.5 rounded bg-rose-500"></span> Late/Overdue</span>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-2">
-            <span class="w-20 sm:w-28 text-[10px] font-extrabold uppercase text-indigo-700 shrink-0">Promise (${order.totalAllocatedDays}d)</span>
-            <div class="flex-1 flex rounded-lg overflow-hidden border border-indigo-200 bg-slate-100">${planSegments}</div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="w-20 sm:w-28 text-[10px] font-extrabold uppercase ${order.overdueAddedDays > 0 ? 'text-rose-700' : (order.earlyRemainingDays > 0 ? 'text-emerald-700' : 'text-slate-700')} shrink-0">Total (${order.effectiveTotalDays}d${order.overdueAddedDays > 0 ? ` +${order.overdueAddedDays}d` : (order.earlyRemainingDays > 0 ? ` -${order.earlyRemainingDays}d` : '')})</span>
-            <div class="flex-1 flex rounded-lg overflow-hidden border border-slate-200 bg-slate-100">${realitySegments}</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
-          ${teamCardsHtml}
-        </div>
-      </div>
-    `;
-  },
-
   buildFinalScheduleSummaryHtml(order) {
     const base = order.totalAllocatedDays || 0;
     const overdue = order.overdueAddedDays || 0;
@@ -1267,13 +1123,41 @@ const OrderPage = {
         `;
       }).join('');
 
+      const matrixMobileCards = order.stages.map((stg, idx) => {
+        const meta = this.getStageVisualMeta(stg);
+        if (stg.isNotApplicable || stg.isBypassed) {
+          return `
+            <div class="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3 py-2 flex items-center justify-between text-xs opacity-70">
+              <span class="font-semibold text-slate-500">${idx + 1}. ${stg.shortName}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold badge-na">${stg.status}</span>
+            </div>
+          `;
+        }
+        const unitLbl = stg.dcUnit || ((stg.stageId === 'greige_yarn' || stg.stageId === 'dyed_yarn') ? 'kg' : 'm');
+        return `
+          <div class="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5 text-xs ${this.focusedStageId === stg.stageId ? 'ring-2 ring-indigo-500' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-slate-900">${idx + 1}. ${stg.shortName}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.status}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+              <div>Plan: <strong class="text-slate-800">${stg.planDate}</strong> (${stg.stagePlanDays}d)</div>
+              <div>Act: <strong class="text-slate-800">${stg.actualDateRaw ? stg.actualDate : '-'}</strong>${stg.stageActualDays != null ? ` (${stg.stageActualDays}d)` : ''}</div>
+              <div>Qty: <strong class="font-mono text-slate-900">${(Number(stg.actualQty) || 0).toLocaleString()}</strong>${stg.planQty != null ? ` / ${Number(stg.planQty).toLocaleString()} ${unitLbl}` : ''}</div>
+              <div>Bal: <strong>${stg.hasBalance && stg.balanceQty != null ? Number(stg.balanceQty).toLocaleString() : '—'}</strong></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
       tabBodyHtml = `
         <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-bold text-slate-800">All 8 Production & Delivery Stages (Plan vs Actual Breakdown)</span>
-            <span class="text-[11px] text-slate-500">PO Date: <strong>${order.poDate}</strong> • Plan: <strong>${order.totalAllocatedDays || 0}d</strong> • Total Days: <strong class="${order.overdueAddedDays > 0 ? 'text-rose-600' : (order.earlyRemainingDays > 0 ? 'text-emerald-700' : 'text-slate-900')}">${order.effectiveTotalDays || order.totalAllocatedDays || 0}d${order.overdueAddedDays > 0 ? ` (+${order.overdueAddedDays}d overdue)` : (order.earlyRemainingDays > 0 ? ` (-${order.earlyRemainingDays}d saved)` : '')}</strong></span>
+          <div class="px-3 sm:px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">All 8 Production & Delivery Stages</span>
+            <span class="text-[11px] text-slate-500">PO: <strong>${order.poDate}</strong> • Plan: <strong>${order.totalAllocatedDays || 0}d</strong> • Total: <strong class="${order.overdueAddedDays > 0 ? 'text-rose-600' : (order.earlyRemainingDays > 0 ? 'text-emerald-700' : 'text-slate-900')}">${order.effectiveTotalDays || order.totalAllocatedDays || 0}d</strong></span>
           </div>
-          <div class="overflow-x-auto">
+          <div class="md:hidden p-2.5 space-y-2">${matrixMobileCards}</div>
+          <div class="hidden md:block overflow-x-auto">
             <table class="w-full text-left text-xs erp-table">
               <thead>
                 <tr class="border-b border-slate-200">
@@ -1521,14 +1405,12 @@ const OrderPage = {
       delQty
     });
 
-    const splitAndTeamsHtml = this.buildPromiseVsRealityAndTeamsHtml(order, activeStage);
-
     const stageRingSvg = this.buildRingSvg(pctStagesDone, pctStagesDone >= 100 ? '#10b981' : '#4f46e5', `${pctStagesDone}%`);
     const dispatchRingSvg = this.buildRingSvg(delPct, delPct >= 100 ? '#10b981' : '#0284c7', `${delPct}%`);
 
     const sharedTags = (typeof SharedFilters !== 'undefined') ? SharedFilters.activeTags(SharedFilters.load()) : [];
     const staticFilterBarHtml = sharedTags.length > 0
-      ? `<div class="no-print lg:sticky lg:top-[50px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
+      ? `<div class="no-print lg:sticky lg:top-[56px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
            <div class="flex flex-wrap items-center gap-1.5">
              <span class="text-[10px] font-extrabold text-slate-400 uppercase">Filters:</span>
              ${sharedTags.map(t => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold">${t}</span>`).join('')}
@@ -1540,8 +1422,8 @@ const OrderPage = {
     content.innerHTML = `
       ${staticFilterBarHtml}
       <!-- 1. Executive Order Header Card -->
-      <div class="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-xl p-4 sm:p-5 mb-3 shadow-md">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-xl p-3.5 sm:p-5 mb-3 shadow-md">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-lg sm:text-xl font-extrabold tracking-tight">ORDER #${order.orderNo}</span>
@@ -1560,7 +1442,7 @@ const OrderPage = {
               </button>
             </div>
           </div>
-          <div class="grid grid-cols-2 sm:flex items-center gap-2.5 text-xs shrink-0">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs w-full xl:w-auto shrink-0">
             <div class="bg-white/10 px-3 py-1.5 rounded-lg backdrop-blur">
               <span class="text-slate-300 block text-[10px]">PO Date</span>
               <span class="font-bold text-white">${order.poDate}</span>
@@ -1667,10 +1549,7 @@ const OrderPage = {
       <!-- 3. Summary Cards -->
       ${storyBannerHtml}
 
-      <!-- 4. Plan vs Reality & Teams -->
-      ${splitAndTeamsHtml}
-
-      <!-- 5. Compact 8-Stage Horizontal Strip (with 25/50/75/100% DC Pace Line) -->
+      <!-- 4. Compact 8-Stage Horizontal Strip (with 25/50/75/100% DC Pace Line) -->
       <div class="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 mb-3 shadow-2xs">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-2">

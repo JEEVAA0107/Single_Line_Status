@@ -50,9 +50,12 @@
       <div class="flex items-center justify-between md:justify-start gap-2.5 sm:gap-3 min-w-0">
         <div class="flex items-center gap-2 min-w-0">
           <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo" class="h-8 sm:h-9 w-auto object-contain shrink-0 drop-shadow-2xs">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <h1 class="text-xs sm:text-sm lg:text-base font-black text-slate-900 tracking-tight truncate">Dinesh Exports<span class="hidden sm:inline"> Pvt Ltd</span></h1>
-            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold tracking-wide shrink-0">OTD</span>
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm lg:text-[15px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd</h1>
+              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold tracking-wide shrink-0">OTD</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of Textiles)</p>
           </div>
         </div>
 
@@ -92,24 +95,24 @@
   </header>
 
   <!-- Main Container -->
-  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-3 w-full flex-1 space-y-3.5">
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-3 flex-1 space-y-3.5">
 
     <!-- Filters Section (Sticky Static Across Pages) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-2.5 sm:p-3 lg:sticky lg:top-[52px] lg:z-30">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-2.5 sm:p-3 lg:sticky lg:top-[58px] lg:z-30">
       
       <!-- Unified Executive Stream & Filter Controls Bar -->
       <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
         
         <!-- Left: Order Stream & Size Pills -->
         <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
             <span class="text-[10px] sm:text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1 shrink-0">
               <svg class="w-3.5 h-3.5 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
               </svg>
               Stream:
             </span>
-            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 max-w-full" id="order-category-group">
+            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto" id="order-category-group">
               <button type="button" id="cat-btn-all" onclick="App.setOrderCategory('ALL')" class="cat-pill active px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer flex items-center gap-1 whitespace-nowrap">
                 <span>All</span>
                 <span id="cat-count-all" class="text-[10px] font-medium opacity-80">(11,168)</span>
@@ -128,9 +131,9 @@
           </div>
 
           <!-- Order Size Filter: All / Bulk (>500m) / Sample 1 (0-100m) / Sample 2 (101-500m) -->
-          <div class="flex items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
             <span class="text-[10px] sm:text-[11px] font-extrabold text-slate-600 uppercase tracking-wider shrink-0">Type:</span>
-            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1" id="order-size-group">
+            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto" id="order-size-group">
               <button type="button" id="size-btn-all" onclick="App.setOrderSize('ALL')" class="px-2 py-1 rounded-md text-[11px] font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer">
                 All
               </button>
@@ -588,7 +591,11 @@
         </div>
       </div>
 
-      <div class="table-responsive-container max-h-[420px] sm:max-h-[440px]">
+      <!-- Mobile Master Orders Cards -->
+      <div id="cards-all-orders" class="md:hidden space-y-2 max-h-[520px] overflow-y-auto pr-0.5"></div>
+
+      <!-- Desktop / Tablet Master Orders Table -->
+      <div class="hidden md:block table-responsive-container max-h-[420px] sm:max-h-[440px]">
         <table class="w-full text-left text-xs erp-table">
           <thead class="sticky top-0 bg-slate-100 z-10 shadow-xs">
             <tr>
@@ -625,11 +632,11 @@
         <div id="pagination-info" class="text-[11px] sm:text-xs text-slate-500 font-medium">
           Showing 0 entries
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
           <button id="btn-prev-page" onclick="App.prevPage()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
             ← Prev
           </button>
-          <div id="pagination-pages" class="flex items-center gap-1 font-semibold text-xs"></div>
+          <div id="pagination-pages" class="flex flex-wrap items-center justify-center gap-1 font-semibold text-xs"></div>
           <button id="btn-next-page" onclick="App.nextPage()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
             Next →
           </button>
@@ -704,7 +711,7 @@
 
       <!-- Direct Google Calendar Embed View -->
       <div id="gcal-embed-view" class="hidden">
-        <iframe id="gcal-embed-iframe" src="about:blank" class="w-full h-[480px] rounded-xl border border-slate-200 bg-white" frameborder="0" scrolling="no"></iframe>
+        <iframe id="gcal-embed-iframe" src="about:blank" class="w-full h-[340px] sm:h-[480px] rounded-xl border border-slate-200 bg-white" frameborder="0" scrolling="no"></iframe>
       </div>
     </div>
 
@@ -717,6 +724,6 @@
   <!-- Scripts -->
   <script src="/js/shared-filters.js?v=1.0"></script>
   <script src="/js/charts.js?v=5.3"></script>
-  <script src="/js/app.js?v=6.4"></script>
+  <script src="/js/app.js?v=6.5"></script>
 </body>
 </html>
