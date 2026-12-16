@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yarn Department • Design-Wise Flow | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=2.8">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="yarn-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div
+        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <a href="/" onclick="YarnDept.goBack(event)"
+            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+            title="Back" aria-label="Back">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </a>
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
+              </h1>
+              <span
+                class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Yarn</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
+              Textiles)</p>
+          </div>
+        </div>
+
+        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0"
+          aria-label="Page navigation">
+          <a href="/" onclick="YarnDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
+          <a href="/orders-status.html" onclick="YarnDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
+              class="hidden sm:inline"> Board</span></a>
+          <span
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-indigo-700 shadow-2xs cursor-default whitespace-nowrap">Yarn<span
+              class="hidden sm:inline"> Dept</span></span>
+        </nav>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+        <!-- Date Scope Switch: Orders vs Yarn DC Movement Dates -->
+        <div
+          class="inline-flex rounded-lg border border-violet-200 bg-violet-50/70 p-0.5 text-[10.5px] font-bold shrink-0"
+          title="Choose whether dates filter by Order Dates or Yarn DC Movement Dates">
+          <button type="button" data-date-scope="orders" onclick="YarnDept.setDateScope('orders')"
+            class="px-2 py-1 rounded-md bg-violet-600 text-white cursor-pointer whitespace-nowrap">Order Dates</button>
+          <button type="button" data-date-scope="movement" onclick="YarnDept.setDateScope('movement')"
+            class="px-2 py-1 rounded-md text-violet-800 hover:text-violet-950 cursor-pointer whitespace-nowrap">Yarn DC
+            Dates</button>
+        </div>
+
+        <!-- Sort Dropdown -->
+        <div class="flex items-center gap-1 bg-indigo-50/80 border border-indigo-200 rounded-lg px-2 py-1">
+          <span class="text-[10px] font-extrabold text-indigo-800 uppercase whitespace-nowrap">Sort:</span>
+          <select id="yarn-sort-by" onchange="YarnDept.onSortChange()"
+            class="text-[11px] font-bold text-indigo-900 bg-transparent focus:outline-none cursor-pointer max-w-[155px] sm:max-w-none">
+            <option value="activity_desc" selected>Active Yarn First</option>
+            <option value="dyeing_pending_desc">Pending at Dyeing (High → Low)</option>
+            <option value="grey_out_desc">Greige Outward (High → Low)</option>
+            <option value="dyed_out_desc">Dyed Outward (High → Low)</option>
+            <option value="dyed_bal_desc">Dyed Store Balance (High → Low)</option>
+            <option value="req_desc">Required Yarn (High → Low)</option>
+            <option value="latest_po">Latest Orders First</option>
+          </select>
+        </div>
+
+        <!-- Quick Presets -->
+        <div
+          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
+          <button type="button" data-yarn-preset="today"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
+          <button type="button" data-yarn-preset="month"
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]">Month</button>
+          <button type="button" data-yarn-preset="90d"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
+          <button type="button" data-yarn-preset="year"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+        </div>
+
+        <button type="button" onclick="YarnDept.loadData({ forceRefresh: true })"
+          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- Yarn Flow KPI Summary Strip (All 5 cards & badges are clickable for instant navigation) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <!-- 1. Store Yarn Purchase Inward (Period Stock Inward) -->
+      <div id="yarn-kpi-card-purchase" onclick="YarnDept.openPurchaseInwardModal()"
+        class="yarn-kpi-card bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-300 active:scale-[0.99]"
+        title="Click to inspect all Store Mill Purchase Inward DCs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Store Purchase Inward</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold" id="kpi-purchase-dcs">0
+            DCs ↗</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-purchase-kg">0 kg</span>
+          <button type="button"
+            onclick="event.stopPropagation(); YarnDept.navigateFromKpi('HAS_RETURNS', 'activity_desc')"
+            class="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+            id="kpi-grey-return-kg" title="Click to filter designs with Yarn Returns">Ret: 0 kg</button>
+        </div>
+      </div>
+
+      <!-- 2. Design Yarn Required -->
+      <div id="yarn-kpi-card-req" onclick="YarnDept.navigateFromKpi('ALL', 'req_desc')"
+        class="yarn-kpi-card bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-300 active:scale-[0.99]"
+        title="Click to sort designs by Required Yarn (BOM) High → Low">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Design Req (BOM)</span>
+          <span
+            class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold"
+            id="kpi-design-count">0 Designs</span>
+        </div>
+        <div class="mt-1">
+          <span class="text-xl font-black text-indigo-700 tabular-nums" id="kpi-req-kg">0 kg</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Click to view Highest Req designs ↓</div>
+      </div>
+
+      <!-- 3. Greige Yarn Outward & Where It Went -->
+      <div id="yarn-kpi-card-grey" onclick="YarnDept.navigateFromKpi('HAS_GREY_OUT', 'grey_out_desc')"
+        class="yarn-kpi-card bg-white rounded-xl border border-amber-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400 active:scale-[0.99]"
+        title="Click to filter Greige Outward designs (or click a destination badge below)">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-800">Greige Outward</span>
+          <span
+            class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Where
+            It Went ↓</span>
+        </div>
+        <div class="mt-0.5 flex items-baseline justify-between gap-2">
+          <span class="text-base sm:text-lg font-black text-purple-700 tabular-nums" id="kpi-dyed-in-kg">0 kg</span>
+          <span class="text-[10px] font-bold text-amber-700" id="kpi-grey-return-kg"></span>
+        </div>
+      </div>
+
+      <!-- 4. Dyed Yarn Inward (Received from Dyeing) -->
+      <div id="yarn-kpi-card-dyedin" onclick="YarnDept.navigateFromKpi('HAS_DYED_INWARD', 'activity_desc')"
+        class="yarn-kpi-card bg-white rounded-xl border border-purple-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-purple-400 active:scale-[0.99]"
+        title="Click to filter designs with Dyed Yarn Inward (or click At Dyeing badge)">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-purple-800">Dyed Yarn Inward</span>
+          <button type="button"
+            onclick="event.stopPropagation(); YarnDept.navigateFromKpi('AT_DYEING', 'dyeing_pending_desc')"
+            class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold cursor-pointer transition-colors"
+            id="kpi-dyeing-pending" title="Click to view Pending at Dyeing designs">At Dyeing: 0 kg</button>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-purple-700 tabular-nums" id="kpi-dyed-in-kg">0 kg</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-dyed-short-kg">Short: 0 kg</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Click to filter Dyed Inward / Pending ↓</div>
+      </div>
+
+      <!-- 5. Dyed Yarn Outward & Where It Went -->
+      <div id="yarn-kpi-card-dyedout" onclick="YarnDept.navigateFromKpi('DYED_OUTWARD', 'dyed_out_desc')"
+        class="yarn-kpi-card bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 active:scale-[0.99]"
+        title="Click to filter Dyed Yarn Outward designs (or click Weaver/Warp/Store Bal)">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">Dyed Yarn Outward</span>
+          <button type="button"
+            onclick="event.stopPropagation(); YarnDept.navigateFromKpi('HAS_DYED_BAL', 'dyed_bal_desc')"
+            class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold cursor-pointer transition-colors"
+            id="kpi-dyed-bal-kg" title="Click to filter designs with Dyed Store Balance">Store Bal: 0 kg</button>
+        </div>
+        <div class="mt-1">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-dyed-out-kg">0 kg</span>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-bold" id="kpi-dyed-dest-pills">
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Weaver: 0</span>
+          <span class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">Warp: 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Static Filter & Search Bar -->
+    <section
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+      <form id="yarn-search-form" onsubmit="YarnDept.onSearchSubmit(event)"
+        class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+        <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[180px] lg:max-w-[270px] flex items-center gap-1.5">
+          <div class="relative flex-1 min-w-0">
+            <input id="yarn-design-search" list="yarn-design-datalist" type="text"
+              placeholder="Design or Order # (e.g. 12447, 12547)..."
+              class="w-full h-8 pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+            <datalist id="yarn-design-datalist"></datalist>
+          </div>
+          <button type="submit"
+            class="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
+            Search
+          </button>
+          <button type="button" onclick="YarnDept.clearSearch()"
+            class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
+            Clear
+          </button>
+          <button type="button" onclick="YarnDept.resetAllFilters()"
+            class="lg:hidden h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+            Reset
+          </button>
+        </div>
+
+        <div class="h-5 w-px bg-slate-200 mx-0.5 hidden lg:block"></div>
+
+        <select id="yarn-filter-cat" onchange="YarnDept.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="yarn-filter-size" onchange="YarnDept.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Size</option>
+          <option value="BULK">Bulk &gt;500m</option>
+          <option value="SAMPLE1">S1 0-100m</option>
+          <option value="SAMPLE2">S2 101-500m</option>
+        </select>
+
+        <select id="yarn-filter-merch" onchange="YarnDept.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[125px] cursor-pointer">
+          <option value="All">All Merch</option>
+        </select>
+
+        <select id="yarn-filter-party" onchange="YarnDept.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
+          <option value="All">All Parties</option>
+        </select>
+
+        <select id="yarn-filter-fabric" onchange="YarnDept.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[120px] cursor-pointer">
+          <option value="All">All Fabric</option>
+        </select>
+
+        <div
+          class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="yarn-from-date" type="date" onchange="YarnDept.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400 shrink-0">–</span>
+          <input id="yarn-to-date" type="date" onchange="YarnDept.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <button type="button" onclick="YarnDept.resetAllFilters()"
+          class="hidden lg:inline-flex items-center h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+          Reset
+        </button>
+      </form>
+
+      <!-- Yarn Flow / Destination Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+        <div id="yarn-flow-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-yarn-pill="ALL" onclick="YarnDept.setFlowFilter('ALL')"
+            class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All (0)</button>
+          <button type="button" data-yarn-pill="AT_DYEING" onclick="YarnDept.setFlowFilter('AT_DYEING')"
+            class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">At
+            Dyeing (0)</button>
+          <button type="button" data-yarn-pill="DYED_TO_WEAVER" onclick="YarnDept.setFlowFilter('DYED_TO_WEAVER')"
+            class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">Dyed
+            → Weaver (0)</button>
+          <button type="button" data-yarn-pill="DYED_TO_WARPING" onclick="YarnDept.setFlowFilter('DYED_TO_WARPING')"
+            class="px-2.5 py-0.5 rounded-md font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 cursor-pointer">Dyed
+            → Warp (0)</button>
+          <button type="button" data-yarn-pill="GREY_DIRECT" onclick="YarnDept.setFlowFilter('GREY_DIRECT')"
+            class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-700 border border-sky-200 cursor-pointer">Grey
+            Direct (0)</button>
+          <button type="button" data-yarn-pill="PENDING_ISSUE" onclick="YarnDept.setFlowFilter('PENDING_ISSUE')"
+            class="px-2.5 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer">No
+            Yarn (0)</button>
+        </div>
+
+        <div id="yarn-result-meta-wrap" class="flex items-center gap-1.5">
+          <span id="yarn-kpi-active-tag"
+            class="hidden px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer"
+            onclick="YarnDept.setFlowFilter('ALL')" title="Click to clear quick card filter"></span>
+          <span id="yarn-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">0
+            / 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scroll Anchor for KPI Card Navigation -->
+    <div id="yarn-results-anchor"></div>
+
+    <!-- Unified Visual Yarn Flow Cards (Works on Desktop, Tablet & Mobile) -->
+    <section id="yarn-flow-list" class="space-y-2">
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading
+        Yarn Department data...</div>
+    </section>
+
+  </main>
+
+  <!-- Design Yarn DC Drill-Down Modal -->
+  <div id="yarn-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) YarnDept.closeDetailModal()">
+    <div
+      class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 id="yarn-modal-title" class="text-sm sm:text-base font-black text-slate-900">Design Yarn Ledger</h2>
+            <span id="yarn-modal-sub" class="text-xs font-semibold text-slate-500"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="yarn-modal-journey-link" href="/"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors">Order
+            Journey →</a>
+          <button type="button" onclick="YarnDept.closeDetailModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer transition-colors"
+            aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="yarn-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-4 text-xs flex-1">
+        <div class="text-center py-10 text-slate-400">Loading DC details...</div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Yarn Dept • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="yarn-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=1.0"></script>
+  <script src="/js/yarn.js?v=1.5"></script>
+</body>
+
+</html>

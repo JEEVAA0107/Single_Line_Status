@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +15,8 @@
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <!-- Google Fonts: Inter -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
   <!-- Custom Stylesheet -->
   <link rel="stylesheet" href="/css/style.css?v=2.7">
   <script>
@@ -37,6 +39,7 @@
     }
   </script>
 </head>
+
 <body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col antialiased">
 
   <!-- Top Progress / Loading Bar -->
@@ -45,46 +48,71 @@
   <!-- Header Section -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
     <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-      
+
       <!-- Brand & Unified Page Switcher -->
       <div class="flex items-center justify-between md:justify-start gap-2.5 sm:gap-3 min-w-0">
         <div class="flex items-center gap-2 min-w-0">
-          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo" class="h-8 sm:h-9 w-auto object-contain shrink-0 drop-shadow-2xs">
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo"
+            class="h-8 sm:h-9 w-auto object-contain shrink-0 drop-shadow-2xs">
           <div class="leading-tight min-w-0">
             <div class="flex items-center gap-1.5">
-              <h1 class="text-xs sm:text-sm lg:text-[15px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd</h1>
-              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold tracking-wide shrink-0">OTD</span>
+              <h1 class="text-xs sm:text-sm lg:text-[15px] font-black text-slate-900 tracking-tight truncate">Dinesh
+                Exports Pvt Ltd</h1>
+              <span
+                class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold tracking-wide shrink-0">OTD</span>
             </div>
-            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of Textiles)</p>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
+              Textiles)</p>
           </div>
         </div>
 
-        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0" aria-label="Page navigation">
-          <span class="px-2.5 py-1 rounded-md bg-white text-indigo-700 shadow-2xs cursor-default whitespace-nowrap">Dashboard</span>
-          <a href="/orders-status.html" onclick="App.openStatusBoard(event)" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span class="hidden sm:inline"> Board</span></a>
+        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0"
+          aria-label="Page navigation">
+          <span
+            class="px-2.5 py-1 rounded-md bg-white text-indigo-700 shadow-2xs cursor-default whitespace-nowrap">Dashboard</span>
+          <a href="/orders-status.html" onclick="App.openStatusBoard(event)"
+            class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
+              class="hidden sm:inline"> Board</span></a>
+          <a href="/yarn.html"
+            class="px-2.5 py-1 rounded-md text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap">Yarn<span
+              class="hidden sm:inline"> Dept</span></a>
         </nav>
       </div>
 
       <!-- Quick Date Presets & Actions -->
-      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full md:w-auto shrink-0">
-        <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600 shrink-0">
-          <button data-date-preset="today" class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Today</button>
-          <button data-date-preset="month" class="px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition-colors cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Month</button>
-          <button data-date-preset="year" class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Year</button>
-          <button data-date-preset="all" class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">All<span class="hidden sm:inline"> Records</span></button>
+      <div
+        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full md:w-auto shrink-0">
+        <div
+          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600 shrink-0">
+          <button data-date-preset="today"
+            class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Today</button>
+          <button data-date-preset="month"
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition-colors cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Month</button>
+          <button data-date-preset="year"
+            class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">Year</button>
+          <button data-date-preset="all"
+            class="px-2 sm:px-2.5 py-1 rounded-md transition-colors hover:text-slate-900 cursor-pointer whitespace-nowrap text-[11px] sm:text-xs">All<span
+              class="hidden sm:inline"> Records</span></button>
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="App.scrollToCalendar()" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] sm:text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap" title="Jump to Calendar & Schedule">
+          <button type="button" onclick="App.scrollToCalendar()"
+            class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] sm:text-xs font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            title="Jump to Calendar & Schedule">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
             </svg>
             <span class="hidden sm:inline">Calendar</span>
           </button>
 
-          <button onclick="App.fetchDashboardData({ forceRefresh: true })" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap" title="Refresh Dashboard Data">
+          <button onclick="App.fetchDashboardData({ forceRefresh: true })"
+            class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            title="Refresh Dashboard Data">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+              </path>
             </svg>
             <span class="hidden sm:inline">Refresh</span>
           </button>
@@ -99,30 +127,39 @@
 
     <!-- Filters Section (Sticky Static Across Pages) -->
     <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-2.5 sm:p-3 lg:sticky lg:top-[58px] lg:z-30">
-      
+
       <!-- Unified Executive Stream & Filter Controls Bar -->
-      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
-        
+      <div
+        class="flex flex-col xl:flex-row xl:items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
+
         <!-- Left: Order Stream & Size Pills -->
         <div class="flex flex-wrap items-center gap-2 sm:gap-3">
           <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            <span class="text-[10px] sm:text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1 shrink-0">
+            <span
+              class="text-[10px] sm:text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1 shrink-0">
               <svg class="w-3.5 h-3.5 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                <path
+                  d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
+                </path>
               </svg>
               Stream:
             </span>
-            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto" id="order-category-group">
-              <button type="button" id="cat-btn-all" onclick="App.setOrderCategory('ALL')" class="cat-pill active px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer flex items-center gap-1 whitespace-nowrap">
+            <div
+              class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto"
+              id="order-category-group">
+              <button type="button" id="cat-btn-all" onclick="App.setOrderCategory('ALL')"
+                class="cat-pill active px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer flex items-center gap-1 whitespace-nowrap">
                 <span>All</span>
                 <span id="cat-count-all" class="text-[10px] font-medium opacity-80">(11,168)</span>
               </button>
-              <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')" class="cat-pill px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap">
+              <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')"
+                class="cat-pill px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap">
                 <span class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>
                 <span>DEPL</span>
                 <span id="cat-count-depl" class="text-[10px] font-medium opacity-80">(8,068)</span>
               </button>
-              <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')" class="cat-pill px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap">
+              <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')"
+                class="cat-pill px-2 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap">
                 <span class="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>
                 <span>MTM</span>
                 <span id="cat-count-mtm" class="text-[10px] font-medium opacity-80">(3,100)</span>
@@ -132,18 +169,28 @@
 
           <!-- Order Size Filter: All / Bulk (>500m) / Sample 1 (0-100m) / Sample 2 (101-500m) -->
           <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            <span class="text-[10px] sm:text-[11px] font-extrabold text-slate-600 uppercase tracking-wider shrink-0">Type:</span>
-            <div class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto" id="order-size-group">
-              <button type="button" id="size-btn-all" onclick="App.setOrderSize('ALL')" class="px-2 py-1 rounded-md text-[11px] font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer">
+            <span
+              class="text-[10px] sm:text-[11px] font-extrabold text-slate-600 uppercase tracking-wider shrink-0">Type:</span>
+            <div
+              class="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200/80 gap-1 w-full sm:w-auto"
+              id="order-size-group">
+              <button type="button" id="size-btn-all" onclick="App.setOrderSize('ALL')"
+                class="px-2 py-1 rounded-md text-[11px] font-bold transition-all shadow-xs bg-white text-indigo-700 cursor-pointer">
                 All
               </button>
-              <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer" title="Bulk Orders (> 500 mtrs)">
+              <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')"
+                class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+                title="Bulk Orders (> 500 mtrs)">
                 Bulk (&gt;500m)
               </button>
-              <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer" title="Sample 1 Orders (0 - 100 mtrs)">
+              <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')"
+                class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+                title="Sample 1 Orders (0 - 100 mtrs)">
                 Sample 1 (0-100m)
               </button>
-              <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer" title="Sample 2 Orders (101 - 500 mtrs)">
+              <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')"
+                class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+                title="Sample 2 Orders (101 - 500 mtrs)">
                 Sample 2 (101-500m)
               </button>
             </div>
@@ -152,23 +199,31 @@
 
         <!-- Right: Date Basis & Fixed Filter Actions -->
         <div class="flex flex-wrap items-center gap-1.5 w-full xl:w-auto xl:justify-end shrink-0">
-          <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 shrink-0 whitespace-nowrap">
+          <div
+            class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 shrink-0 whitespace-nowrap">
             <span class="text-[10px] font-bold text-slate-500 uppercase">Date By:</span>
-            <select id="filter-date-type" class="text-[11px] font-bold text-indigo-700 bg-transparent focus:outline-none cursor-pointer">
+            <select id="filter-date-type"
+              class="text-[11px] font-bold text-indigo-700 bg-transparent focus:outline-none cursor-pointer">
               <option value="both" selected>PO &amp; Dispatch</option>
               <option value="po">PO Date Only</option>
               <option value="dispatch">Dispatch Date</option>
               <option value="target">Target Delivery</option>
             </select>
           </div>
-          <button type="button" data-date-preset="today" class="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold rounded-lg transition-colors shrink-0 whitespace-nowrap cursor-pointer border border-slate-200/80" title="Show Today Booked & Dispatched">
+          <button type="button" data-date-preset="today"
+            class="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold rounded-lg transition-colors shrink-0 whitespace-nowrap cursor-pointer border border-slate-200/80"
+            title="Show Today Booked & Dispatched">
             Today
           </button>
-          <button id="btn-apply-filters" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+          <button id="btn-apply-filters"
+            class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
             Apply
           </button>
-          <button id="btn-reset-filters" title="Reset all filters" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition-colors shrink-0 whitespace-nowrap cursor-pointer">
+          <button id="btn-reset-filters" title="Reset all filters"
+            class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-lg transition-colors shrink-0 whitespace-nowrap cursor-pointer">
             ✕ Reset
           </button>
         </div>
@@ -177,25 +232,28 @@
 
       <!-- 8 Compact Filter Inputs (Fully Responsive: 2 cols on mobile, 4 on tablet, 8 on desktop) -->
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-        
+
         <!-- Filter 1: Order Number -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 flex items-center justify-between">
             <span class="truncate">Order No</span>
           </label>
-          <input type="text" id="filter-order-no" placeholder="e.g. 10, 3450..." class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <input type="text" id="filter-order-no" placeholder="e.g. 10, 3450..."
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
         </div>
 
         <!-- Filter 2: Design No -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">Design No</label>
-          <input type="text" id="filter-design" placeholder="e.g. MTM000-3017" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <input type="text" id="filter-design" placeholder="e.g. MTM000-3017"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
         </div>
 
         <!-- Filter 3: Order Taken By -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">Taken By</label>
-          <select id="filter-order-taken-by" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <select id="filter-order-taken-by"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
             <option value="All">All Takers</option>
           </select>
         </div>
@@ -203,7 +261,8 @@
         <!-- Filter 4: Merchandiser -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">Merchandiser</label>
-          <select id="filter-merchandiser" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <select id="filter-merchandiser"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
             <option value="All">All Merchandisers</option>
           </select>
         </div>
@@ -211,7 +270,8 @@
         <!-- Filter 5: Party Name -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">Party Name</label>
-          <select id="filter-party" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <select id="filter-party"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
             <option value="All">All Parties</option>
           </select>
         </div>
@@ -219,7 +279,8 @@
         <!-- Filter 6: Fabric Type -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">Fabric Type</label>
-          <select id="filter-fabric" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <select id="filter-fabric"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
             <option value="All">All Fabric Types</option>
           </select>
         </div>
@@ -227,136 +288,184 @@
         <!-- Filter 7: Date From -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">From Date</label>
-          <input type="date" id="filter-from-date" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-1.5 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <input type="date" id="filter-from-date"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-1.5 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
         </div>
 
         <!-- Filter 8: Date To -->
         <div class="flex flex-col">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5 truncate">To Date</label>
-          <input type="date" id="filter-to-date" class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-1.5 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+          <input type="date" id="filter-to-date"
+            class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-1.5 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
         </div>
 
       </div>
 
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0">Filters:</span>
-          <div id="active-filters-container" class="flex flex-wrap items-center gap-1.5"></div>
-        </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0">Filters:</span>
+        <div id="active-filters-container" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
     </div>
 
     <!-- Management Top KPI Cards (Section 6) - Upgraded Premium Executive Style -->
     <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-2.5 items-stretch">
-      
+
       <!-- Card 1: Total Orders -->
-      <div id="kpi-card-total" onclick="App.selectKPIStatus('ALL')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-indigo-50/60 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-indigo-600 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="Click to view all orders">
+      <div id="kpi-card-total" onclick="App.selectKPIStatus('ALL')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-indigo-50/60 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-indigo-600 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="Click to view all orders">
         <div class="absolute -top-6 -right-6 w-16 h-16 bg-indigo-500/10 rounded-full blur-lg pointer-events-none"></div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-slate-600 uppercase tracking-wider truncate">Total Orders</span>
-            <div class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-indigo-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+            <span
+              class="text-[10px] sm:text-[10.5px] font-extrabold text-slate-600 uppercase tracking-wider truncate">Total
+              Orders</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-indigo-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
+                </path>
+              </svg>
             </div>
           </div>
-          <div id="kpi-total-orders" class="text-2xl sm:text-[26px] font-black text-slate-900 tracking-tight my-0.5">0</div>
+          <div id="kpi-total-orders" class="text-2xl sm:text-[26px] font-black text-slate-900 tracking-tight my-0.5">0
+          </div>
           <div class="mt-1">
-            <span id="kpi-total-completed" class="inline-flex items-center text-[10px] font-bold text-slate-600 bg-slate-100/90 px-1.5 py-0.5 rounded-md border border-slate-200/80 truncate">Done: 0</span>
+            <span id="kpi-total-completed"
+              class="inline-flex items-center text-[10px] font-bold text-slate-600 bg-slate-100/90 px-1.5 py-0.5 rounded-md border border-slate-200/80 truncate">Done:
+              0</span>
           </div>
         </div>
       </div>
 
       <!-- Card 2: Early Completed -->
-      <div id="kpi-card-early" onclick="App.selectKPIStatus('EARLY')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-emerald-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="Early">
-        <div class="absolute -top-6 -right-6 w-16 h-16 bg-emerald-500/10 rounded-full blur-lg pointer-events-none"></div>
+      <div id="kpi-card-early" onclick="App.selectKPIStatus('EARLY')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-emerald-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="Early">
+        <div class="absolute -top-6 -right-6 w-16 h-16 bg-emerald-500/10 rounded-full blur-lg pointer-events-none">
+        </div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-emerald-800 uppercase tracking-wider truncate">Early</span>
-            <div class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-emerald-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            <span
+              class="text-[10px] sm:text-[10.5px] font-extrabold text-emerald-800 uppercase tracking-wider truncate">Early</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-emerald-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z">
+                </path>
+              </svg>
             </div>
           </div>
           <div id="kpi-early" class="text-2xl sm:text-[26px] font-black text-emerald-600 tracking-tight my-0.5">0</div>
           <div class="mt-1">
-            <span id="kpi-early-pct" class="inline-flex items-center text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded-md border border-emerald-200/60 truncate">0%</span>
+            <span id="kpi-early-pct"
+              class="inline-flex items-center text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded-md border border-emerald-200/60 truncate">0%</span>
           </div>
         </div>
       </div>
 
       <!-- Card 3: On-Time Completed -->
-      <div id="kpi-card-ontime" onclick="App.selectKPIStatus('ON TIME')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-sky-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-sky-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="On Time">
+      <div id="kpi-card-ontime" onclick="App.selectKPIStatus('ON TIME')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-sky-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-sky-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="On Time">
         <div class="absolute -top-6 -right-6 w-16 h-16 bg-sky-500/10 rounded-full blur-lg pointer-events-none"></div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-sky-800 uppercase tracking-wider truncate">On Time</span>
-            <div class="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-sky-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-sky-800 uppercase tracking-wider truncate">On
+              Time</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-sky-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
             </div>
           </div>
           <div id="kpi-ontime" class="text-2xl sm:text-[26px] font-black text-sky-600 tracking-tight my-0.5">0</div>
           <div class="mt-1">
-            <span id="kpi-ontime-pct" class="inline-flex items-center text-[10px] font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded-md border border-sky-200/60 truncate">0%</span>
+            <span id="kpi-ontime-pct"
+              class="inline-flex items-center text-[10px] font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded-md border border-sky-200/60 truncate">0%</span>
           </div>
         </div>
       </div>
 
       <!-- Card 4: Delayed Completed -->
-      <div id="kpi-card-delayed" onclick="App.selectKPIStatus('DELAYED')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-rose-50/60 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-rose-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="Delayed">
+      <div id="kpi-card-delayed" onclick="App.selectKPIStatus('DELAYED')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-rose-50/60 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-rose-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="Delayed">
         <div class="absolute -top-6 -right-6 w-16 h-16 bg-rose-500/10 rounded-full blur-lg pointer-events-none"></div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-rose-800 uppercase tracking-wider truncate">Delayed</span>
-            <div class="w-6 h-6 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-rose-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <span
+              class="text-[10px] sm:text-[10.5px] font-extrabold text-rose-800 uppercase tracking-wider truncate">Delayed</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-rose-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                </path>
+              </svg>
             </div>
           </div>
           <div id="kpi-delayed" class="text-2xl sm:text-[26px] font-black text-rose-600 tracking-tight my-0.5">0</div>
           <div class="mt-1">
-            <span id="kpi-delayed-pct" class="inline-flex items-center text-[10px] font-bold text-rose-700 bg-rose-100/80 px-1.5 py-0.5 rounded-md border border-rose-200/60 truncate">0%</span>
+            <span id="kpi-delayed-pct"
+              class="inline-flex items-center text-[10px] font-bold text-rose-700 bg-rose-100/80 px-1.5 py-0.5 rounded-md border border-rose-200/60 truncate">0%</span>
           </div>
         </div>
       </div>
 
       <!-- Card 5: Pending / Incomplete -->
-      <div id="kpi-card-pending" onclick="App.selectKPIStatus('PENDING')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-amber-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-amber-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="Pending">
+      <div id="kpi-card-pending" onclick="App.selectKPIStatus('PENDING')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-amber-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-amber-500 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="Pending">
         <div class="absolute -top-6 -right-6 w-16 h-16 bg-amber-500/10 rounded-full blur-lg pointer-events-none"></div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-amber-800 uppercase tracking-wider truncate">Pending</span>
-            <div class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-amber-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <span
+              class="text-[10px] sm:text-[10.5px] font-extrabold text-amber-800 uppercase tracking-wider truncate">Pending</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-amber-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
             </div>
           </div>
           <div id="kpi-pending" class="text-2xl sm:text-[26px] font-black text-amber-600 tracking-tight my-0.5">0</div>
           <div class="mt-1">
-            <span id="kpi-overdue-count" class="inline-flex items-center text-[10px] font-extrabold text-rose-700 bg-rose-100/80 px-1.5 py-0.5 rounded-md border border-rose-200/70 truncate">Overdue: 0</span>
+            <span id="kpi-overdue-count"
+              class="inline-flex items-center text-[10px] font-extrabold text-rose-700 bg-rose-100/80 px-1.5 py-0.5 rounded-md border border-rose-200/70 truncate">Overdue:
+              0</span>
           </div>
         </div>
       </div>
 
       <!-- Card 6: Overall On-Time / Early Rate % -->
-      <div id="kpi-card-rate" onclick="App.selectKPIStatus('ON_TIME_OR_EARLY')" 
-           class="kpi-card relative overflow-hidden bg-gradient-to-b from-purple-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-purple-600 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full" 
-           title="OTD %">
+      <div id="kpi-card-rate" onclick="App.selectKPIStatus('ON_TIME_OR_EARLY')"
+        class="kpi-card relative overflow-hidden bg-gradient-to-b from-purple-50/70 via-white to-slate-50/50 rounded-2xl border border-slate-200/90 border-t-[3px] border-t-purple-600 p-3 sm:p-3.5 shadow-2xs card-hover cursor-pointer select-none transition-all duration-200 hover:-translate-y-1 hover:shadow-md active:scale-95 group flex flex-col justify-between h-full"
+        title="OTD %">
         <div class="absolute -top-6 -right-6 w-16 h-16 bg-purple-500/10 rounded-full blur-lg pointer-events-none"></div>
         <div>
           <div class="flex items-center justify-between gap-1 mb-1.5">
-            <span class="text-[10px] sm:text-[10.5px] font-extrabold text-purple-800 uppercase tracking-wider truncate">OTD %</span>
-            <div class="w-6 h-6 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all">
-              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path></svg>
+            <span
+              class="text-[10px] sm:text-[10.5px] font-extrabold text-purple-800 uppercase tracking-wider truncate">OTD
+              %</span>
+            <div
+              class="w-6 h-6 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-110 group-hover:bg-purple-600 group-hover:text-white transition-all">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path
+                  d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z">
+                </path>
+              </svg>
             </div>
           </div>
           <div id="kpi-rate" class="text-2xl sm:text-[26px] font-black text-purple-700 tracking-tight my-0.5">0%</div>
           <div class="w-full bg-purple-100/90 border border-purple-200/60 h-2 rounded-full overflow-hidden mt-1.5">
-            <div id="kpi-rate-bar" class="bg-gradient-to-r from-purple-600 to-indigo-600 h-full rounded-full transition-all duration-500 shadow-xs" style="width: 0%"></div>
+            <div id="kpi-rate-bar"
+              class="bg-gradient-to-r from-purple-600 to-indigo-600 h-full rounded-full transition-all duration-500 shadow-xs"
+              style="width: 0%"></div>
           </div>
         </div>
       </div>
@@ -365,9 +474,10 @@
 
     <!-- Charts Row: Delivery Performance Distribution & Monthly Trend (Section 7) -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-3.5 items-stretch">
-      
+
       <!-- Delivery Status Donut -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
+      <div
+        class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
         <div class="flex items-center justify-between mb-2 border-b border-slate-100 pb-1.5">
           <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
@@ -375,13 +485,14 @@
           </h3>
           <span class="text-[10px] sm:text-[11px] text-slate-400">Distribution</span>
         </div>
-        <div class="relative flex-1 min-h-[210px] sm:min-h-[225px] flex items-center justify-center">
+        <div class="relative h-[245px] sm:h-[260px] w-full my-auto flex items-center justify-center">
           <canvas id="chart-delivery-donut"></canvas>
         </div>
       </div>
 
       <!-- Order Taken By & Bulk/Sample Split (Pie Chart) -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
+      <div
+        class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
         <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2 border-b border-slate-100 pb-1.5">
           <div class="min-w-0">
             <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
@@ -390,36 +501,45 @@
             </h3>
             <span id="top-taker-badge" class="text-[10px] text-indigo-700 font-bold">Top: -</span>
           </div>
-          <div class="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200 gap-0.5 shrink-0" id="pie-mode-toggle">
-            <button type="button" id="pie-mode-taker" onclick="App.setPieMode('taker')" class="px-2 py-0.5 rounded text-[10px] font-bold bg-white text-indigo-700 shadow-2xs cursor-pointer transition-all">
+          <div class="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200 gap-0.5 shrink-0"
+            id="pie-mode-toggle">
+            <button type="button" id="pie-mode-taker" onclick="App.setPieMode('taker')"
+              class="px-2 py-0.5 rounded text-[10px] font-bold bg-white text-indigo-700 shadow-2xs cursor-pointer transition-all">
               By Taker
             </button>
-            <button type="button" id="pie-mode-size" onclick="App.setPieMode('size')" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer transition-all">
+            <button type="button" id="pie-mode-size" onclick="App.setPieMode('size')"
+              class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer transition-all">
               Bulk vs Sample
             </button>
-            <button type="button" id="pie-mode-split" onclick="App.setPieMode('split')" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer transition-all">
+            <button type="button" id="pie-mode-split" onclick="App.setPieMode('split')"
+              class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer transition-all">
               Taker Split
             </button>
           </div>
         </div>
-        <div class="relative flex-1 min-h-[195px] sm:min-h-[210px] flex items-center justify-center">
+        <div class="relative h-[245px] sm:h-[260px] w-full my-auto flex items-center justify-center">
           <canvas id="chart-order-taken-by"></canvas>
         </div>
-        <div id="bulk-sample-split-bar" class="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-          <button type="button" id="pie-pill-bulk" onclick="App.toggleOrderSize('BULK')" class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold border border-indigo-200/80 cursor-pointer transition-colors">
+        <div id="bulk-sample-split-bar"
+          class="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+          <button type="button" id="pie-pill-bulk" onclick="App.toggleOrderSize('BULK')"
+            class="px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold border border-indigo-200/80 cursor-pointer transition-colors">
             Bulk (&gt;500m): 0
           </button>
-          <button type="button" id="pie-pill-sample1" onclick="App.toggleOrderSize('SAMPLE1')" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200/80 cursor-pointer transition-colors">
+          <button type="button" id="pie-pill-sample1" onclick="App.toggleOrderSize('SAMPLE1')"
+            class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold border border-amber-200/80 cursor-pointer transition-colors">
             Sample 1 (0-100m): 0
           </button>
-          <button type="button" id="pie-pill-sample2" onclick="App.toggleOrderSize('SAMPLE2')" class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold border border-emerald-200/80 cursor-pointer transition-colors">
+          <button type="button" id="pie-pill-sample2" onclick="App.toggleOrderSize('SAMPLE2')"
+            class="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold border border-emerald-200/80 cursor-pointer transition-colors">
             Sample 2 (101-500m): 0
           </button>
         </div>
       </div>
 
       <!-- Monthly Delivery Trend -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
+      <div
+        class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
         <div class="flex items-center justify-between mb-2 border-b border-slate-100 pb-1.5">
           <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
@@ -440,7 +560,8 @@
         <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
           <span class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
           Stage Delays
-          <span id="stage-loading-badge" class="hidden ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Loading...</span>
+          <span id="stage-loading-badge"
+            class="hidden ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Loading...</span>
         </h3>
       </div>
 
@@ -479,15 +600,16 @@
 
     <!-- Party-Wise & Merchandiser-Wise Performance (Section 11, 12, 13) -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-3.5 items-stretch">
-      
+
       <!-- Party-Wise Performance -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
+      <div
+        class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
         <div class="flex items-center justify-between mb-2 border-b border-slate-100 pb-1.5">
           <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             Party Performance
           </h3>
         </div>
-        
+
         <div class="relative h-[195px] sm:h-[210px] mb-2">
           <canvas id="chart-party-perf"></canvas>
         </div>
@@ -512,7 +634,8 @@
       </div>
 
       <!-- Merchandiser-Wise Performance -->
-      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
+      <div
+        class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow flex flex-col justify-between">
         <div class="flex items-center justify-between mb-2 border-b border-slate-100 pb-1.5">
           <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             Merchandiser Performance
@@ -545,7 +668,8 @@
     </div>
 
     <!-- Fabric Type Performance Row (Section 13) -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
+    <div
+      class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
       <div class="flex items-center justify-between mb-2 border-b border-slate-100 pb-1.5">
         <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
           Fabric Performance
@@ -570,8 +694,10 @@
     </div>
 
     <!-- All Orders Detailed Table (Section 10 & 20) -->
-    <div id="master-orders-section" class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow p-3.5 sm:p-4">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-2.5 border-b border-slate-100 pb-2">
+    <div id="master-orders-section"
+      class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow p-3.5 sm:p-4">
+      <div
+        class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-2.5 border-b border-slate-100 pb-2">
         <div>
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex items-center gap-1.5">
@@ -583,9 +709,11 @@
         </div>
         <div class="flex items-center gap-2 w-full md:w-auto">
           <div class="w-full sm:w-80 relative">
-            <input type="text" id="table-search" placeholder="Search order, design, party, fabric..." class="w-full h-8 text-xs bg-slate-50/70 border border-slate-200 rounded-lg px-2.5 py-1 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+            <input type="text" id="table-search" placeholder="Search order, design, party, fabric..."
+              class="w-full h-8 text-xs bg-slate-50/70 border border-slate-200 rounded-lg px-2.5 py-1 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
           </div>
-          <button id="btn-clear-status-filter" onclick="App.clearStatusFilter()" class="hidden px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap">
+          <button id="btn-clear-status-filter" onclick="App.clearStatusFilter()"
+            class="hidden px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 whitespace-nowrap">
             ✕ Clear Filter
           </button>
         </div>
@@ -599,26 +727,39 @@
         <table class="w-full text-left text-xs erp-table">
           <thead class="sticky top-0 bg-slate-100 z-10 shadow-xs">
             <tr>
-              <th class="px-1.5 sm:px-2 py-1.5 cursor-pointer hover:bg-slate-200 select-none transition-colors" onclick="App.sortByColumn('orderNo')" title="Click to sort by Order #">
-                <span class="flex items-center gap-0.5 font-bold">Order # <span id="sort-icon-orderNo" class="text-indigo-600 font-extrabold text-[10px]">▼</span></span>
+              <th class="px-1.5 sm:px-2 py-1.5 cursor-pointer hover:bg-slate-200 select-none transition-colors"
+                onclick="App.sortByColumn('orderNo')" title="Click to sort by Order #">
+                <span class="flex items-center gap-0.5 font-bold">Order # <span id="sort-icon-orderNo"
+                    class="text-indigo-600 font-extrabold text-[10px]">▼</span></span>
               </th>
               <th class="px-1.5 sm:px-2 py-1.5 font-bold">Design No</th>
-              <th class="px-1.5 sm:px-2 py-1.5 cursor-pointer hover:bg-slate-200 select-none transition-colors" onclick="App.sortByColumn('partyName')" title="Click to sort by Party Name">
-                <span class="flex items-center gap-0.5 font-bold">Party Name <span id="sort-icon-partyName" class="text-slate-400 font-normal text-[10px]">↕</span></span>
+              <th class="px-1.5 sm:px-2 py-1.5 cursor-pointer hover:bg-slate-200 select-none transition-colors"
+                onclick="App.sortByColumn('partyName')" title="Click to sort by Party Name">
+                <span class="flex items-center gap-0.5 font-bold">Party Name <span id="sort-icon-partyName"
+                    class="text-slate-400 font-normal text-[10px]">↕</span></span>
               </th>
               <th class="px-1.5 sm:px-2 py-1.5 font-bold">Taken By</th>
               <th class="px-1.5 sm:px-2 py-1.5 font-bold">Merch</th>
               <th class="px-1.5 sm:px-2 py-1.5 font-bold">Fabric</th>
-              <th class="px-1.5 sm:px-2 py-1.5 text-center cursor-pointer hover:bg-slate-200 select-none transition-colors" onclick="App.sortByColumn('poDate')" title="Click to sort by PO Date">
-                <span class="flex items-center justify-center gap-0.5 font-bold">PO Date <span id="sort-icon-poDate" class="text-slate-400 font-normal text-[10px]">↕</span></span>
+              <th
+                class="px-1.5 sm:px-2 py-1.5 text-center cursor-pointer hover:bg-slate-200 select-none transition-colors"
+                onclick="App.sortByColumn('poDate')" title="Click to sort by PO Date">
+                <span class="flex items-center justify-center gap-0.5 font-bold">PO Date <span id="sort-icon-poDate"
+                    class="text-slate-400 font-normal text-[10px]">↕</span></span>
               </th>
               <th class="px-1.5 sm:px-2 py-1.5 text-center font-bold" title="Planned Delivery Date">Plan Del</th>
               <th class="px-1.5 sm:px-2 py-1.5 text-center font-bold" title="Actual Delivery Date">Actual Del</th>
-              <th class="px-1.5 sm:px-2 py-1.5 text-right cursor-pointer hover:bg-slate-200 select-none transition-colors" onclick="App.sortByColumn('orderQty')" title="Click to sort by Quantity">
-                <span class="flex items-center justify-end gap-0.5 font-bold">Qty (Mtr) <span id="sort-icon-orderQty" class="text-slate-400 font-normal text-[10px]">↕</span></span>
+              <th
+                class="px-1.5 sm:px-2 py-1.5 text-right cursor-pointer hover:bg-slate-200 select-none transition-colors"
+                onclick="App.sortByColumn('orderQty')" title="Click to sort by Quantity">
+                <span class="flex items-center justify-end gap-0.5 font-bold">Qty (Mtr) <span id="sort-icon-orderQty"
+                    class="text-slate-400 font-normal text-[10px]">↕</span></span>
               </th>
-              <th class="px-1.5 sm:px-2 py-1.5 text-center cursor-pointer hover:bg-slate-200 select-none transition-colors" onclick="App.sortByColumn('orderStatus')" title="Click to sort by Delivery Status">
-                <span class="flex items-center justify-center gap-0.5 font-bold">Status <span id="sort-icon-orderStatus" class="text-slate-400 font-normal text-[10px]">↕</span></span>
+              <th
+                class="px-1.5 sm:px-2 py-1.5 text-center cursor-pointer hover:bg-slate-200 select-none transition-colors"
+                onclick="App.sortByColumn('orderStatus')" title="Click to sort by Delivery Status">
+                <span class="flex items-center justify-center gap-0.5 font-bold">Status <span id="sort-icon-orderStatus"
+                    class="text-slate-400 font-normal text-[10px]">↕</span></span>
               </th>
               <th class="px-1.5 sm:px-2 py-1.5 text-center font-bold">Action</th>
             </tr>
@@ -628,16 +769,20 @@
       </div>
 
       <!-- Table Pagination Controls -->
-      <div id="orders-pagination" class="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 text-xs text-slate-600 mt-2">
+      <div id="orders-pagination"
+        class="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 text-xs text-slate-600 mt-2">
         <div id="pagination-info" class="text-[11px] sm:text-xs text-slate-500 font-medium">
           Showing 0 entries
         </div>
         <div class="flex flex-wrap items-center justify-center gap-1.5">
-          <button id="btn-prev-page" onclick="App.prevPage()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
+          <button id="btn-prev-page" onclick="App.prevPage()"
+            class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
             ← Prev
           </button>
-          <div id="pagination-pages" class="flex flex-wrap items-center justify-center gap-1 font-semibold text-xs"></div>
-          <button id="btn-next-page" onclick="App.nextPage()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
+          <div id="pagination-pages" class="flex flex-wrap items-center justify-center gap-1 font-semibold text-xs">
+          </div>
+          <button id="btn-next-page" onclick="App.nextPage()"
+            class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors text-xs">
             Next →
           </button>
         </div>
@@ -645,73 +790,106 @@
     </div>
 
     <!-- Google Calendar & Delivery Schedule Integration -->
-    <div id="google-calendar-section" class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow p-3.5 sm:p-4">
+    <div id="google-calendar-section"
+      class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow p-3.5 sm:p-4">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
         <div>
           <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-1.5">
             <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0"></span>
             Calendar &amp; Schedule
-            <span id="gcal-status-badge" class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Connecting...</span>
+            <span id="gcal-status-badge"
+              class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Connecting...</span>
           </h3>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <div class="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200 gap-0.5">
-            <button type="button" id="gcal-mode-grid" onclick="App.setCalendarViewMode('grid')" class="px-2 py-1 rounded text-[10.5px] font-bold bg-white text-indigo-700 shadow-2xs cursor-pointer">
+            <button type="button" id="gcal-mode-grid" onclick="App.setCalendarViewMode('grid')"
+              class="px-2 py-1 rounded text-[10.5px] font-bold bg-white text-indigo-700 shadow-2xs cursor-pointer">
               ERP + Google Grid
             </button>
-            <button type="button" id="gcal-mode-embed" onclick="App.setCalendarViewMode('embed')" class="px-2 py-1 rounded text-[10.5px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">
+            <button type="button" id="gcal-mode-embed" onclick="App.setCalendarViewMode('embed')"
+              class="px-2 py-1 rounded text-[10.5px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">
               Google Embed
             </button>
           </div>
-          <div id="gcal-nav-controls" class="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
-            <button type="button" onclick="App.shiftCalendarMonth(-1)" class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">←</button>
-            <span id="gcal-month-label" class="px-2.5 py-1 font-bold text-slate-800 min-w-[110px] text-center bg-white">-</span>
-            <button type="button" onclick="App.shiftCalendarMonth(1)" class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">→</button>
+          <div id="gcal-nav-controls"
+            class="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
+            <button type="button" onclick="App.shiftCalendarMonth(-1)"
+              class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">←</button>
+            <span id="gcal-month-label"
+              class="px-2.5 py-1 font-bold text-slate-800 min-w-[110px] text-center bg-white">-</span>
+            <button type="button" onclick="App.shiftCalendarMonth(1)"
+              class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">→</button>
           </div>
-          <button type="button" onclick="App.goCalendarToday()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
+          <button type="button" onclick="App.goCalendarToday()"
+            class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
             Today
           </button>
-          <button type="button" onclick="App.fetchCalendarEvents(true)" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer">
+          <button type="button" onclick="App.fetchCalendarEvents(true)"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer">
             Sync Calendar
           </button>
-          <a id="gcal-add-event-link" href="https://calendar.google.com/calendar/render?action=TEMPLATE" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors">
+          <a id="gcal-add-event-link" href="https://calendar.google.com/calendar/render?action=TEMPLATE" target="_blank"
+            rel="noopener noreferrer"
+            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors">
             + Add Event
           </a>
         </div>
       </div>
 
-      <div id="gcal-notice-banner" class="hidden mb-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+      <div id="gcal-notice-banner"
+        class="hidden mb-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
         <span id="gcal-notice-text"></span>
         <div class="flex items-center gap-2 shrink-0">
-          <a id="gcal-open-direct" href="https://calendar.google.com" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded bg-white border border-amber-300 font-bold text-amber-800 hover:bg-amber-100">Open Google Calendar</a>
-          <button type="button" onclick="App.fetchCalendarEvents(true)" class="px-2 py-0.5 rounded bg-amber-600 text-white font-bold hover:bg-amber-700 cursor-pointer">Retry Sync</button>
+          <a id="gcal-open-direct" href="https://calendar.google.com" target="_blank" rel="noopener noreferrer"
+            class="px-2 py-0.5 rounded bg-white border border-amber-300 font-bold text-amber-800 hover:bg-amber-100">Open
+            Google Calendar</a>
+          <button type="button" onclick="App.fetchCalendarEvents(true)"
+            class="px-2 py-0.5 rounded bg-amber-600 text-white font-bold hover:bg-amber-700 cursor-pointer">Retry
+            Sync</button>
         </div>
       </div>
 
       <!-- Unified Interactive Grid + Day Agenda -->
       <div id="gcal-grid-view" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
         <div class="lg:col-span-8">
-          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+          <div
+            class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
+            <div>Sun</div>
+            <div>Mon</div>
+            <div>Tue</div>
+            <div>Wed</div>
+            <div>Thu</div>
+            <div>Fri</div>
+            <div>Sat</div>
           </div>
           <div id="gcal-grid" class="grid grid-cols-7 gap-1"></div>
           <div class="flex flex-wrap items-center gap-3 mt-2 text-[10px] font-semibold text-slate-500">
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-purple-600 inline-block"></span> India Festival / Holiday</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-indigo-500 inline-block"></span> My Google Event</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500 inline-block"></span> Delivery Due</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span> Dispatched</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500 inline-block"></span> Overdue Due Date</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-purple-600 inline-block"></span>
+              India Festival / Holiday</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-indigo-500 inline-block"></span>
+              My Google Event</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500 inline-block"></span>
+              Delivery Due</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span>
+              Dispatched</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500 inline-block"></span>
+              Overdue Due Date</span>
           </div>
         </div>
 
-        <div class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200 p-3 space-y-2.5 max-h-[430px] overflow-y-auto" id="gcal-day-panel">
+        <div
+          class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200 p-3 space-y-2.5 max-h-[430px] overflow-y-auto"
+          id="gcal-day-panel">
           <div class="text-xs text-slate-400 py-8 text-center">Select a date on the calendar...</div>
         </div>
       </div>
 
       <!-- Direct Google Calendar Embed View -->
       <div id="gcal-embed-view" class="hidden">
-        <iframe id="gcal-embed-iframe" src="about:blank" class="w-full h-[340px] sm:h-[480px] rounded-xl border border-slate-200 bg-white" frameborder="0" scrolling="no"></iframe>
+        <iframe id="gcal-embed-iframe" src="about:blank"
+          class="w-full h-[340px] sm:h-[480px] rounded-xl border border-slate-200 bg-white" frameborder="0"
+          scrolling="no"></iframe>
       </div>
     </div>
 
@@ -723,7 +901,8 @@
 
   <!-- Scripts -->
   <script src="/js/shared-filters.js?v=1.0"></script>
-  <script src="/js/charts.js?v=5.3"></script>
-  <script src="/js/app.js?v=6.5"></script>
+  <script src="/js/charts.js?v=5.6"></script>
+  <script src="/js/app.js?v=6.6"></script>
 </body>
+
 </html>

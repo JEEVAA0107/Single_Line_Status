@@ -15,8 +15,8 @@ const STAGE_CONFIG = [
   },
   {
     id: 'dyed_yarn',
-    name: 'DYED YARN in Kg',
-    shortName: 'Dyed Yarn',
+    name: 'YARN DYEING in Kg',
+    shortName: 'Yarn Dyeing',
     planDateField: 'Dyed_Yarn',
     planDaysField: 'Dyed_Yarn_D',
     actualDateField: 'YRCDt',
@@ -1290,8 +1290,8 @@ async function fetchStageMapsForDesigns(designNos) {
 }
 
 const STAGE_DC_SOURCES = [
-  { stageId: 'greige_yarn',      table: 'dbo.Yarn_Received',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: '' },
-  { stageId: 'dyed_yarn',        table: 'dbo.Yarn_Delivery',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: "Delivery_Type = 'Dyeing' AND " },
+  { stageId: 'greige_yarn',      table: 'dbo.Yarn_Delivery',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: "Delivery_Type = 'Dyeing' AND " },
+  { stageId: 'dyed_yarn',        table: 'dbo.Yarn_Received',     dnCol: 'DesignNo', qtyCol: 'qty',       dtCol: 'Dcdt',  extraWhere: '' },
   { stageId: 'warp',             table: 'dbo.Sizing_SetRepHead', dnCol: 'SPNo',     qtyCol: 'TotSizMtr', dtCol: 'SetDt', extraWhere: '' },
   { stageId: 'weaving',          table: 'dbo.Vendor_Cloth_Inw',  dnCol: 'DesignNo', qtyCol: 'Mtr',       dtCol: 'Inwdt', extraWhere: '' },
   { stageId: 'processing_issue', table: 'dbo.Cloth_Delivery',    dnCol: 'DesignNo', qtyCol: 'Mtr',       dtCol: 'Dcdt',  extraWhere: '' },
@@ -2298,6 +2298,9 @@ module.exports = {
   getOrdersStatusBoard,
   filterAndSortStatusBoard,
   attachStageMilestones,
+  fetchMatchedBaseRows,
+  queryByDesignChunks,
+  runWithConcurrency,
   diffDays,
   formatDate
 };

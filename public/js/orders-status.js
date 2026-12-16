@@ -512,7 +512,7 @@ const StatusBoard = {
     const clickAttr = safeOrderId ? ` onclick="StatusBoard.openOrder(event, '${safeOrderId}', '${this.esc(s.stageId)}')" style="cursor:pointer;"` : '';
     const shortLabels = {
       greige_yarn: 'Greige',
-      dyed_yarn: 'Dyed',
+      dyed_yarn: 'Yarn Dyeing',
       warp: 'Warp',
       weaving: 'Weaving',
       processing_issue: 'Process',

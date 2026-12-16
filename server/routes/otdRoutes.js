@@ -12,6 +12,12 @@ const {
   filterAndSortStatusBoard
 } = require('../services/otdService');
 const { getCalendarEvents } = require('../services/calendarService');
+const {
+  getYarnDepartmentSummary,
+  filterAndSortYarnOrders,
+  getDesignYarnDetail,
+  getStorePurchaseInwardDcs
+} = require('../services/yarnService');
 
 // Longer SWR cache (60s fresh, 10m stale-while-revalidate, 60s background warmer) + inflight deduplication
 const cache = new Map();
@@ -133,6 +139,13 @@ async function warmLandingCaches() {
     // Secondary presets warmed sequentially in background so switching Today / 90d / Year is instant
     setImmediate(async () => {
       try {
+        await fetchWithDedupe(
+          `yarn:${buildDashboardKey(monthParams)}:orders`,
+          DATA_FRESH_MS,
+          DATA_STALE_MS,
+          () => getYarnDepartmentSummary({ filters: monthParams, dateScope: 'orders', forceRefresh: false }),
+          true
+        );
         await warmPresetBundle(todayParams, { includeBoard: true, includeStages: true });
         await fetchWithDedupe(`statusBoard:${buildDashboardKey(d90Params)}:250`, DATA_FRESH_MS, DATA_STALE_MS, () =>
           getOrdersStatusBoard({
@@ -378,5 +391,82 @@ router.get('/calendar/events', async (req, res) => {
   }
 });
 
+// 7A. Yarn Department Summary (Design-No based Inward / Outward / Destination Tracking)
+router.get('/yarn/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const {
+      yarnFilter = 'ALL',
+      sortBy = 'activity_desc',
+      dateScope = 'orders',
+      limit = 300
+    } = req.query;
+    const scope = String(dateScope).toLowerCase() === 'movement' ? 'movement' : 'orders';
+    const cacheKey = `yarn:${buildDashboardKey(queryParams)}:${scope}`;
+
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getYarnDepartmentSummary({ filters: queryParams, dateScope: scope, forceRefresh: force }),
+      force
+    );
+
+    const viewPayload = filterAndSortYarnOrders(result.data, { yarnFilter, sortBy, limit });
+    res.json({ success: true, cached: result.cached, dateScope: scope, ...viewPayload });
+  } catch (err) {
+    console.error('Error fetching yarn summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7B. Yarn Department Design Drill-Down (Requirements, Greige Outward DCs, Dyed Inward & Outward DCs, Returns)
+router.get('/yarn/design/:designNo', async (req, res) => {
+  try {
+    const id = req.params.designNo;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Design No or Order No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `yarnDesign:${String(id).trim().toLowerCase()}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDesignYarnDetail(id),
+      force
+    );
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No yarn records found for ${id}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching yarn detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 router.warmLandingCaches = warmLandingCaches;
+// 7C. Yarn Department Store Mill Purchase Inward DCs (for Store Purchase Inward card click)
+router.get('/yarn/purchase-inward', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const fromDate = req.query.fromDate || '';
+    const toDate = req.query.toDate || '';
+    const cacheKey = `yarnPurchaseInward:${fromDate}:${toDate}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getStorePurchaseInwardDcs(fromDate, toDate),
+      force
+    );
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching purchase inward DCs:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;

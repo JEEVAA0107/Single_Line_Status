@@ -45,7 +45,7 @@ const Charts = {
     this.donutInstance = new Chart(ctx, {
       type: 'doughnut',
       data: {
-        labels: ['Early Completed', 'On-Time', 'Delayed', 'Pending / In Progress'],
+        labels: ['Early', 'On-Time', 'Delayed', 'Pending'],
         datasets: [{
           data: dataValues,
           backgroundColor: [
@@ -62,19 +62,20 @@ const Charts = {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: '72%',
+        layout: { padding: 4 },
+        cutout: '66%',
         plugins: {
           legend: {
-            position: 'bottom',
+            position: 'right',
             labels: {
               boxWidth: 10,
-              font: { family: 'Inter, sans-serif', size: 10, weight: '500' },
-              padding: 8
+              font: { family: 'Inter, sans-serif', size: 10, weight: '600' },
+              padding: 7
             }
           },
           tooltip: {
             callbacks: {
-              label: function(context) {
+              label: function (context) {
                 const val = context.raw || 0;
                 const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
                 return ` ${context.label}: ${val.toLocaleString()} (${pct}%)`;
@@ -224,6 +225,7 @@ const Charts = {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: 4 },
         plugins: {
           legend: {
             position: 'right',
@@ -235,7 +237,7 @@ const Charts = {
           },
           tooltip: {
             callbacks: {
-              label: function(context) {
+              label: function (context) {
                 const val = context.raw || 0;
                 const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
                 const meta = sliceMeta[context.dataIndex] || {};

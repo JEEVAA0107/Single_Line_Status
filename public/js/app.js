@@ -947,6 +947,7 @@ const App = {
   groupUpcomingPendingByStage(items) {
     const defaultOrder = {
       'GREIGE YARN in Kg': 0,
+      'YARN DYEING in Kg': 1,
       'DYED YARN in Kg': 1,
       'WARP': 2,
       'WEAVING': 3,

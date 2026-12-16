@@ -84,6 +84,11 @@ app.get(['/orders-status', '/orders-timeline'], (req, res) => {
   res.sendFile(path.join(publicDir, 'orders-status.html'));
 });
 
+// Clean URL route for Yarn Department page (/yarn)
+app.get(['/yarn', '/yarn-department'], (req, res) => {
+  res.sendFile(path.join(publicDir, 'yarn.html'));
+});
+
 // SPA Fallback (compatible with Express 5)
 app.use((req, res) => {
   if (req.path.startsWith('/api')) {
