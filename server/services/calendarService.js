@@ -138,7 +138,7 @@ async function getCalendarEvents({ timeMin, timeMax, forceRefresh = false } = {}
           tMin,
           tMax,
           source: 'personal',
-          labelFallback: calendarId
+          labelFallback: 'Personal Calendar'
         })
       : Promise.resolve({ ok: false, status: 0, events: [] })
   ]);
@@ -151,8 +151,8 @@ async function getCalendarEvents({ timeMin, timeMax, forceRefresh = false } = {}
   let personalHint = null;
   if (calendarId && !personalRes.ok) {
     personalHint = (personalRes.status === 404 || personalRes.status === 403)
-      ? `India Festivals & Holidays synced! To also sync personal events from "${calendarId}", enable "Make available to public" in Google Calendar Settings -> Access permissions for events.`
-      : `Personal calendar (${calendarId}): ${personalRes.reason}`;
+      ? 'India Festivals & Holidays synced! To also sync personal Google Calendar events, enable "Make available to public" in Google Calendar Settings -> Access permissions for events.'
+      : `Personal calendar: ${personalRes.reason}`;
   }
 
   const payload = {

@@ -56,24 +56,36 @@ function classifyYarnFlow(rec) {
   const hasDyedOut = rec.dyedOutwardKg > 0.01;
 
   if (!hasGreyOut && !hasDyedIn && !hasDyedOut) {
-    return { flowStage: 'PENDING_ISSUE', flowLabel: 'Pending Yarn' };
+    return { flowStage: 'PENDING_ISSUE', flowLabel: 'Not Issued Yet' };
   }
   if (hasDyedOut) {
-    return { flowStage: 'DYED_OUTWARD', flowLabel: 'Dyed Outward' };
+    const hasW = rec.dyedToWeaverKg > 0.01;
+    const hasS = rec.dyedToWarpingKg > 0.01;
+    let flowLabel = 'Dyed Issued';
+    if (hasW && hasS) flowLabel = 'At Warping & Weaving';
+    else if (hasW) flowLabel = 'At Weaving';
+    else if (hasS) flowLabel = 'At Warping';
+    return { flowStage: 'DYED_OUTWARD', flowLabel };
   }
   if (hasDyedIn) {
     if (hasGreyDyeing && rec.dyeingPendingKg > 1) {
       return { flowStage: 'DYEING_PARTIAL', flowLabel: 'Dyeing Partial' };
     }
-    return { flowStage: 'DYED_IN_STORE', flowLabel: 'Dyed Inward' };
+    return { flowStage: 'DYED_IN_STORE', flowLabel: 'Dyed Ready (Store)' };
   }
   if (hasGreyDyeing) {
-    return { flowStage: 'AT_DYEING', flowLabel: 'In Dyeing' };
+    return { flowStage: 'AT_DYEING', flowLabel: 'At Dyeing Mill' };
   }
   if (hasGreyDirect) {
-    return { flowStage: 'GREY_DIRECT', flowLabel: 'Grey Direct' };
+    const hasW = rec.greyToWeaverKg > 0.01;
+    const hasS = rec.greyToWarpingKg > 0.01;
+    let flowLabel = 'Grey Issued';
+    if (hasW && hasS) flowLabel = 'Grey → Warp & Weaving';
+    else if (hasW) flowLabel = 'Grey → Weaving';
+    else if (hasS) flowLabel = 'Grey → Warping';
+    return { flowStage: 'GREY_DIRECT', flowLabel };
   }
-  return { flowStage: 'PENDING_ISSUE', flowLabel: 'Pending Yarn' };
+  return { flowStage: 'PENDING_ISSUE', flowLabel: 'Not Issued Yet' };
 }
 
 function buildPurchaseInwardWhere(fromDate, toDate) {

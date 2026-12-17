@@ -1,5 +1,31 @@
 const SharedFilters = {
-  KEY: 'otd_shared_filters_v1',
+  detectPageScope(explicitScope) {
+    if (explicitScope) return explicitScope;
+    if (typeof window === 'undefined' || !window.location) return 'dashboard';
+    const path = String(window.location.pathname || '/').toLowerCase();
+    if (path.includes('yarn')) return 'yarn';
+    if (path.includes('orders-status') || path.includes('orders-timeline')) return 'status_board';
+    if (path.includes('/order')) {
+      try {
+        const last = String(sessionStorage.getItem('otd_last_list_page') || '').toLowerCase();
+        if (last.includes('yarn')) return 'yarn';
+        if (last.includes('orders-status') || last.includes('orders-timeline')) return 'status_board';
+      } catch {}
+      return 'dashboard';
+    }
+    return 'dashboard';
+  },
+
+  keyForPage(explicitScope) {
+    const scope = this.detectPageScope(explicitScope);
+    if (scope === 'yarn') return 'otd_filters_yarn_dept_v2';
+    if (scope === 'status_board') return 'otd_filters_status_board_v2';
+    return 'otd_filters_dashboard_v2';
+  },
+
+  get KEY() {
+    return this.keyForPage();
+  },
 
   defaults() {
     const now = new Date();
@@ -22,10 +48,10 @@ const SharedFilters = {
     };
   },
 
-  load() {
+  load(explicitScope) {
     const base = this.defaults();
     try {
-      const raw = localStorage.getItem(this.KEY);
+      const raw = localStorage.getItem(this.keyForPage(explicitScope));
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       return { ...base, ...parsed };
@@ -34,7 +60,7 @@ const SharedFilters = {
     }
   },
 
-  save(filters) {
+  save(filters, explicitScope) {
     if (!filters) return;
     try {
       const clean = {
@@ -50,13 +76,13 @@ const SharedFilters = {
         fromDate: filters.fromDate || '',
         toDate: filters.toDate || ''
       };
-      localStorage.setItem(this.KEY, JSON.stringify(clean));
+      localStorage.setItem(this.keyForPage(explicitScope), JSON.stringify(clean));
     } catch {}
   },
 
-  reset() {
+  reset(explicitScope) {
     const d = this.defaults();
-    this.save(d);
+    this.save(d, explicitScope);
     return d;
   },
 

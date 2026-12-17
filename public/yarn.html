@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2.8">
+  <link rel="stylesheet" href="/css/style.css?v=2.9">
   <script>
     tailwind.config = {
       theme: {
@@ -143,6 +143,7 @@
             class="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
             id="kpi-grey-return-kg" title="Click to filter designs with Yarn Returns">Ret: 0 kg</button>
         </div>
+        <div class="mt-1.5 text-[10px] text-slate-500 truncate" id="kpi-purchase-top-counts">General Mill Stock Inward (Lot-wise)</div>
       </div>
 
       <!-- 2. Design Yarn Required -->
@@ -171,9 +172,13 @@
             class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Where
             It Went ↓</span>
         </div>
-        <div class="mt-0.5 flex items-baseline justify-between gap-2">
-          <span class="text-base sm:text-lg font-black text-purple-700 tabular-nums" id="kpi-dyed-in-kg">0 kg</span>
-          <span class="text-[10px] font-bold text-amber-700" id="kpi-grey-return-kg"></span>
+        <div class="mt-1">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-grey-out-kg">0 kg</span>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-bold" id="kpi-grey-dest-pills">
+          <span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Dyeing: 0</span>
+          <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">Weaver: 0</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Warp: 0</span>
         </div>
       </div>
 
@@ -292,31 +297,22 @@
       <!-- Yarn Flow / Destination Filter Pills -->
       <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
         <div id="yarn-flow-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <button type="button" data-yarn-pill="ALL" onclick="YarnDept.setFlowFilter('ALL')"
-            class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All (0)</button>
-          <button type="button" data-yarn-pill="AT_DYEING" onclick="YarnDept.setFlowFilter('AT_DYEING')"
-            class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">At
-            Dyeing (0)</button>
-          <button type="button" data-yarn-pill="DYED_TO_WEAVER" onclick="YarnDept.setFlowFilter('DYED_TO_WEAVER')"
-            class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">Dyed
-            → Weaver (0)</button>
-          <button type="button" data-yarn-pill="DYED_TO_WARPING" onclick="YarnDept.setFlowFilter('DYED_TO_WARPING')"
-            class="px-2.5 py-0.5 rounded-md font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 cursor-pointer">Dyed
-            → Warp (0)</button>
-          <button type="button" data-yarn-pill="GREY_DIRECT" onclick="YarnDept.setFlowFilter('GREY_DIRECT')"
-            class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-700 border border-sky-200 cursor-pointer">Grey
-            Direct (0)</button>
-          <button type="button" data-yarn-pill="PENDING_ISSUE" onclick="YarnDept.setFlowFilter('PENDING_ISSUE')"
-            class="px-2.5 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer">No
-            Yarn (0)</button>
+          <button type="button" data-yarn-pill="ALL" onclick="YarnDept.setFlowFilter('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All (0)</button>
+          <button type="button" data-yarn-pill="GREY_TO_DYEING" onclick="YarnDept.setFlowFilter('GREY_TO_DYEING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-purple-50 text-purple-700 border border-purple-200 cursor-pointer">Grey → Dyeing (0)</button>
+          <button type="button" data-yarn-pill="GREY_TO_WEAVER" onclick="YarnDept.setFlowFilter('GREY_TO_WEAVER')" class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-700 border border-sky-200 cursor-pointer">Grey → Weaver (0)</button>
+          <button type="button" data-yarn-pill="GREY_TO_WARPING" onclick="YarnDept.setFlowFilter('GREY_TO_WARPING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer">Grey → Warping (0)</button>
+          <button type="button" data-yarn-pill="AT_DYEING" onclick="YarnDept.setFlowFilter('AT_DYEING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Pending Dyeing (0)</button>
+          <button type="button" data-yarn-pill="DYED_IN_STORE" onclick="YarnDept.setFlowFilter('DYED_IN_STORE')" class="px-2.5 py-0.5 rounded-md font-semibold bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 cursor-pointer">Dyed In Store (0)</button>
+          <button type="button" data-yarn-pill="DYED_TO_WEAVER" onclick="YarnDept.setFlowFilter('DYED_TO_WEAVER')" class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-pointer">Dyed → Weaver (0)</button>
+          <button type="button" data-yarn-pill="DYED_TO_WARPING" onclick="YarnDept.setFlowFilter('DYED_TO_WARPING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-cyan-50 text-cyan-800 border border-cyan-200 cursor-pointer">Dyed → Warping (0)</button>
+          <button type="button" data-yarn-pill="PENDING_ISSUE" onclick="YarnDept.setFlowFilter('PENDING_ISSUE')" class="px-2.5 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer">No Yarn Yet (0)</button>
         </div>
 
         <div id="yarn-result-meta-wrap" class="flex items-center gap-1.5">
           <span id="yarn-kpi-active-tag"
             class="hidden px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold cursor-pointer"
             onclick="YarnDept.setFlowFilter('ALL')" title="Click to clear quick card filter"></span>
-          <span id="yarn-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">0
-            / 0</span>
+          <span id="yarn-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">0 / 0</span>
         </div>
       </div>
     </section>
@@ -324,10 +320,33 @@
     <!-- Scroll Anchor for KPI Card Navigation -->
     <div id="yarn-results-anchor"></div>
 
-    <!-- Unified Visual Yarn Flow Cards (Works on Desktop, Tablet & Mobile) -->
-    <section id="yarn-flow-list" class="space-y-2">
-      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading
-        Yarn Department data...</div>
+    <!-- Mobile & Tablet Responsive Cards -->
+    <section id="yarn-mobile-cards" class="lg:hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading Yarn Department data...</div>
+    </section>
+
+    <!-- Desktop / Windows Design-Wise Yarn Flow Table -->
+    <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-slate-100 border-b border-slate-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-slate-600">
+            <tr>
+              <th class="px-3 py-2.5 whitespace-nowrap">Design No / Order</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Req (kg)</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Greige Yarn Outward → Where It Went</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Dyed Yarn Inward</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Dyed Yarn Outward → Where It Went</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Balance / Return</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">DCs &amp; Journey</th>
+            </tr>
+          </thead>
+          <tbody id="yarn-table-tbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Yarn Department data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
   </main>
@@ -372,8 +391,8 @@
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
     title="Back to Top">↑ Top</button>
 
-  <script src="/js/shared-filters.js?v=1.0"></script>
-  <script src="/js/yarn.js?v=1.5"></script>
+  <script src="/js/shared-filters.js?v=2.0"></script>
+  <script src="/js/yarn.js?v=1.8"></script>
 </body>
 
 </html>

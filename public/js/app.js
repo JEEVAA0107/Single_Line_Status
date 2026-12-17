@@ -239,13 +239,10 @@ const App = {
   bindEvents() {
     // Quick Date Presets
     document.querySelectorAll('[data-date-preset]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const preset = e.target.getAttribute('data-date-preset');
-        document.querySelectorAll('[data-date-preset]').forEach(b => {
-          b.classList.remove('bg-indigo-600', 'text-white', 'font-semibold');
-        });
-        e.target.classList.add('bg-indigo-600', 'text-white', 'font-semibold');
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-date-preset');
         this.setDefaultDates(preset);
+        this.syncDatePresetUI();
         this.fetchDashboardData();
       });
     });
@@ -671,6 +668,7 @@ const App = {
     }
 
     if (!paintedFromSwr) {
+      this.dashboardData = {};
       this.setLoading(true);
       this.setStagesLoading(true);
     }
@@ -1763,16 +1761,16 @@ const App = {
     if (badge) {
       const evCount = (gcal?.events || []).length;
       if (gcal?.holidayAccessible && gcal?.personalAccessible) {
-        badge.textContent = `Synced: Holidays + ${gcal.calendarId} (${evCount} events)`;
+        badge.textContent = `Synced: Holidays + Google Calendar (${evCount} events)`;
         badge.className = 'ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else if (gcal?.holidayAccessible) {
         badge.textContent = `India Festivals Synced (${evCount} holidays)`;
         badge.className = 'ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else if (gcal?.accessible) {
-        badge.textContent = `Synced: ${gcal.calendarId} (${evCount} events)`;
+        badge.textContent = `Google Calendar Synced (${evCount} events)`;
         badge.className = 'ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
       } else if (gcal?.configured) {
-        badge.textContent = `${gcal.calendarId || 'Calendar'} • Access Restricted`;
+        badge.textContent = 'Google Calendar • Access Restricted';
         badge.className = 'ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
       } else {
         badge.textContent = 'Not Configured';
