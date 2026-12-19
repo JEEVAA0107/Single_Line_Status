@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finished Cloth Inward (Cloth_Pur_Inw) | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="fin-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-teal-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div
+        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <a href="/" onclick="FinishedSection.goBack(event)"
+            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+            title="Back" aria-label="Back">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </a>
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
+              </h1>
+              <span
+                class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Finished</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
+              Textiles)</p>
+          </div>
+        </div>
+
+        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0"
+          aria-label="Page navigation">
+          <a href="/" onclick="FinishedSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
+          <a href="/orders-status.html" onclick="FinishedSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
+              class="hidden sm:inline"> Board</span></a>
+          <a href="/yarn.html" onclick="FinishedSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap">Yarn<span
+              class="hidden sm:inline"> Dept</span></a>
+          <a href="/greigh.html" onclick="FinishedSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-amber-800 transition-colors whitespace-nowrap">Greigh<span
+              class="hidden sm:inline"> Section</span></a>
+          <span
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-teal-800 shadow-2xs cursor-default whitespace-nowrap">Finished<span
+              class="hidden sm:inline"> Cloth</span></span>
+        </nav>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+        <!-- Sort Dropdown -->
+        <div class="flex items-center gap-1 bg-teal-50/80 border border-teal-200 rounded-lg px-2 py-1">
+          <span class="text-[10px] font-extrabold text-teal-800 uppercase whitespace-nowrap">Sort:</span>
+          <select id="fin-sort-by" onchange="FinishedSection.onSortChange()"
+            class="text-[11px] font-bold text-teal-900 bg-transparent focus:outline-none cursor-pointer max-w-[165px] sm:max-w-none">
+            <option value="date_desc" selected>Latest Inward First</option>
+            <option value="date_asc">Oldest Inward First</option>
+            <option value="mtr_desc">Inward Mtr (High → Low)</option>
+            <option value="refno_desc">Ref # (High → Low)</option>
+            <option value="design_asc">Design No (A → Z)</option>
+          </select>
+        </div>
+
+        <!-- Quick Presets (including All to view entire 40k+ table) -->
+        <div
+          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
+          <button type="button" data-fin-preset="today"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
+          <button type="button" data-fin-preset="month"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Month</button>
+          <button type="button" data-fin-preset="90d"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
+          <button type="button" data-fin-preset="year"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+          <button type="button" data-fin-preset="all"
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-teal-700 text-white font-semibold cursor-pointer text-[11px]"
+            title="Show all Cloth_Pur_Inw records across all dates">All</button>
+        </div>
+
+        <button type="button" onclick="FinishedSection.loadData({ forceRefresh: true })"
+          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- KPI Summary Strip -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <!-- 1. Total Cloth_Pur_Inw -->
+      <div onclick="FinishedSection.setInwType('ALL')"
+        class="bg-white rounded-xl border border-teal-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-teal-400 active:scale-[0.99]"
+        title="Click to show all inward types">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-teal-800">Total Finished Inward</span>
+          <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold"
+            id="kpi-fin-all-rows">0 rows</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-fin-all-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-fin-all-pcs">0 pcs</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500 truncate" id="kpi-fin-date-range">Cloth_Pur_Inw • —</div>
+      </div>
+
+      <!-- 2. Process Inward -->
+      <div onclick="FinishedSection.setInwType('Process Inward')"
+        class="bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 active:scale-[0.99]"
+        title="Click to filter Process Inward rows">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">Process Inward</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold"
+            id="kpi-fin-proc-rows">0 rows</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-emerald-800 tabular-nums" id="kpi-fin-proc-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-fin-proc-pcs">0 pcs</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Processed cloth received from mills</div>
+      </div>
+
+      <!-- 3. Purchase & Opening -->
+      <div onclick="FinishedSection.setInwType('GROUP_PURCHASE_OPENING')"
+        class="bg-white rounded-xl border border-sky-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400 active:scale-[0.99]"
+        title="Click to filter Purchase & Opening entries">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-sky-800">Purchase &amp; Opening</span>
+          <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold"
+            id="kpi-fin-pur-rows">0 rows</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-sky-800 tabular-nums" id="kpi-fin-pur-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-fin-pur-pcs">0 pcs</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Direct cloth purchase &amp; opening stock</div>
+      </div>
+
+      <!-- 4. Mill to Mill & Transfers -->
+      <div onclick="FinishedSection.setInwType('GROUP_TRANSFERS')"
+        class="bg-white rounded-xl border border-violet-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-violet-400 active:scale-[0.99]"
+        title="Click to filter Mill-to-Mill, LOT Transfer & Finishing Inward">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-violet-800">Mill-to-Mill / Transfer</span>
+          <span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-bold"
+            id="kpi-fin-trf-rows">0 rows</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-violet-800 tabular-nums" id="kpi-fin-trf-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-fin-trf-pcs">0 pcs</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">MIll to Mill, LOT Transfer &amp; Finishing</div>
+      </div>
+
+      <!-- 5. Returns & Reprocess -->
+      <div onclick="FinishedSection.setInwType('GROUP_RETURNS')"
+        class="bg-white rounded-xl border border-rose-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-rose-400 active:scale-[0.99]"
+        title="Click to filter Sales Return, Process Return & Reprocess Inward">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-rose-800">Returns &amp; Reprocess</span>
+          <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold"
+            id="kpi-fin-rtn-rows">0 rows</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-rose-800 tabular-nums" id="kpi-fin-rtn-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-fin-rtn-pcs">0 pcs</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Sales Return, Process Return &amp; Reprocess</div>
+      </div>
+    </section>
+
+    <!-- Sticky Filter & Inw_type Pills Bar -->
+    <section
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+
+      <!-- Search + Dropdown Filters Row -->
+      <form id="fin-search-form" onsubmit="FinishedSection.onSearchSubmit(event)"
+        class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+        <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[220px] lg:max-w-[320px] flex items-center gap-1.5">
+          <div class="relative flex-1 min-w-0">
+            <input id="fin-design-search" list="fin-design-datalist" type="text"
+              placeholder="Design, Ref #, Lot, Party DC, Order, Mill..."
+              class="w-full h-8 pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white">
+            <datalist id="fin-design-datalist"></datalist>
+          </div>
+          <button type="submit"
+            class="h-8 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
+            Search
+          </button>
+          <button type="button" onclick="FinishedSection.clearSearch()"
+            class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
+            Clear
+          </button>
+          <button type="button" onclick="FinishedSection.resetAllFilters()"
+            class="lg:hidden h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+            Reset
+          </button>
+        </div>
+
+        <div class="h-5 w-px bg-slate-200 mx-0.5 hidden lg:block"></div>
+
+        <select id="fin-filter-cat" onchange="FinishedSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Stream</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="fin-filter-year" onchange="FinishedSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Years</option>
+        </select>
+
+        <select id="fin-filter-party" onchange="FinishedSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[185px] cursor-pointer">
+          <option value="All">All Parties / Mills</option>
+        </select>
+
+        <select id="fin-filter-fabric" onchange="FinishedSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[130px] cursor-pointer">
+          <option value="All">All Fabric</option>
+        </select>
+
+        <div
+          class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="fin-from-date" type="date" onchange="FinishedSection.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400 shrink-0">–</span>
+          <input id="fin-to-date" type="date" onchange="FinishedSection.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <button type="button" onclick="FinishedSection.resetAllFilters()"
+          class="hidden lg:inline-flex items-center h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+          Reset
+        </button>
+      </form>
+
+      <!-- Inw_type Filter Pills -->
+      <div class="pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div id="fin-inw-type-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" onclick="FinishedSection.setInwType('ALL')"
+            class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All Types (0)</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 text-[10.5px] shrink-0">
+          <span id="fin-filtered-mtr-badge"
+            class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-bold">Total: 0 m</span>
+          <span id="fin-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 rows</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Top Pagination & Page Size Controls -->
+    <section
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+        <span id="fin-page-range-info">Showing 0 – 0 of 0 rows</span>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <label class="inline-flex items-center gap-1">
+          <span class="text-slate-500">Rows/page:</span>
+          <select id="fin-page-limit" onchange="FinishedSection.onLimitChange()"
+            class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="fin-pagination-controls" class="flex items-center gap-1 text-[11px] font-bold">
+        <button type="button" onclick="FinishedSection.goToPage(1)" id="fin-btn-first"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">« First</button>
+        <button type="button" onclick="FinishedSection.goToPage(FinishedSection.page - 1)" id="fin-btn-prev"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+        <span class="px-2.5 py-1 rounded-md bg-teal-50 text-teal-900 border border-teal-200 tabular-nums"
+          id="fin-page-indicator">Page 1 / 1</span>
+        <button type="button" onclick="FinishedSection.goToPage(FinishedSection.page + 1)" id="fin-btn-next"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+        <button type="button" onclick="FinishedSection.goToPage(FinishedSection.totalPages)" id="fin-btn-last"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Last »</button>
+      </div>
+    </section>
+
+    <!-- Mobile / Tablet Cards Container -->
+    <section id="fin-mobile-cards" class="lg:hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading
+        Cloth_Pur_Inw data...</div>
+    </section>
+
+    <!-- Desktop Table Container -->
+    <section id="fin-table-wrap" class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead
+            class="bg-teal-50/70 border-b border-teal-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-teal-950">
+            <tr>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Ref # &amp; Date</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Inw Type &amp; Year</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Design No &amp; Order</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Party / Processing Mill</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Party DC# &amp; Dly DC#</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Lot # &amp; Fabric / Spec</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Inward Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ord Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Rate</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
+            </tr>
+          </thead>
+          <tbody id="fin-tbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Cloth_Pur_Inw data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Bottom Quick Page Nav -->
+    <section
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span class="text-[11px] text-slate-500">Click any row to inspect all 41 columns of <code
+          class="font-mono font-bold text-slate-700">Cloth_Pur_Inw</code></span>
+      <div class="flex items-center gap-1 text-[11px] font-bold">
+        <button type="button" onclick="FinishedSection.goToPage(FinishedSection.page - 1)" id="fin-btn-prev-bot"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+        <span class="px-2.5 py-1 text-slate-700 tabular-nums" id="fin-page-indicator-bot">Page 1 / 1</span>
+        <button type="button" onclick="FinishedSection.goToPage(FinishedSection.page + 1)" id="fin-btn-next-bot"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Full 41-Column Row Inspector Modal -->
+  <div id="fin-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) FinishedSection.closeDetailModal()">
+    <div
+      class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 id="fin-modal-title" class="text-sm sm:text-base font-black text-slate-900">Cloth_Pur_Inw Record</h2>
+            <span id="fin-modal-sub" class="text-xs font-semibold text-slate-500"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="fin-modal-journey-link" href="/"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors">Order
+            Journey →</a>
+          <button type="button" onclick="FinishedSection.closeDetailModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer transition-colors"
+            aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="fin-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Finished Cloth Inward (Cloth_Pur_Inw) • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="fin-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-teal-700 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=2.2"></script>
+  <script src="/js/finished.js?v=1.0"></script>
+</body>
+
+</html>

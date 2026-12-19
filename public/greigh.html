@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Greigh Section • Cloth Reports Inward & Outward | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="greigh-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-amber-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div
+        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <a href="/" onclick="GreighSection.goBack(event)"
+            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+            title="Back" aria-label="Back">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </a>
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
+              </h1>
+              <span
+                class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Greigh</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
+              Textiles)</p>
+          </div>
+        </div>
+
+        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0"
+          aria-label="Page navigation">
+          <a href="/" onclick="GreighSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
+          <a href="/orders-status.html" onclick="GreighSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
+              class="hidden sm:inline"> Board</span></a>
+          <a href="/yarn.html" onclick="GreighSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap">Yarn<span
+              class="hidden sm:inline"> Dept</span></a>
+          <span
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-amber-800 shadow-2xs cursor-default whitespace-nowrap">Greigh<span
+              class="hidden sm:inline"> Section</span></span>
+          <a href="/finished.html" onclick="GreighSection.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-teal-800 transition-colors whitespace-nowrap">Finished<span
+              class="hidden sm:inline"> Cloth</span></a>
+        </nav>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+        <!-- Date Scope Switch: Greigh DC Dates vs Order Dates -->
+        <div
+          class="inline-flex rounded-lg border border-amber-200 bg-amber-50/70 p-0.5 text-[10.5px] font-bold shrink-0"
+          title="Choose whether dates filter by Greigh Cloth DC Movement Dates or Order Dates">
+          <button type="button" data-greigh-scope="movement" onclick="GreighSection.setDateScope('movement')"
+            class="px-2 py-1 rounded-md bg-amber-600 text-white cursor-pointer whitespace-nowrap">Greigh DC
+            Dates</button>
+          <button type="button" data-greigh-scope="orders" onclick="GreighSection.setDateScope('orders')"
+            class="px-2 py-1 rounded-md text-amber-900 hover:text-amber-950 cursor-pointer whitespace-nowrap">Order
+            Dates</button>
+        </div>
+
+        <!-- Sort Dropdown (for Design-Wise Flow) -->
+        <div id="greigh-sort-wrap"
+          class="flex items-center gap-1 bg-indigo-50/80 border border-indigo-200 rounded-lg px-2 py-1">
+          <span class="text-[10px] font-extrabold text-indigo-800 uppercase whitespace-nowrap">Sort:</span>
+          <select id="greigh-sort-by" onchange="GreighSection.onSortChange()"
+            class="text-[11px] font-bold text-indigo-900 bg-transparent focus:outline-none cursor-pointer max-w-[155px] sm:max-w-none">
+            <option value="activity_desc" selected>Active Greigh First</option>
+            <option value="inward_desc">Greigh Inward (High → Low)</option>
+            <option value="outward_desc">Greigh Outward (High → Low)</option>
+            <option value="balance_desc">Store Balance (High → Low)</option>
+            <option value="latest_po">Latest Orders First</option>
+          </select>
+        </div>
+
+        <!-- Quick Presets -->
+        <div
+          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
+          <button type="button" data-greigh-preset="today"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
+          <button type="button" data-greigh-preset="month"
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]">Month</button>
+          <button type="button" data-greigh-preset="90d"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
+          <button type="button" data-greigh-preset="year"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+        </div>
+
+        <button type="button" onclick="GreighSection.refreshCurrentView()"
+          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- Greigh Cloth KPI Summary Strip -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <!-- 1. Total Greigh Inward (Cloth Reports) -->
+      <div onclick="GreighSection.setViewTab('inward')"
+        class="bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 active:scale-[0.99]"
+        title="Click to open Cloth Reports Inward Register">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">Greigh Fabric Inward</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">Inward DCs ↗</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-greigh-inw-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-slate-500" id="kpi-greigh-inw-designs">0 designs</span>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-bold" id="kpi-greigh-inw-split">
+          <button type="button" onclick="event.stopPropagation(); GreighSection.quickFlowFilter('VENDOR_INW', 'inward_desc')"
+            class="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 cursor-pointer">Vendor: 0</button>
+          <button type="button" onclick="event.stopPropagation(); GreighSection.quickFlowFilter('PURCHASE_INW', 'inward_desc')"
+            class="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 cursor-pointer">Purch: 0</button>
+          <button type="button" onclick="event.stopPropagation(); GreighSection.quickFlowFilter('HAS_RETURNS', 'activity_desc')"
+            class="px-1.5 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer">Proc Ret: 0</button>
+        </div>
+      </div>
+
+      <!-- 2. Grey Checking / Inspection -->
+      <div onclick="GreighSection.quickFlowFilter('ALL', 'inward_desc')"
+        class="bg-white rounded-xl border border-cyan-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-cyan-400 active:scale-[0.99]"
+        title="Grey Checking / Inspection (OK / Checked / Bit / Return mtrs)">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-cyan-800">Grey Checking (OK)</span>
+          <span class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200 text-[10px] font-bold" id="kpi-greigh-chk-mtr">Chk: 0 m</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-black text-cyan-800 tabular-nums" id="kpi-greigh-ok-mtr">0 m</span>
+          <span class="text-[10px] font-semibold text-amber-700" id="kpi-greigh-bit-mtr">Bit: 0 m</span>
+        </div>
+        <div class="mt-1.5 flex items-center justify-between text-[10px] text-slate-500">
+          <span>Inspected from Grey Checking</span>
+          <span class="font-bold text-rose-700" id="kpi-greigh-insp-rtn">Rtn: 0 m</span>
+        </div>
+      </div>
+
+      <!-- 3. Total Greigh Outward (Cloth Delivery + Grey Sales) -->
+      <div onclick="GreighSection.setViewTab('outward')"
+        class="bg-white rounded-xl border border-indigo-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-400 active:scale-[0.99]"
+        title="Click to open Cloth Reports Outward Register">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-indigo-800">Greigh Fabric Outward</span>
+          <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">Outward DCs ↗</span>
+        </div>
+        <div class="mt-1">
+          <span class="text-xl font-black text-indigo-700 tabular-nums" id="kpi-greigh-out-mtr">0 m</span>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-1 text-[10px] font-bold" id="kpi-greigh-out-split">
+          <button type="button" onclick="event.stopPropagation(); GreighSection.quickFlowFilter('PROCESS_DELIVERY', 'outward_desc')"
+            class="px-1.5 py-0.5 rounded bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 cursor-pointer">Process: 0</button>
+          <button type="button" onclick="event.stopPropagation(); GreighSection.quickFlowFilter('GREY_SALES', 'outward_desc')"
+            class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer">Sales: 0</button>
+          <button type="button" onclick="event.stopPropagation(); GreighSection.setViewTab('transfers')"
+            class="px-1.5 py-0.5 rounded bg-fuchsia-50 hover:bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200 cursor-pointer" id="kpi-greigh-trf-pill">From→To: 0</button>
+        </div>
+      </div>
+
+      <!-- 4. Greigh Store Balance -->
+      <div onclick="GreighSection.quickFlowFilter('HAS_BALANCE', 'balance_desc')"
+        class="bg-white rounded-xl border border-amber-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400 active:scale-[0.99]"
+        title="Click to filter designs holding Greigh Store Balance">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-800">Greigh Store Balance</span>
+          <button type="button"
+            onclick="event.stopPropagation(); GreighSection.quickFlowFilter('IN_STORE_WAITING', 'balance_desc')"
+            class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold cursor-pointer"
+            id="kpi-greigh-waiting-badge">Waiting: 0</button>
+        </div>
+        <div class="mt-1">
+          <span class="text-xl font-black text-amber-700 tabular-nums" id="kpi-greigh-bal-mtr">0 m</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Inward − Outward (positive designs) ↓</div>
+      </div>
+
+      <!-- 5. Matched Designs & Order Mtrs -->
+      <div onclick="GreighSection.quickFlowFilter('ALL', 'activity_desc')"
+        class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-400 active:scale-[0.99]"
+        title="Click to show all matched designs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Matched Designs</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold" id="kpi-greigh-design-count">0 Designs</span>
+        </div>
+        <div class="mt-1">
+          <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-greigh-order-mtr">0 m</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Planned Order Qty across matched designs</div>
+      </div>
+    </section>
+
+    <!-- View Mode Switcher + Static Filter Bar -->
+    <section
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+
+      <!-- View Tabs Row -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+        <div class="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold gap-0.5" role="tablist">
+          <button type="button" data-greigh-tab="design" onclick="GreighSection.setViewTab('design')"
+            class="px-3 py-1.5 rounded-lg bg-slate-900 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            Design-Wise Flow
+          </button>
+          <button type="button" data-greigh-tab="inward" onclick="GreighSection.setViewTab('inward')"
+            class="px-3 py-1.5 rounded-lg text-slate-700 hover:text-emerald-800 cursor-pointer transition-colors whitespace-nowrap">
+            Inward Register <span class="hidden sm:inline font-semibold opacity-80">(Cloth Reports)</span>
+          </button>
+          <button type="button" data-greigh-tab="outward" onclick="GreighSection.setViewTab('outward')"
+            class="px-3 py-1.5 rounded-lg text-slate-700 hover:text-indigo-800 cursor-pointer transition-colors whitespace-nowrap">
+            Outward Register <span class="hidden sm:inline font-semibold opacity-80">(Cloth Reports)</span>
+          </button>
+          <button type="button" data-greigh-tab="transfers" onclick="GreighSection.setViewTab('transfers')"
+            class="px-3 py-1.5 rounded-lg text-slate-700 hover:text-fuchsia-800 cursor-pointer transition-colors whitespace-nowrap">
+            Design Transfers <span class="hidden sm:inline font-semibold opacity-80">(From → To)</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 text-[10.5px]">
+          <span id="greigh-reg-total-badge" class="hidden px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold"></span>
+          <span id="greigh-active-tag"
+            class="hidden px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold cursor-pointer"
+            onclick="GreighSection.quickFlowFilter('ALL')" title="Click to clear quick card filter"></span>
+          <span id="greigh-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 / 0</span>
+        </div>
+      </div>
+
+      <!-- Filter Form Row -->
+      <form id="greigh-search-form" onsubmit="GreighSection.onSearchSubmit(event)"
+        class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+        <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[200px] lg:max-w-[290px] flex items-center gap-1.5">
+          <div class="relative flex-1 min-w-0">
+            <input id="greigh-design-search" list="greigh-design-datalist" type="text"
+              placeholder="Design, Order, Lot or DC # (e.g. 11093, 12411)..."
+              class="w-full h-8 pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white">
+            <datalist id="greigh-design-datalist"></datalist>
+          </div>
+          <button type="submit"
+            class="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
+            Search
+          </button>
+          <button type="button" onclick="GreighSection.clearSearch()"
+            class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
+            Clear
+          </button>
+          <button type="button" onclick="GreighSection.resetAllFilters()"
+            class="lg:hidden h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+            Reset
+          </button>
+        </div>
+
+        <div class="h-5 w-px bg-slate-200 mx-0.5 hidden lg:block"></div>
+
+        <select id="greigh-filter-cat" onchange="GreighSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="greigh-filter-size" onchange="GreighSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Size</option>
+          <option value="BULK">Bulk &gt;500m</option>
+          <option value="SAMPLE1">S1 0-100m</option>
+          <option value="SAMPLE2">S2 101-500m</option>
+        </select>
+
+        <select id="greigh-filter-merch" onchange="GreighSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[125px] cursor-pointer">
+          <option value="All">All Merch</option>
+        </select>
+
+        <select id="greigh-filter-party" onchange="GreighSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
+          <option value="All">All Parties</option>
+        </select>
+
+        <select id="greigh-filter-fabric" onchange="GreighSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[120px] cursor-pointer">
+          <option value="All">All Fabric</option>
+        </select>
+
+        <div
+          class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="greigh-from-date" type="date" onchange="GreighSection.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400 shrink-0">–</span>
+          <input id="greigh-to-date" type="date" onchange="GreighSection.onFilterChange()"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <button type="button" onclick="GreighSection.resetAllFilters()"
+          class="hidden lg:inline-flex items-center h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+          Reset
+        </button>
+      </form>
+
+      <!-- Context-Aware Filter Pills -->
+      <div class="pt-1.5 border-t border-slate-100">
+        <!-- Design-Wise Flow Pills -->
+        <div id="greigh-flow-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-greigh-pill="ALL" onclick="GreighSection.setFlowFilter('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-slate-900 text-white cursor-pointer">All (0)</button>
+          <button type="button" data-greigh-pill="VENDOR_INW" onclick="GreighSection.setFlowFilter('VENDOR_INW')" class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-pointer">Weaving Inward (0)</button>
+          <button type="button" data-greigh-pill="PURCHASE_INW" onclick="GreighSection.setFlowFilter('PURCHASE_INW')" class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-800 border border-sky-200 cursor-pointer">Grey Purchase (0)</button>
+          <button type="button" data-greigh-pill="IN_STORE_WAITING" onclick="GreighSection.setFlowFilter('IN_STORE_WAITING')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-900 border border-amber-200 cursor-pointer">In Store Only (0)</button>
+          <button type="button" data-greigh-pill="PROCESS_DELIVERY" onclick="GreighSection.setFlowFilter('PROCESS_DELIVERY')" class="px-2.5 py-0.5 rounded-md font-semibold bg-violet-50 text-violet-700 border border-violet-200 cursor-pointer">Sent to Process (0)</button>
+          <button type="button" data-greigh-pill="GREY_SALES" onclick="GreighSection.setFlowFilter('GREY_SALES')" class="px-2.5 py-0.5 rounded-md font-semibold bg-orange-50 text-orange-800 border border-orange-200 cursor-pointer">Grey Sales GRA (0)</button>
+          <button type="button" data-greigh-pill="HAS_BALANCE" onclick="GreighSection.setFlowFilter('HAS_BALANCE')" class="px-2.5 py-0.5 rounded-md font-semibold bg-teal-50 text-teal-800 border border-teal-200 cursor-pointer">Has Store Bal (0)</button>
+          <button type="button" data-greigh-pill="HAS_RETURNS" onclick="GreighSection.setFlowFilter('HAS_RETURNS')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Has Returns (0)</button>
+          <button type="button" data-greigh-pill="HAS_DESIGN_TRANSFER" onclick="GreighSection.setFlowFilter('HAS_DESIGN_TRANSFER')" class="px-2.5 py-0.5 rounded-md font-semibold bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 cursor-pointer">Design Transfer (0)</button>
+          <button type="button" data-greigh-pill="NO_GREIGH" onclick="GreighSection.setFlowFilter('NO_GREIGH')" class="px-2.5 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-600 border border-slate-200 cursor-pointer">No Greigh Yet (0)</button>
+        </div>
+
+        <!-- Inward Register SubType Pills -->
+        <div id="greigh-inw-subtype-pills" class="hidden flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-inw-sub="ALL" onclick="GreighSection.setSubTypeFilter('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-emerald-700 text-white cursor-pointer">All Inward Types</button>
+          <button type="button" data-inw-sub="Vendor" onclick="GreighSection.setSubTypeFilter('Vendor')" class="px-2.5 py-0.5 rounded-md font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-pointer">Weaving (Vendor)</button>
+          <button type="button" data-inw-sub="Purchase" onclick="GreighSection.setSubTypeFilter('Purchase')" class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-800 border border-sky-200 cursor-pointer">Purchase</button>
+          <button type="button" data-inw-sub="Process_Return" onclick="GreighSection.setSubTypeFilter('Process_Return')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Process Return</button>
+          <button type="button" data-inw-sub="Stock Transfer" onclick="GreighSection.setSubTypeFilter('Stock Transfer')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer">Stock Transfer</button>
+          <button type="button" data-inw-sub="Opening" onclick="GreighSection.setSubTypeFilter('Opening')" class="px-2.5 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-700 border border-slate-200 cursor-pointer">Opening</button>
+          <button type="button" data-inw-sub="Sales Return" onclick="GreighSection.setSubTypeFilter('Sales Return')" class="px-2.5 py-0.5 rounded-md font-semibold bg-purple-50 text-purple-700 border border-purple-200 cursor-pointer">Sales Return</button>
+        </div>
+
+        <!-- Outward Register SubType Pills -->
+        <div id="greigh-out-subtype-pills" class="hidden flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-out-sub="ALL" onclick="GreighSection.setSubTypeFilter('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-indigo-700 text-white cursor-pointer">All Outward Types</button>
+          <button type="button" data-out-sub="Process Delivery" onclick="GreighSection.setSubTypeFilter('Process Delivery')" class="px-2.5 py-0.5 rounded-md font-semibold bg-violet-50 text-violet-700 border border-violet-200 cursor-pointer">Process Delivery (Mill)</button>
+          <button type="button" data-out-sub="Grey Sales (GRA)" onclick="GreighSection.setSubTypeFilter('Grey Sales (GRA)')" class="px-2.5 py-0.5 rounded-md font-semibold bg-orange-50 text-orange-800 border border-orange-200 cursor-pointer">Grey Sales (GRA)</button>
+          <button type="button" data-out-sub="HO Transfer" onclick="GreighSection.setSubTypeFilter('HO Transfer')" class="px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 text-sky-800 border border-sky-200 cursor-pointer">HO Transfer</button>
+          <button type="button" data-out-sub="Stock Transfer" onclick="GreighSection.setSubTypeFilter('Stock Transfer')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer">Stock Transfer</button>
+          <button type="button" data-out-sub="Purchase Return" onclick="GreighSection.setSubTypeFilter('Purchase Return')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Purchase Return</button>
+          <button type="button" data-out-sub="Weaver Return" onclick="GreighSection.setSubTypeFilter('Weaver Return')" class="px-2.5 py-0.5 rounded-md font-semibold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer">Weaver Return</button>
+        </div>
+
+        <!-- Design Transfers SubType Pills -->
+        <div id="greigh-trf-subtype-pills" class="hidden flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" data-trf-sub="ALL" onclick="GreighSection.setSubTypeFilter('ALL')" class="px-2.5 py-0.5 rounded-md font-bold bg-fuchsia-700 text-white cursor-pointer">All From → To Transfers</button>
+          <button type="button" data-trf-sub="Stock Transfer" onclick="GreighSection.setSubTypeFilter('Stock Transfer')" class="px-2.5 py-0.5 rounded-md font-semibold bg-amber-50 text-amber-800 border border-amber-200 cursor-pointer">Stock Transfer (Design Change)</button>
+          <button type="button" data-trf-sub="Process Delivery" onclick="GreighSection.setSubTypeFilter('Process Delivery')" class="px-2.5 py-0.5 rounded-md font-semibold bg-violet-50 text-violet-700 border border-violet-200 cursor-pointer">Process Delivery (PO Change)</button>
+          <span class="h-4 w-px bg-slate-200 mx-0.5"></span>
+          <div id="greigh-trf-dir-pills" class="inline-flex flex-wrap items-center gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="greigh-results-anchor"></div>
+
+    <!-- Mobile / Tablet Responsive Cards Container -->
+    <section id="greigh-mobile-cards" class="lg:hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading Greigh Section data...</div>
+    </section>
+
+    <!-- Desktop Tables Container -->
+    <div class="hidden lg:block space-y-2.5">
+    <!-- TAB 1: Design-Wise Greigh Flow Table -->
+    <section id="greigh-design-table-wrap" class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-slate-100 border-b border-slate-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-slate-600">
+            <tr>
+              <th class="px-3 py-2.5 whitespace-nowrap">Design No / Order</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Order (m)</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Greigh Inward → Sources / Weavers</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Grey Checking</th>
+              <th class="px-3 py-2.5 whitespace-nowrap">Greigh Outward → Mills / Sales</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">Store Balance</th>
+              <th class="px-3 py-2.5 whitespace-nowrap text-right">DCs &amp; Journey</th>
+            </tr>
+          </thead>
+          <tbody id="greigh-design-tbody" class="divide-y divide-slate-100">
+            <tr>
+              <td colspan="7" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Greigh Section data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: Cloth Reports Inward Register Table -->
+    <section id="greigh-inward-table-wrap" class="hidden bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-emerald-50/70 border-b border-emerald-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-emerald-900">
+            <tr>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Ref # &amp; Date</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Party DC#</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Inw Type</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Design No</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Weaver / Party</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Order / Lot #</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Fabric &amp; Spec (R×P×W)</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ord Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Inward Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
+            </tr>
+          </thead>
+          <tbody id="greigh-inward-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: Cloth Reports Outward Register Table -->
+    <section id="greigh-outward-table-wrap" class="hidden bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-indigo-50/70 border-b border-indigo-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-indigo-900">
+            <tr>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">DC No &amp; Date</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">DC Type / Process</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Design No</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Processing Mill / Party</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Order / Lot #</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Fabric &amp; Width</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs/Bales</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Outward Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Vehicle / Transport</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
+            </tr>
+          </thead>
+          <tbody id="greigh-outward-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: Design Transfers (From Design No -> To Design No) Table -->
+    <section id="greigh-transfers-table-wrap" class="hidden bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs erp-table">
+          <thead class="bg-fuchsia-50/70 border-b border-fuchsia-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-fuchsia-950">
+            <tr>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">DC No &amp; Date</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Delivery Type</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Transfer Type / Process</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">From Design No</th>
+              <th class="px-1 py-2.5 text-center whitespace-nowrap">→</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">To Design No</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Party / Processing Mill</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Lot # &amp; Fabric</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Transferred Mtr</th>
+              <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
+            </tr>
+          </thead>
+          <tbody id="greigh-transfers-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+  </main>
+
+  <!-- Design Greigh Cloth Reports Drill-Down Modal -->
+  <div id="greigh-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) GreighSection.closeDetailModal()">
+    <div
+      class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 id="greigh-modal-title" class="text-sm sm:text-base font-black text-slate-900">Design Greigh Ledger</h2>
+            <span id="greigh-modal-sub" class="text-xs font-semibold text-slate-500"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="greigh-modal-journey-link" href="/"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors">Order
+            Journey →</a>
+          <button type="button" onclick="GreighSection.closeDetailModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer transition-colors"
+            aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div id="greigh-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-4 text-xs flex-1">
+        <div class="text-center py-10 text-slate-400">Loading Cloth Reports details...</div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Greigh Section (Cloth Reports) • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="greigh-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-amber-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=2.2"></script>
+  <script src="/js/greigh.js?v=1.5"></script>
+</body>
+
+</html>

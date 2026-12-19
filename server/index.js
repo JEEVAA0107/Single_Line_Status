@@ -89,6 +89,16 @@ app.get(['/yarn', '/yarn-department'], (req, res) => {
   res.sendFile(path.join(publicDir, 'yarn.html'));
 });
 
+// Clean URL route for Greigh Section page (/greigh)
+app.get(['/greigh', '/greigh-section'], (req, res) => {
+  res.sendFile(path.join(publicDir, 'greigh.html'));
+});
+
+// Clean URL route for Finished Cloth Inward page (/finished)
+app.get(['/finished', '/finished-cloth', '/cloth-pur-inw'], (req, res) => {
+  res.sendFile(path.join(publicDir, 'finished.html'));
+});
+
 // SPA Fallback (compatible with Express 5)
 app.use((req, res) => {
   if (req.path.startsWith('/api')) {

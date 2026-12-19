@@ -18,6 +18,17 @@ const {
   getDesignYarnDetail,
   getStorePurchaseInwardDcs
 } = require('../services/yarnService');
+const {
+  getGreighSectionSummary,
+  filterAndSortGreighOrders,
+  getGreighClothRegisters,
+  getGreighClothTransfers,
+  getDesignGreighDetail
+} = require('../services/greighService');
+const {
+  getFinishedInwardFilterOptions,
+  getFinishedInwardData
+} = require('../services/finishedClothService');
 
 // Longer SWR cache (60s fresh, 10m stale-while-revalidate, 60s background warmer) + inflight deduplication
 const cache = new Map();
@@ -51,7 +62,7 @@ async function fetchWithDedupe(key, freshMs, staleMs, loaderFn, forceRefresh = f
           }
         })();
         inflight.set(key, bg);
-        bg.catch(() => {});
+        bg.catch(() => { });
       }
       return { cached: true, data: entry.data };
     }
@@ -144,6 +155,40 @@ async function warmLandingCaches() {
           DATA_FRESH_MS,
           DATA_STALE_MS,
           () => getYarnDepartmentSummary({ filters: monthParams, dateScope: 'orders', forceRefresh: false }),
+          true
+        );
+        await fetchWithDedupe(
+          `greigh:${buildDashboardKey(monthParams)}:movement`,
+          DATA_FRESH_MS,
+          DATA_STALE_MS,
+          () => getGreighSectionSummary({ filters: monthParams, dateScope: 'movement', forceRefresh: false }),
+          true
+        );
+        await fetchWithDedupe(
+          'finishedFiltersAll',
+          FILTERS_FRESH_MS,
+          FILTERS_STALE_MS,
+          () => getFinishedInwardFilterOptions(),
+          true
+        );
+        const defaultFinParams = {
+          fromDate: '',
+          toDate: '',
+          designQuery: '',
+          partyName: 'All',
+          fabricType: 'All',
+          yearId: 'ALL',
+          orderCategory: 'ALL',
+          inwType: 'ALL',
+          sortBy: 'date_desc',
+          page: 1,
+          limit: 100
+        };
+        await fetchWithDedupe(
+          `finishedInw:${JSON.stringify(defaultFinParams)}`,
+          DATA_FRESH_MS,
+          DATA_STALE_MS,
+          () => getFinishedInwardData(defaultFinParams),
           true
         );
         await warmPresetBundle(todayParams, { includeBoard: true, includeStages: true });
@@ -465,6 +510,166 @@ router.get('/yarn/purchase-inward', async (req, res) => {
     res.json({ success: true, cached: result.cached, data: result.data });
   } catch (err) {
     console.error('Error fetching purchase inward DCs:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8A. Greigh Section Summary (Cloth Reports: Design-Wise Inward, Grey Checking, Outward & Grey Sales)
+router.get('/greigh/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const {
+      greighFilter = 'ALL',
+      sortBy = 'activity_desc',
+      dateScope = 'movement',
+      limit = 300
+    } = req.query;
+    const scope = String(dateScope).toLowerCase() === 'orders' ? 'orders' : 'movement';
+    const cacheKey = `greigh:${buildDashboardKey(queryParams)}:${scope}`;
+
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighSectionSummary({ filters: queryParams, dateScope: scope, forceRefresh: force }),
+      force
+    );
+
+    const viewPayload = filterAndSortGreighOrders(result.data, { greighFilter, sortBy, limit });
+    res.json({ success: true, cached: result.cached, dateScope: scope, ...viewPayload });
+  } catch (err) {
+    console.error('Error fetching greigh summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8B. Greigh Section Cloth Reports Registers (Direct Inward DCs & Outward DCs)
+router.get('/greigh/registers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const direction = String(req.query.direction || 'inward').toLowerCase() === 'outward' ? 'outward' : 'inward';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const designQuery = String(req.query.designQuery || req.query.designNo || req.query.orderNo || '').trim();
+    const partyName = String(req.query.partyName || '').trim();
+    const subType = String(req.query.subType || 'ALL').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim();
+    const limit = Number(req.query.limit || 400);
+
+    const cacheKey = `greighReg:${JSON.stringify({ direction, fromDate, toDate, designQuery, partyName, subType, orderCategory, limit })}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighClothRegisters({ direction, fromDate, toDate, designQuery, partyName, subType, orderCategory, limit }),
+      force
+    );
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching greigh registers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8B-2. Greigh Section Design-to-Design Cloth Transfers (From Design No -> To Design No)
+router.get('/greigh/transfers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const designQuery = String(req.query.designQuery || req.query.designNo || req.query.orderNo || '').trim();
+    const subType = String(req.query.subType || 'ALL').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim();
+    const limit = Number(req.query.limit || 400);
+
+    const cacheKey = `greighTrf:${JSON.stringify({ fromDate, toDate, designQuery, subType, orderCategory, limit })}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighClothTransfers({ fromDate, toDate, designQuery, subType, orderCategory, limit }),
+      force
+    );
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching greigh design transfers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8C. Greigh Section Design Drill-Down (Inward DCs, Grey Checking Lots, Outward DCs, Direct Grey Sales)
+router.get('/greigh/design/:designNo', async (req, res) => {
+  try {
+    const id = req.params.designNo;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Design No or Order No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `greighDesign:${String(id).trim().toLowerCase()}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDesignGreighDetail(id),
+      force
+    );
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No greigh fabric records found for ${id}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching greigh design detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 9A. Finished Cloth Inward Filter Options (Cloth_Pur_Inw)
+router.get('/finished/filters', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe(
+      'finishedFiltersAll',
+      FILTERS_FRESH_MS,
+      FILTERS_STALE_MS,
+      () => getFinishedInwardFilterOptions(),
+      force
+    );
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching finished cloth filters:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 9B. Finished Cloth Inward Register (Cloth_Pur_Inw)
+router.get('/finished/inward', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
+      partyName: String(req.query.partyName || 'All').trim(),
+      fabricType: String(req.query.fabricType || 'All').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      inwType: String(req.query.inwType || 'ALL').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const cacheKey = `finishedInw:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getFinishedInwardData(params),
+      force
+    );
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching finished cloth inward:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
