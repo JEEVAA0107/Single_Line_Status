@@ -99,6 +99,11 @@ app.get(['/finished', '/finished-cloth', '/cloth-pur-inw'], (req, res) => {
   res.sendFile(path.join(publicDir, 'finished.html'));
 });
 
+// Clean URL route for Dyeing Department page (/dyeing, /dying)
+app.get(['/dyeing', '/dying', '/dyeing-department'], (req, res) => {
+  res.sendFile(path.join(publicDir, 'dyeing.html'));
+});
+
 // SPA Fallback (compatible with Express 5)
 app.use((req, res) => {
   if (req.path.startsWith('/api')) {

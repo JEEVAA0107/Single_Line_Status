@@ -1,0 +1,1795 @@
+const { executeReadOnlyQuery } = require('../config/db');
+
+function round2(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+function cleanStr(v) {
+  return String(v ?? '').trim();
+}
+
+function toIsoDate(v) {
+  if (!v) return '';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
+function daysBetween(fromIso, toIso) {
+  if (!fromIso || !toIso) return null;
+  const a = new Date(`${fromIso}T00:00:00Z`).getTime();
+  const b = new Date(`${toIso}T00:00:00Z`).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / 86400000);
+}
+
+function todayIso() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function classifyOrderStatus({ ordQty, sentQty, rcvQty, retQty, balQty, isOverdue }) {
+  const effectiveQty = Math.max(ordQty, sentQty);
+  if (effectiveQty > 0.01 && balQty <= Math.max(1, effectiveQty * 0.02)) {
+    return { status: 'COMPLETED', label: 'Completed' };
+  }
+  if (sentQty <= 0.01 && rcvQty <= 0.01 && retQty <= 0.01) {
+    return { status: 'NOT_SENT', label: isOverdue ? 'Not Sent (Overdue)' : 'Not Sent' };
+  }
+  if (rcvQty > 0.01 && balQty > 0.01) {
+    return { status: 'PARTIAL', label: isOverdue ? 'Partial (Overdue)' : 'Partial Recv' };
+  }
+  if (sentQty > 0.01 && rcvQty <= 0.01) {
+    return { status: 'AT_VENDOR', label: isOverdue ? 'At Vendor (Overdue)' : 'At Vendor' };
+  }
+  if (retQty > 0.01 && rcvQty <= 0.01 && balQty <= 0.01) {
+    return { status: 'COMPLETED', label: 'Returned' };
+  }
+  return { status: 'AT_VENDOR', label: 'In Progress' };
+}
+
+function buildOrderDateWhere(col, fromDate, toDate, params, prefix = 'd') {
+  const conds = [];
+  if (fromDate) {
+    params[`${prefix}From`] = fromDate;
+    conds.push(`${col} >= @${prefix}From`);
+  }
+  if (toDate) {
+    params[`${prefix}To`] = `${toDate} 23:59:59`;
+    conds.push(`${col} <= @${prefix}To`);
+  }
+  return conds;
+}
+
+/**
+ * Helper: load BuyOrd_Posting metadata for a list of DesignNos (buyer name, delivery date, order_by, order_mtr, fabric_type)
+ */
+async function fetchBuyerMetaByDesigns(designNos) {
+  const map = new Map();
+  const clean = Array.from(new Set((designNos || []).map(cleanStr).filter(Boolean)));
+  if (clean.length === 0) return map;
+
+  const CHUNK = 500;
+  for (let i = 0; i < clean.length; i += CHUNK) {
+    const slice = clean.slice(i, i + CHUNK);
+    const params = {};
+    const ph = slice.map((d, idx) => {
+      const k = `dn${idx}`;
+      params[k] = d;
+      return `@${k}`;
+    }).join(',');
+
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+        MAX(LTRIM(RTRIM(ISNULL(pnam, '')))) AS buyerName,
+        MAX(LTRIM(RTRIM(ISNULL(Merchandiser, '')))) AS merchandiser,
+        MAX(LTRIM(RTRIM(ISNULL(Order_by, '')))) AS orderTakenBy,
+        MAX(LTRIM(RTRIM(ISNULL(Fabric_type, '')))) AS fabricType,
+        MAX(LTRIM(RTRIM(ISNULL(ord_type, '')))) AS orderType,
+        MAX(ISNULL(Order_Mtr, 0)) AS orderMtr,
+        CONVERT(varchar(10), MIN(refdt), 120) AS buyerOrdDate,
+        CONVERT(varchar(10), MAX(DelyDate), 120) AS buyerDueDate
+      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+      WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) IN (${ph})
+      GROUP BY LTRIM(RTRIM(ISNULL(Designno, '')))
+    `, params);
+
+    for (const r of rows) {
+      const key = cleanStr(r.designNo);
+      if (key) {
+        map.set(key.toUpperCase(), {
+          buyerName: cleanStr(r.buyerName),
+          merchandiser: cleanStr(r.merchandiser),
+          orderTakenBy: cleanStr(r.orderTakenBy),
+          fabricType: cleanStr(r.fabricType),
+          orderType: cleanStr(r.orderType),
+          orderMtr: round2(r.orderMtr),
+          buyerOrdDate: r.buyerOrdDate || '',
+          buyerDueDate: r.buyerDueDate || ''
+        });
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Core aggregator for Yarn Dyeing (dbo.Dyeing_Order + Yarn_Delivery + Yarn_Received + Yarn_InWard + Dyeing_Bill)
+ */
+async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL' } = {}) {
+  const t0 = Date.now();
+  const params = {};
+  const conds = [
+    "NULLIF(LTRIM(RTRIM(ISNULL(d.DesignNo, ''))), '') IS NOT NULL",
+    "LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) NOT IN ('-', '0')",
+    ...buildOrderDateWhere('d.podt', fromDate, toDate, params, 'yd')
+  ];
+  if (orderCategory && orderCategory !== 'ALL') {
+    params.catPref = `${cleanStr(orderCategory).toUpperCase()}%`;
+    conds.push("LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) LIKE @catPref");
+  }
+  const whereSql = conds.join(' AND ');
+
+  const rows = await executeReadOnlyQuery(`
+    WITH OrdBase AS (
+      SELECT
+        LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(d.OrdNo, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(d.pnam, ''))) AS vendorName,
+        LTRIM(RTRIM(ISNULL(d.Merchandiser, ''))) AS merchandiser,
+        LTRIM(RTRIM(ISNULL(d.buyername, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(d.Org_sh, ''))) AS orgSh,
+        CONVERT(varchar(10), MIN(d.podt), 120) AS poDate,
+        CONVERT(varchar(10), MAX(d.acdt), 120) AS targetDate,
+        COUNT(*) AS lineCount,
+        COUNT(DISTINCT NULLIF(LTRIM(RTRIM(ISNULL(d.col, ''))), '')) AS colorCount,
+        COUNT(DISTINCT NULLIF(LTRIM(RTRIM(ISNULL(d.ycnt, ''))), '')) AS countCount,
+        SUM(ISNULL(d.WrpOrdQty, 0) + ISNULL(d.WftOrdQty, 0)) AS ordKg,
+        SUM(ISNULL(d.TotQty, 0)) AS baseKg,
+        MAX(ISNULL(d.Tole, 0)) AS maxTole,
+        MIN(LTRIM(RTRIM(ISNULL(d.col, '')))) AS sampleColor1,
+        MAX(LTRIM(RTRIM(ISNULL(d.col, '')))) AS sampleColor2,
+        MIN(LTRIM(RTRIM(ISNULL(d.ycnt, '')))) AS sampleCount
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order d
+      WHERE ${whereSql}
+      GROUP BY
+        LTRIM(RTRIM(ISNULL(d.DesignNo, ''))),
+        LTRIM(RTRIM(ISNULL(d.OrdNo, ''))),
+        LTRIM(RTRIM(ISNULL(d.pnam, ''))),
+        LTRIM(RTRIM(ISNULL(d.Merchandiser, ''))),
+        LTRIM(RTRIM(ISNULL(d.buyername, ''))),
+        LTRIM(RTRIM(ISNULL(d.Org_sh, '')))
+    ),
+    ScopedOrdNos AS (
+      SELECT DISTINCT poNo FROM OrdBase WHERE poNo <> ''
+    ),
+    Del AS (
+      SELECT
+        LTRIM(RTRIM(y.OrdNo)) AS poNo,
+        SUM(ISNULL(y.qty, 0)) AS sentKg,
+        COUNT(DISTINCT y.Dcno) AS sentDcs,
+        CONVERT(varchar(10), MAX(y.Dcdt), 120) AS lastSentDate
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery y
+      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(y.OrdNo))
+      WHERE y.Delivery_Type = 'Dyeing'
+      GROUP BY LTRIM(RTRIM(y.OrdNo))
+    ),
+    Rcv AS (
+      SELECT
+        LTRIM(RTRIM(r.OrdNo)) AS poNo,
+        SUM(ISNULL(r.qty, 0)) AS rcvDyedKg,
+        SUM(ISNULL(r.OrdQty, 0)) AS rcvGreyKg,
+        SUM(ISNULL(r.ShortQty, 0)) AS shortKg,
+        COUNT(DISTINCT r.Dcno) AS rcvDcs,
+        CONVERT(varchar(10), MAX(r.Dcdt), 120) AS lastRcvDate
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Received r
+      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(r.OrdNo))
+      WHERE r.Received_Type = 'Dyeing'
+      GROUP BY LTRIM(RTRIM(r.OrdNo))
+    ),
+    Ret AS (
+      SELECT
+        LTRIM(RTRIM(i.Pono)) AS poNo,
+        SUM(ISNULL(i.Qty, 0)) AS retKg,
+        COUNT(DISTINCT i.refno) AS retDcs
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard i
+      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(i.Pono))
+      WHERE i.rec_Type = 'Dyeing'
+      GROUP BY LTRIM(RTRIM(i.Pono))
+    ),
+    Bills AS (
+      SELECT
+        LTRIM(RTRIM(b.OrdNo)) AS poNo,
+        COUNT(DISTINCT b.BillNo) AS billCount,
+        SUM(ISNULL(b.Amt, 0)) AS billAmt
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill b
+      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(b.OrdNo))
+      GROUP BY LTRIM(RTRIM(b.OrdNo))
+    )
+    SELECT
+      o.designNo,
+      o.poNo,
+      o.vendorName,
+      o.merchandiser,
+      o.buyerName,
+      o.orgSh,
+      o.poDate,
+      o.targetDate,
+      o.lineCount,
+      o.colorCount,
+      o.countCount,
+      o.ordKg,
+      o.baseKg,
+      o.maxTole,
+      o.sampleColor1,
+      o.sampleColor2,
+      o.sampleCount,
+      ISNULL(dl.sentKg, 0) AS sentKg,
+      ISNULL(dl.sentDcs, 0) AS sentDcs,
+      dl.lastSentDate,
+      ISNULL(rc.rcvDyedKg, 0) AS rcvDyedKg,
+      ISNULL(rc.rcvGreyKg, 0) AS rcvGreyKg,
+      ISNULL(rc.shortKg, 0) AS shortKg,
+      ISNULL(rc.rcvDcs, 0) AS rcvDcs,
+      rc.lastRcvDate,
+      ISNULL(rt.retKg, 0) AS retKg,
+      ISNULL(rt.retDcs, 0) AS retDcs,
+      ISNULL(bl.billCount, 0) AS billCount,
+      ISNULL(bl.billAmt, 0) AS billAmt
+    FROM OrdBase o
+    LEFT JOIN Del dl ON dl.poNo = o.poNo
+    LEFT JOIN Rcv rc ON rc.poNo = o.poNo
+    LEFT JOIN Ret rt ON rt.poNo = o.poNo
+    LEFT JOIN Bills bl ON bl.poNo = o.poNo
+    ORDER BY o.poDate DESC, o.designNo, o.poNo
+  `, params);
+
+  const today = todayIso();
+  const buyerMetaMap = await fetchBuyerMetaByDesigns(rows.map(r => r.designNo));
+
+  // Aggregate into DesignNo -> Vendors[] -> POs[]
+  const designMap = new Map();
+  let minDate = '';
+  let maxDate = '';
+
+  for (const r of rows) {
+    const designNo = cleanStr(r.designNo);
+    const vendorName = cleanStr(r.vendorName) || 'Unknown Vendor';
+    const poNo = cleanStr(r.poNo);
+    const poDate = r.poDate || '';
+    const targetDate = r.targetDate || '';
+
+    if (poDate && (!minDate || poDate < minDate)) minDate = poDate;
+    if (poDate && (!maxDate || poDate > maxDate)) maxDate = poDate;
+
+    const ordQty = round2(r.ordKg);
+    const sentQty = round2(r.sentKg);
+    const rcvDyed = round2(r.rcvDyedKg);
+    const rcvGrey = round2(r.rcvGreyKg > 0 ? r.rcvGreyKg : r.rcvDyedKg);
+    const retQty = round2(r.retKg);
+    const shortQty = round2(r.shortKg);
+    const rawBal = Math.max(ordQty, sentQty) - rcvGrey - retQty;
+    const balQty = round2(Math.max(0, rawBal));
+    const isOverdue = Boolean(targetDate && targetDate < today && balQty > Math.max(1, Math.max(ordQty, sentQty) * 0.02));
+    const poStatus = classifyOrderStatus({ ordQty, sentQty, rcvQty: rcvGrey, retQty, balQty, isOverdue });
+
+    if (!designMap.has(designNo)) {
+      const bm = buyerMetaMap.get(designNo.toUpperCase()) || {};
+      const cleanBuyer = (cleanStr(r.buyerName) && cleanStr(r.buyerName) !== '-') ? cleanStr(r.buyerName) : (bm.buyerName || '');
+      const cleanMerch = (cleanStr(r.merchandiser) && cleanStr(r.merchandiser) !== '-') ? cleanStr(r.merchandiser) : (bm.merchandiser || '');
+      designMap.set(designNo, {
+        designNo,
+        mode: 'yarn',
+        unit: 'Kg',
+        orgSh: cleanStr(r.orgSh) || (designNo.toUpperCase().startsWith('MTM') ? 'MTM' : 'DEPL'),
+        buyerName: cleanBuyer || '-',
+        merchandiser: cleanMerch || '-',
+        orderTakenBy: bm.orderTakenBy || '',
+        fabricType: bm.fabricType || '',
+        orderType: bm.orderType || '',
+        buyerOrdDate: bm.buyerOrdDate || '',
+        buyerDueDate: bm.buyerDueDate || '',
+        buyerOrdMtr: bm.orderMtr || 0,
+        earliestPoDate: poDate,
+        latestPoDate: poDate,
+        earliestTargetDate: targetDate,
+        latestTargetDate: targetDate,
+        lastSentDate: r.lastSentDate || '',
+        lastRcvDate: r.lastRcvDate || '',
+        lineCount: 0,
+        poSet: new Set(),
+        poCount: 0,
+        ordQty: 0,
+        baseQty: 0,
+        sentQty: 0,
+        rcvQty: 0,
+        rcvProcessedQty: 0,
+        retQty: 0,
+        shortQty: 0,
+        balQty: 0,
+        billCount: 0,
+        billAmt: 0,
+        colorCountMax: 0,
+        overduePoCount: 0,
+        pendingPoCount: 0,
+        completedPoCount: 0,
+        stages: new Set(),
+        vendorsMap: new Map()
+      });
+    }
+
+    const d = designMap.get(designNo);
+    if (poDate && (!d.earliestPoDate || poDate < d.earliestPoDate)) d.earliestPoDate = poDate;
+    if (poDate && (!d.latestPoDate || poDate > d.latestPoDate)) d.latestPoDate = poDate;
+    if (targetDate && (!d.earliestTargetDate || targetDate < d.earliestTargetDate)) d.earliestTargetDate = targetDate;
+    if (targetDate && (!d.latestTargetDate || targetDate > d.latestTargetDate)) d.latestTargetDate = targetDate;
+    if (r.lastSentDate && (!d.lastSentDate || r.lastSentDate > d.lastSentDate)) d.lastSentDate = r.lastSentDate;
+    if (r.lastRcvDate && (!d.lastRcvDate || r.lastRcvDate > d.lastRcvDate)) d.lastRcvDate = r.lastRcvDate;
+
+    d.lineCount += Number(r.lineCount) || 0;
+    if (poNo) d.poSet.add(poNo);
+    d.ordQty = round2(d.ordQty + ordQty);
+    d.baseQty = round2(d.baseQty + round2(r.baseKg));
+    d.sentQty = round2(d.sentQty + sentQty);
+    d.rcvQty = round2(d.rcvQty + rcvDyed);
+    d.rcvProcessedQty = round2(d.rcvProcessedQty + rcvGrey);
+    d.retQty = round2(d.retQty + retQty);
+    d.shortQty = round2(d.shortQty + shortQty);
+    d.balQty = round2(d.balQty + balQty);
+    d.billCount += Number(r.billCount) || 0;
+    d.billAmt = round2(d.billAmt + round2(r.billAmt));
+    d.colorCountMax += Number(r.colorCount) || 0;
+    if (poStatus.status === 'COMPLETED') d.completedPoCount += 1;
+    else d.pendingPoCount += 1;
+    if (isOverdue) d.overduePoCount += 1;
+
+    if (!d.vendorsMap.has(vendorName)) {
+      d.vendorsMap.set(vendorName, {
+        vendorName,
+        pos: [],
+        poCount: 0,
+        lineCount: 0,
+        colorCount: 0,
+        countHint: cleanStr(r.sampleCount),
+        colorHint: cleanStr(r.sampleColor1),
+        ordQty: 0,
+        sentQty: 0,
+        rcvQty: 0,
+        rcvProcessedQty: 0,
+        retQty: 0,
+        shortQty: 0,
+        balQty: 0,
+        billCount: 0,
+        billAmt: 0,
+        earliestPoDate: poDate,
+        latestPoDate: poDate,
+        targetDate,
+        lastSentDate: r.lastSentDate || '',
+        lastRcvDate: r.lastRcvDate || '',
+        isOverdue: false,
+        stages: new Set()
+      });
+    }
+
+    const v = d.vendorsMap.get(vendorName);
+    v.pos.push(poNo);
+    v.poCount += 1;
+    v.lineCount += Number(r.lineCount) || 0;
+    v.colorCount += Number(r.colorCount) || 0;
+    v.ordQty = round2(v.ordQty + ordQty);
+    v.sentQty = round2(v.sentQty + sentQty);
+    v.rcvQty = round2(v.rcvQty + rcvDyed);
+    v.rcvProcessedQty = round2(v.rcvProcessedQty + rcvGrey);
+    v.retQty = round2(v.retQty + retQty);
+    v.shortQty = round2(v.shortQty + shortQty);
+    v.balQty = round2(v.balQty + balQty);
+    v.billCount += Number(r.billCount) || 0;
+    v.billAmt = round2(v.billAmt + round2(r.billAmt));
+    if (poDate && (!v.earliestPoDate || poDate < v.earliestPoDate)) v.earliestPoDate = poDate;
+    if (poDate && (!v.latestPoDate || poDate > v.latestPoDate)) v.latestPoDate = poDate;
+    if (targetDate && (!v.targetDate || targetDate < v.targetDate)) v.targetDate = targetDate;
+    if (r.lastSentDate && (!v.lastSentDate || r.lastSentDate > v.lastSentDate)) v.lastSentDate = r.lastSentDate;
+    if (r.lastRcvDate && (!v.lastRcvDate || r.lastRcvDate > v.lastRcvDate)) v.lastRcvDate = r.lastRcvDate;
+    if (isOverdue) v.isOverdue = true;
+  }
+
+  return finalizeDyeingSummary({
+    mode: 'yarn',
+    unit: 'Kg',
+    designMap,
+    minDate,
+    maxDate,
+    queryTimeMs: Date.now() - t0
+  });
+}
+
+/**
+ * Core aggregator for Cloth Dyeing / Processing (dbo.Cloth_DyeingOrder + Cloth_Delivery + Cloth_Pur_Inw + Washing_Bill)
+ */
+async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL', clothStage = 'ALL' } = {}) {
+  const t0 = Date.now();
+  const params = {};
+  const conds = [
+    "NULLIF(LTRIM(RTRIM(ISNULL(c.Designno, ''))), '') IS NOT NULL",
+    "LTRIM(RTRIM(ISNULL(c.Designno, ''))) NOT IN ('-', '0')",
+    ...buildOrderDateWhere('c.podt', fromDate, toDate, params, 'cd')
+  ];
+  if (orderCategory && orderCategory !== 'ALL') {
+    params.catPref = `${cleanStr(orderCategory).toUpperCase()}%`;
+    conds.push("LTRIM(RTRIM(ISNULL(c.Designno, ''))) LIKE @catPref");
+  }
+  if (clothStage && clothStage !== 'ALL') {
+    params.stageVal = cleanStr(clothStage);
+    conds.push("LTRIM(RTRIM(ISNULL(c.remark4, ''))) = @stageVal");
+  }
+  const whereSql = conds.join(' AND ');
+
+  const rows = await executeReadOnlyQuery(`
+    WITH OrdBase AS (
+      SELECT
+        LTRIM(RTRIM(ISNULL(c.Designno, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(c.pono, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(c.pnam, ''))) AS vendorName,
+        LTRIM(RTRIM(ISNULL(c.ReqName, ''))) AS reqName,
+        LTRIM(RTRIM(ISNULL(c.OrdTyp, ''))) AS procType,
+        LTRIM(RTRIM(ISNULL(c.remark4, ''))) AS stageName,
+        LTRIM(RTRIM(ISNULL(c.Color, ''))) AS colorName,
+        LTRIM(RTRIM(ISNULL(c.Org_sh, ''))) AS orgSh,
+        CONVERT(varchar(10), MIN(c.podt), 120) AS poDate,
+        COUNT(*) AS lineCount,
+        SUM(ISNULL(c.ord_qty, 0)) AS ordMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder c
+      WHERE ${whereSql}
+      GROUP BY
+        LTRIM(RTRIM(ISNULL(c.Designno, ''))),
+        LTRIM(RTRIM(ISNULL(c.pono, ''))),
+        LTRIM(RTRIM(ISNULL(c.pnam, ''))),
+        LTRIM(RTRIM(ISNULL(c.ReqName, ''))),
+        LTRIM(RTRIM(ISNULL(c.OrdTyp, ''))),
+        LTRIM(RTRIM(ISNULL(c.remark4, ''))),
+        LTRIM(RTRIM(ISNULL(c.Color, ''))),
+        LTRIM(RTRIM(ISNULL(c.Org_sh, '')))
+    ),
+    ScopedPos AS (
+      SELECT DISTINCT poNo FROM OrdBase WHERE poNo <> ''
+    ),
+    Del AS (
+      SELECT
+        LTRIM(RTRIM(cd.V_Order)) AS poNo,
+        SUM(ISNULL(cd.Mtr, 0)) AS sentMtr,
+        COUNT(DISTINCT cd.Dcno) AS sentDcs,
+        CONVERT(varchar(10), MAX(cd.Dcdt), 120) AS lastSentDate
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery cd
+      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(cd.V_Order))
+      GROUP BY LTRIM(RTRIM(cd.V_Order))
+    ),
+    Rcv AS (
+      SELECT
+        LTRIM(RTRIM(pi.V_order)) AS poNo,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN 0 ELSE ISNULL(pi.TMtr, 0) END) AS rcvMtr,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN ISNULL(pi.TMtr, 0) ELSE 0 END) AS retMtr,
+        COUNT(DISTINCT pi.refno) AS rcvDcs,
+        CONVERT(varchar(10), MAX(pi.Inwdt), 120) AS lastRcvDate
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw pi
+      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(pi.V_order))
+      GROUP BY LTRIM(RTRIM(pi.V_order))
+    ),
+    Bills AS (
+      SELECT
+        LTRIM(RTRIM(wb.OrdNo)) AS poNo,
+        COUNT(DISTINCT wb.BillNo) AS billCount,
+        SUM(ISNULL(wb.Amt, 0)) AS billAmt
+      FROM Dinesh_Weaving_ERP.dbo.Washing_Bill wb
+      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(wb.OrdNo))
+      GROUP BY LTRIM(RTRIM(wb.OrdNo))
+    )
+    SELECT
+      o.designNo,
+      o.poNo,
+      o.vendorName,
+      o.reqName,
+      o.procType,
+      o.stageName,
+      o.colorName,
+      o.orgSh,
+      o.poDate,
+      o.lineCount,
+      o.ordMtr,
+      ISNULL(dl.sentMtr, 0) AS sentMtr,
+      ISNULL(dl.sentDcs, 0) AS sentDcs,
+      dl.lastSentDate,
+      ISNULL(rc.rcvMtr, 0) AS rcvMtr,
+      ISNULL(rc.retMtr, 0) AS retMtr,
+      ISNULL(rc.rcvDcs, 0) AS rcvDcs,
+      rc.lastRcvDate,
+      ISNULL(bl.billCount, 0) AS billCount,
+      ISNULL(bl.billAmt, 0) AS billAmt
+    FROM OrdBase o
+    LEFT JOIN Del dl ON dl.poNo = o.poNo
+    LEFT JOIN Rcv rc ON rc.poNo = o.poNo
+    LEFT JOIN Bills bl ON bl.poNo = o.poNo
+    ORDER BY o.poDate DESC, o.designNo, o.poNo
+  `, params);
+
+  const today = todayIso();
+  const buyerMetaMap = await fetchBuyerMetaByDesigns(rows.map(r => r.designNo));
+
+  // Deduplicate PO-level sent/rcv/bill metrics when one PO has multiple OrdTyp/Color lines
+  const poAggSeen = new Set();
+  const designMap = new Map();
+  let minDate = '';
+  let maxDate = '';
+
+  for (const r of rows) {
+    const designNo = cleanStr(r.designNo);
+    const vendorName = cleanStr(r.vendorName) || 'Unknown Vendor';
+    const poNo = cleanStr(r.poNo);
+    const poDate = r.poDate || '';
+    const stageName = (cleanStr(r.stageName) && cleanStr(r.stageName) !== '-') ? cleanStr(r.stageName) : 'Unspecified';
+    const procType = cleanStr(r.procType) || '-';
+
+    if (poDate && (!minDate || poDate < minDate)) minDate = poDate;
+    if (poDate && (!maxDate || poDate > maxDate)) maxDate = poDate;
+
+    const bm = buyerMetaMap.get(designNo.toUpperCase()) || {};
+    const buyerDueDate = bm.buyerDueDate || '';
+
+    const ordQty = round2(r.ordMtr);
+    const isFirstForPo = !poNo || !poAggSeen.has(poNo);
+    if (poNo) poAggSeen.add(poNo);
+
+    const sentQty = isFirstForPo ? round2(r.sentMtr) : 0;
+    const rcvQty = isFirstForPo ? round2(r.rcvMtr) : 0;
+    const retQty = isFirstForPo ? round2(r.retMtr) : 0;
+    const billCount = isFirstForPo ? (Number(r.billCount) || 0) : 0;
+    const billAmt = isFirstForPo ? round2(r.billAmt) : 0;
+
+    if (!designMap.has(designNo)) {
+      designMap.set(designNo, {
+        designNo,
+        mode: 'cloth',
+        unit: 'Mtr',
+        orgSh: cleanStr(r.orgSh) || (designNo.toUpperCase().startsWith('MTM') ? 'MTM' : 'DEPL'),
+        buyerName: bm.buyerName || '-',
+        merchandiser: (cleanStr(r.reqName) && cleanStr(r.reqName) !== '-') ? cleanStr(r.reqName) : (bm.merchandiser || '-'),
+        orderTakenBy: bm.orderTakenBy || '',
+        fabricType: bm.fabricType || '',
+        orderType: bm.orderType || '',
+        buyerOrdDate: bm.buyerOrdDate || '',
+        buyerDueDate,
+        buyerOrdMtr: bm.orderMtr || 0,
+        earliestPoDate: poDate,
+        latestPoDate: poDate,
+        earliestTargetDate: buyerDueDate,
+        latestTargetDate: buyerDueDate,
+        lastSentDate: r.lastSentDate || '',
+        lastRcvDate: r.lastRcvDate || '',
+        lineCount: 0,
+        poSet: new Set(),
+        poCount: 0,
+        ordQty: 0,
+        baseQty: 0,
+        sentQty: 0,
+        rcvQty: 0,
+        rcvProcessedQty: 0,
+        retQty: 0,
+        shortQty: 0,
+        balQty: 0,
+        billCount: 0,
+        billAmt: 0,
+        colorCountMax: 0,
+        overduePoCount: 0,
+        pendingPoCount: 0,
+        completedPoCount: 0,
+        stages: new Set(),
+        vendorsMap: new Map(),
+        poStatsMap: new Map()
+      });
+    }
+
+    const d = designMap.get(designNo);
+    if (poDate && (!d.earliestPoDate || poDate < d.earliestPoDate)) d.earliestPoDate = poDate;
+    if (poDate && (!d.latestPoDate || poDate > d.latestPoDate)) d.latestPoDate = poDate;
+    if (r.lastSentDate && (!d.lastSentDate || r.lastSentDate > d.lastSentDate)) d.lastSentDate = r.lastSentDate;
+    if (r.lastRcvDate && (!d.lastRcvDate || r.lastRcvDate > d.lastRcvDate)) d.lastRcvDate = r.lastRcvDate;
+    d.stages.add(stageName);
+
+    d.lineCount += Number(r.lineCount) || 0;
+    if (poNo) d.poSet.add(poNo);
+    d.ordQty = round2(d.ordQty + ordQty);
+    d.baseQty = round2(d.baseQty + ordQty);
+    d.sentQty = round2(d.sentQty + sentQty);
+    d.rcvQty = round2(d.rcvQty + rcvQty);
+    d.rcvProcessedQty = round2(d.rcvProcessedQty + rcvQty);
+    d.retQty = round2(d.retQty + retQty);
+    d.billCount += billCount;
+    d.billAmt = round2(d.billAmt + billAmt);
+
+    if (!d.vendorsMap.has(vendorName)) {
+      d.vendorsMap.set(vendorName, {
+        vendorName,
+        pos: [],
+        poSet: new Set(),
+        poCount: 0,
+        lineCount: 0,
+        colorCount: 0,
+        countHint: procType,
+        colorHint: cleanStr(r.colorName),
+        ordQty: 0,
+        sentQty: 0,
+        rcvQty: 0,
+        rcvProcessedQty: 0,
+        retQty: 0,
+        shortQty: 0,
+        balQty: 0,
+        billCount: 0,
+        billAmt: 0,
+        earliestPoDate: poDate,
+        latestPoDate: poDate,
+        targetDate: buyerDueDate,
+        lastSentDate: r.lastSentDate || '',
+        lastRcvDate: r.lastRcvDate || '',
+        isOverdue: false,
+        stages: new Set(),
+        procTypes: new Set()
+      });
+    }
+
+    const v = d.vendorsMap.get(vendorName);
+    if (poNo && !v.poSet.has(poNo)) {
+      v.poSet.add(poNo);
+      v.pos.push(poNo);
+      v.poCount += 1;
+    }
+    v.lineCount += Number(r.lineCount) || 0;
+    v.ordQty = round2(v.ordQty + ordQty);
+    v.sentQty = round2(v.sentQty + sentQty);
+    v.rcvQty = round2(v.rcvQty + rcvQty);
+    v.rcvProcessedQty = round2(v.rcvProcessedQty + rcvQty);
+    v.retQty = round2(v.retQty + retQty);
+    v.billCount += billCount;
+    v.billAmt = round2(v.billAmt + billAmt);
+    v.stages.add(stageName);
+    if (procType && procType !== '-') v.procTypes.add(procType);
+    if (poDate && (!v.earliestPoDate || poDate < v.earliestPoDate)) v.earliestPoDate = poDate;
+    if (poDate && (!v.latestPoDate || poDate > v.latestPoDate)) v.latestPoDate = poDate;
+    if (r.lastSentDate && (!v.lastSentDate || r.lastSentDate > v.lastSentDate)) v.lastSentDate = r.lastSentDate;
+    if (r.lastRcvDate && (!v.lastRcvDate || r.lastRcvDate > v.lastRcvDate)) v.lastRcvDate = r.lastRcvDate;
+
+    // Track per-PO totals to compute accurate overdue/pending/balance counts
+    const pk = poNo || `${vendorName}:${designNo}`;
+    if (!d.poStatsMap.has(pk)) {
+      d.poStatsMap.set(pk, { ordQty: 0, sentQty: 0, rcvQty: 0, retQty: 0, targetDate: buyerDueDate, vendorName });
+    }
+    const ps = d.poStatsMap.get(pk);
+    ps.ordQty += ordQty;
+    ps.sentQty += sentQty;
+    ps.rcvQty += rcvQty;
+    ps.retQty += retQty;
+  }
+
+  // Finalize PO-level pending/overdue balances for Cloth Dyeing
+  for (const d of designMap.values()) {
+    let totalBal = 0;
+    for (const ps of d.poStatsMap.values()) {
+      const eff = Math.max(ps.ordQty, ps.sentQty);
+      const bal = round2(Math.max(0, eff - ps.rcvQty - ps.retQty));
+      totalBal = round2(totalBal + bal);
+      const overdue = Boolean(ps.targetDate && ps.targetDate < today && bal > Math.max(1, eff * 0.02));
+      const st = classifyOrderStatus({ ordQty: ps.ordQty, sentQty: ps.sentQty, rcvQty: ps.rcvQty, retQty: ps.retQty, balQty: bal, isOverdue: overdue });
+      if (st.status === 'COMPLETED') d.completedPoCount += 1;
+      else d.pendingPoCount += 1;
+      if (overdue) {
+        d.overduePoCount += 1;
+        const vRef = d.vendorsMap.get(ps.vendorName);
+        if (vRef) vRef.isOverdue = true;
+      }
+    }
+    d.balQty = totalBal;
+    for (const v of d.vendorsMap.values()) {
+      const eff = Math.max(v.ordQty, v.sentQty);
+      v.balQty = round2(Math.max(0, eff - v.rcvQty - v.retQty));
+    }
+    delete d.poStatsMap;
+  }
+
+  return finalizeDyeingSummary({
+    mode: 'cloth',
+    unit: 'Mtr',
+    designMap,
+    minDate,
+    maxDate,
+    queryTimeMs: Date.now() - t0
+  });
+}
+
+function finalizeDyeingSummary({ mode, unit, designMap, minDate, maxDate, queryTimeMs }) {
+  const today = todayIso();
+  const orders = [];
+  const vendorAggMap = new Map();
+  const merchAggMap = new Map();
+  const splitBucketsMap = new Map([
+    [1, { bucket: 1, label: '1 Vendor', designs: 0, pos: 0, ordQty: 0, pendingQty: 0 }],
+    [2, { bucket: 2, label: '2 Vendors', designs: 0, pos: 0, ordQty: 0, pendingQty: 0 }],
+    [3, { bucket: 3, label: '3 Vendors', designs: 0, pos: 0, ordQty: 0, pendingQty: 0 }],
+    [4, { bucket: 4, label: '4 Vendors', designs: 0, pos: 0, ordQty: 0, pendingQty: 0 }],
+    [5, { bucket: 5, label: '5+ Vendors', designs: 0, pos: 0, ordQty: 0, pendingQty: 0 }]
+  ]);
+
+  let totalPOs = 0;
+  let splitDesigns = 0;
+  let maxVendorsInOrder = 0;
+  let totalOrdQty = 0;
+  let totalSentQty = 0;
+  let totalRcvQty = 0;
+  let totalRcvProcessedQty = 0;
+  let totalRetQty = 0;
+  let totalShortQty = 0;
+  let totalBalQty = 0;
+  let totalBills = 0;
+  let totalBillAmt = 0;
+  let pendingDesigns = 0;
+  let overdueDesigns = 0;
+  let completedDesigns = 0;
+
+  for (const d of designMap.values()) {
+    const vendors = Array.from(d.vendorsMap.values()).map(v => {
+      const eff = Math.max(v.ordQty, v.sentQty);
+      const pct = eff > 0 ? round2(Math.min(100, ((v.rcvProcessedQty + v.retQty) / eff) * 100)) : 0;
+      const lossPct = v.rcvProcessedQty > 0 ? round2((v.shortQty / v.rcvProcessedQty) * 100) : 0;
+      const st = classifyOrderStatus({
+        ordQty: v.ordQty,
+        sentQty: v.sentQty,
+        rcvQty: v.rcvProcessedQty,
+        retQty: v.retQty,
+        balQty: v.balQty,
+        isOverdue: v.isOverdue
+      });
+      return {
+        vendorName: v.vendorName,
+        poCount: v.poCount,
+        pos: v.pos,
+        lineCount: v.lineCount,
+        colorCount: v.colorCount,
+        countHint: v.countHint,
+        colorHint: v.colorHint,
+        stages: Array.from(v.stages || []),
+        procTypes: v.procTypes ? Array.from(v.procTypes).slice(0, 4) : [],
+        ordQty: round2(v.ordQty),
+        sentQty: round2(v.sentQty),
+        rcvQty: round2(v.rcvQty),
+        rcvProcessedQty: round2(v.rcvProcessedQty),
+        retQty: round2(v.retQty),
+        shortQty: round2(v.shortQty),
+        balQty: round2(v.balQty),
+        progressPct: pct,
+        lossPct,
+        billCount: v.billCount,
+        billAmt: round2(v.billAmt),
+        earliestPoDate: v.earliestPoDate,
+        latestPoDate: v.latestPoDate,
+        targetDate: v.targetDate,
+        lastSentDate: v.lastSentDate,
+        lastRcvDate: v.lastRcvDate,
+        isOverdue: v.isOverdue,
+        status: st.status,
+        statusLabel: st.label
+      };
+    }).sort((a, b) => b.balQty - a.balQty || b.ordQty - a.ordQty);
+
+    const vendorCount = vendors.length;
+    const poCount = d.poSet.size;
+    const effQty = Math.max(d.ordQty, d.sentQty);
+    const progressPct = effQty > 0 ? round2(Math.min(100, ((d.rcvProcessedQty + d.retQty) / effQty) * 100)) : 0;
+    const lossPct = d.rcvProcessedQty > 0 ? round2((d.shortQty / d.rcvProcessedQty) * 100) : 0;
+    const prelimSt = classifyOrderStatus({
+      ordQty: d.ordQty,
+      sentQty: d.sentQty,
+      rcvQty: d.rcvProcessedQty,
+      retQty: d.retQty,
+      balQty: d.balQty,
+      isOverdue: false
+    });
+    const isOverdue = prelimSt.status !== 'COMPLETED' && d.overduePoCount > 0;
+    const st = isOverdue
+      ? classifyOrderStatus({
+        ordQty: d.ordQty,
+        sentQty: d.sentQty,
+        rcvQty: d.rcvProcessedQty,
+        retQty: d.retQty,
+        balQty: d.balQty,
+        isOverdue: true
+      })
+      : prelimSt;
+    const isSplit = vendorCount >= 2;
+    const ageDays = daysBetween(d.earliestPoDate, today);
+
+    const orderObj = {
+      designNo: d.designNo,
+      mode,
+      unit,
+      orgSh: d.orgSh,
+      buyerName: d.buyerName,
+      merchandiser: d.merchandiser,
+      orderTakenBy: d.orderTakenBy,
+      fabricType: d.fabricType,
+      orderType: d.orderType,
+      buyerOrdDate: d.buyerOrdDate,
+      buyerDueDate: d.buyerDueDate,
+      buyerOrdMtr: d.buyerOrdMtr,
+      earliestPoDate: d.earliestPoDate,
+      latestPoDate: d.latestPoDate,
+      earliestTargetDate: d.earliestTargetDate,
+      latestTargetDate: d.latestTargetDate,
+      lastSentDate: d.lastSentDate,
+      lastRcvDate: d.lastRcvDate,
+      ageDays: ageDays !== null && ageDays >= 0 ? ageDays : 0,
+      vendorCount,
+      isSplit,
+      poCount,
+      lineCount: d.lineCount,
+      colorCount: d.colorCountMax,
+      stages: Array.from(d.stages || []),
+      ordQty: round2(d.ordQty),
+      sentQty: round2(d.sentQty),
+      rcvQty: round2(d.rcvQty),
+      rcvProcessedQty: round2(d.rcvProcessedQty),
+      retQty: round2(d.retQty),
+      shortQty: round2(d.shortQty),
+      balQty: round2(d.balQty),
+      progressPct,
+      lossPct,
+      billCount: d.billCount,
+      billAmt: round2(d.billAmt),
+      overduePoCount: d.overduePoCount,
+      pendingPoCount: d.pendingPoCount,
+      completedPoCount: d.completedPoCount,
+      isOverdue,
+      status: st.status,
+      statusLabel: st.label,
+      vendors
+    };
+    orders.push(orderObj);
+
+    // Overall KPIs
+    totalPOs += poCount;
+    if (isSplit) splitDesigns += 1;
+    if (vendorCount > maxVendorsInOrder) maxVendorsInOrder = vendorCount;
+    totalOrdQty = round2(totalOrdQty + d.ordQty);
+    totalSentQty = round2(totalSentQty + d.sentQty);
+    totalRcvQty = round2(totalRcvQty + d.rcvQty);
+    totalRcvProcessedQty = round2(totalRcvProcessedQty + d.rcvProcessedQty);
+    totalRetQty = round2(totalRetQty + d.retQty);
+    totalShortQty = round2(totalShortQty + d.shortQty);
+    totalBalQty = round2(totalBalQty + d.balQty);
+    totalBills += d.billCount;
+    totalBillAmt = round2(totalBillAmt + d.billAmt);
+    if (st.status === 'COMPLETED') completedDesigns += 1;
+    else pendingDesigns += 1;
+    if (isOverdue) overdueDesigns += 1;
+
+    // Split bucket stats
+    const bKey = vendorCount >= 5 ? 5 : Math.max(1, vendorCount);
+    const bk = splitBucketsMap.get(bKey);
+    bk.designs += 1;
+    bk.pos += poCount;
+    bk.ordQty = round2(bk.ordQty + d.ordQty);
+    bk.pendingQty = round2(bk.pendingQty + d.balQty);
+
+    // Vendor-wise aggregation
+    for (const v of vendors) {
+      if (!vendorAggMap.has(v.vendorName)) {
+        vendorAggMap.set(v.vendorName, {
+          vendorName: v.vendorName,
+          designCount: 0,
+          splitDesignCount: 0,
+          soloDesignCount: 0,
+          poCount: 0,
+          pendingPoCount: 0,
+          overdueDesignCount: 0,
+          ordQty: 0,
+          sentQty: 0,
+          rcvQty: 0,
+          rcvProcessedQty: 0,
+          retQty: 0,
+          shortQty: 0,
+          balQty: 0,
+          billCount: 0,
+          billAmt: 0,
+          latestPoDate: '',
+          lastSentDate: '',
+          lastRcvDate: ''
+        });
+      }
+      const va = vendorAggMap.get(v.vendorName);
+      va.designCount += 1;
+      if (isSplit) va.splitDesignCount += 1;
+      else va.soloDesignCount += 1;
+      va.poCount += v.poCount;
+      if (v.status !== 'COMPLETED') va.pendingPoCount += v.poCount;
+      if (v.isOverdue) va.overdueDesignCount += 1;
+      va.ordQty = round2(va.ordQty + v.ordQty);
+      va.sentQty = round2(va.sentQty + v.sentQty);
+      va.rcvQty = round2(va.rcvQty + v.rcvQty);
+      va.rcvProcessedQty = round2(va.rcvProcessedQty + v.rcvProcessedQty);
+      va.retQty = round2(va.retQty + v.retQty);
+      va.shortQty = round2(va.shortQty + v.shortQty);
+      va.balQty = round2(va.balQty + v.balQty);
+      va.billCount += v.billCount;
+      va.billAmt = round2(va.billAmt + v.billAmt);
+      if (v.latestPoDate && (!va.latestPoDate || v.latestPoDate > va.latestPoDate)) va.latestPoDate = v.latestPoDate;
+      if (v.lastSentDate && (!va.lastSentDate || v.lastSentDate > va.lastSentDate)) va.lastSentDate = v.lastSentDate;
+      if (v.lastRcvDate && (!va.lastRcvDate || v.lastRcvDate > va.lastRcvDate)) va.lastRcvDate = v.lastRcvDate;
+    }
+
+    // Merchandiser-wise aggregation
+    const mName = cleanStr(d.merchandiser) || 'Unassigned';
+    if (!merchAggMap.has(mName)) {
+      merchAggMap.set(mName, {
+        merchandiser: mName,
+        designCount: 0,
+        splitDesignCount: 0,
+        pendingDesignCount: 0,
+        overdueDesignCount: 0,
+        poCount: 0,
+        ordQty: 0,
+        balQty: 0,
+        vendorSet: new Set()
+      });
+    }
+    const ma = merchAggMap.get(mName);
+    ma.designCount += 1;
+    if (isSplit) ma.splitDesignCount += 1;
+    if (st.status !== 'COMPLETED') ma.pendingDesignCount += 1;
+    if (isOverdue) ma.overdueDesignCount += 1;
+    ma.poCount += poCount;
+    ma.ordQty = round2(ma.ordQty + d.ordQty);
+    ma.balQty = round2(ma.balQty + d.balQty);
+    for (const v of vendors) ma.vendorSet.add(v.vendorName);
+  }
+
+  const vendorStats = Array.from(vendorAggMap.values()).map(va => {
+    const eff = Math.max(va.ordQty, va.sentQty);
+    return {
+      ...va,
+      progressPct: eff > 0 ? round2(Math.min(100, ((va.rcvProcessedQty + va.retQty) / eff) * 100)) : 0,
+      lossPct: va.rcvProcessedQty > 0 ? round2((va.shortQty / va.rcvProcessedQty) * 100) : 0
+    };
+  }).sort((a, b) => b.balQty - a.balQty || b.designCount - a.designCount);
+
+  const merchandiserStats = Array.from(merchAggMap.values()).map(ma => ({
+    merchandiser: ma.merchandiser,
+    designCount: ma.designCount,
+    splitDesignCount: ma.splitDesignCount,
+    pendingDesignCount: ma.pendingDesignCount,
+    overdueDesignCount: ma.overdueDesignCount,
+    poCount: ma.poCount,
+    vendorCount: ma.vendorSet.size,
+    ordQty: ma.ordQty,
+    balQty: ma.balQty
+  })).sort((a, b) => b.splitDesignCount - a.splitDesignCount || b.balQty - a.balQty);
+
+  const totalDesigns = orders.length;
+
+  return {
+    mode,
+    unit,
+    queryTimeMs,
+    kpis: {
+      totalDesigns,
+      totalPOs,
+      totalVendors: vendorStats.length,
+      splitDesigns,
+      singleVendorDesigns: totalDesigns - splitDesigns,
+      splitPct: totalDesigns > 0 ? round2((splitDesigns / totalDesigns) * 100) : 0,
+      maxVendorsInOrder,
+      ordQty: totalOrdQty,
+      sentQty: totalSentQty,
+      sentPct: totalOrdQty > 0 ? round2(Math.min(100, (totalSentQty / totalOrdQty) * 100)) : 0,
+      rcvQty: totalRcvQty,
+      rcvProcessedQty: totalRcvProcessedQty,
+      retQty: totalRetQty,
+      shortQty: totalShortQty,
+      lossPct: totalRcvProcessedQty > 0 ? round2((totalShortQty / totalRcvProcessedQty) * 100) : 0,
+      balQty: totalBalQty,
+      pendingDesigns,
+      overdueDesigns,
+      completedDesigns,
+      totalBills,
+      totalBillAmt,
+      minDate: minDate || '-',
+      maxDate: maxDate || '-'
+    },
+    splitDistribution: Array.from(splitBucketsMap.values()),
+    filterOptions: {
+      vendors: vendorStats.map(v => v.vendorName).sort((a, b) => a.localeCompare(b)),
+      merchandisers: merchandiserStats.map(m => m.merchandiser).sort((a, b) => a.localeCompare(b))
+    },
+    vendorStats,
+    merchandiserStats,
+    orders
+  };
+}
+
+/**
+ * Dispatcher for getDyeingSummary
+ */
+async function getDyeingSummary(params = {}) {
+  const mode = String(params.mode || 'yarn').toLowerCase() === 'cloth' ? 'cloth' : 'yarn';
+  if (mode === 'cloth') {
+    return getClothDyeingSummary(params);
+  }
+  return getYarnDyeingSummary(params);
+}
+
+/**
+ * Instant in-memory filtering & sorting over cached dyeing summary
+ */
+function filterAndSortDyeingSummary(summary, {
+  splitFilter = 'ALL',
+  statusFilter = 'ALL',
+  vendorName = 'All',
+  merchandiser = 'All',
+  designQuery = '',
+  sortBy = 'split_desc',
+  limit = 400
+} = {}) {
+  if (!summary) return null;
+  let list = summary.orders || [];
+
+  const vFilter = cleanStr(vendorName);
+  if (vFilter && vFilter.toUpperCase() !== 'ALL') {
+    list = list.filter(o => o.vendors.some(v => v.vendorName === vFilter));
+  }
+
+  const mFilter = cleanStr(merchandiser);
+  if (mFilter && mFilter.toUpperCase() !== 'ALL') {
+    list = list.filter(o => o.merchandiser === mFilter);
+  }
+
+  const sf = cleanStr(splitFilter).toUpperCase();
+  if (sf === 'SPLIT_2PLUS') list = list.filter(o => o.vendorCount >= 2);
+  else if (sf === '1') list = list.filter(o => o.vendorCount === 1);
+  else if (sf === '2') list = list.filter(o => o.vendorCount === 2);
+  else if (sf === '3') list = list.filter(o => o.vendorCount === 3);
+  else if (sf === '4') list = list.filter(o => o.vendorCount === 4);
+  else if (sf === '5PLUS') list = list.filter(o => o.vendorCount >= 5);
+
+  const stf = cleanStr(statusFilter).toUpperCase();
+  if (stf === 'PENDING') list = list.filter(o => o.status !== 'COMPLETED');
+  else if (stf === 'OVERDUE') list = list.filter(o => o.isOverdue);
+  else if (stf === 'NOT_SENT') list = list.filter(o => o.status === 'NOT_SENT');
+  else if (stf === 'AT_VENDOR') list = list.filter(o => o.status === 'AT_VENDOR');
+  else if (stf === 'PARTIAL') list = list.filter(o => o.status === 'PARTIAL');
+  else if (stf === 'COMPLETED') list = list.filter(o => o.status === 'COMPLETED');
+
+  const tokens = cleanStr(designQuery).toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 12);
+  if (tokens.length > 0) {
+    list = list.filter(o => {
+      const hay = [
+        o.designNo,
+        o.buyerName,
+        o.merchandiser,
+        o.orderType,
+        o.fabricType,
+        ...(o.stages || []),
+        ...o.vendors.flatMap(v => [v.vendorName, ...(v.pos || []), ...(v.procTypes || [])])
+      ].join(' ').toLowerCase();
+      return tokens.some(tok => hay.includes(tok));
+    });
+  }
+
+  const sorted = [...list];
+  switch (sortBy) {
+    case 'pending_desc':
+      sorted.sort((a, b) => b.balQty - a.balQty || b.vendorCount - a.vendorCount);
+      break;
+    case 'latest_po':
+      sorted.sort((a, b) => (b.latestPoDate || '').localeCompare(a.latestPoDate || '') || b.vendorCount - a.vendorCount);
+      break;
+    case 'oldest_po':
+      sorted.sort((a, b) => (a.earliestPoDate || '9999').localeCompare(b.earliestPoDate || '9999') || b.balQty - a.balQty);
+      break;
+    case 'ord_desc':
+      sorted.sort((a, b) => b.ordQty - a.ordQty || b.vendorCount - a.vendorCount);
+      break;
+    case 'design_asc':
+      sorted.sort((a, b) => a.designNo.localeCompare(b.designNo));
+      break;
+    case 'split_desc':
+    default:
+      sorted.sort((a, b) => b.vendorCount - a.vendorCount || b.balQty - a.balQty || (b.latestPoDate || '').localeCompare(a.latestPoDate || ''));
+      break;
+  }
+
+  const safeLimit = limit === 'all' ? sorted.length : Math.min(Math.max(1, parseInt(limit, 10) || 400), 5000);
+  const filteredTotalQty = round2(sorted.reduce((s, o) => s + o.ordQty, 0));
+  const filteredPendingQty = round2(sorted.reduce((s, o) => s + o.balQty, 0));
+
+  return {
+    mode: summary.mode,
+    unit: summary.unit,
+    queryTimeMs: summary.queryTimeMs,
+    kpis: summary.kpis,
+    splitDistribution: summary.splitDistribution,
+    filterOptions: summary.filterOptions,
+    vendorStats: summary.vendorStats,
+    merchandiserStats: summary.merchandiserStats,
+    totalMatched: sorted.length,
+    filteredTotalQty,
+    filteredPendingQty,
+    orders: sorted.slice(0, safeLimit)
+  };
+}
+
+/**
+ * Full Order Split Drill-Down for a DesignNo across BOTH Yarn Dyeing and Cloth Dyeing tables
+ */
+async function getDyeingOrderDetail(designNo) {
+  const dn = cleanStr(designNo);
+  if (!dn) return null;
+
+  const [
+    yarnOrders,
+    yarnDeliveries,
+    yarnReceived,
+    yarnReturns,
+    yarnBills,
+    clothOrders,
+    clothDeliveries,
+    clothInwards,
+    clothBills,
+    labReports,
+    buyerRows
+  ] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT OrdNo, CONVERT(varchar(10), podt, 120) AS poDate, CONVERT(varchar(10), acdt, 120) AS targetDate,
+             LTRIM(RTRIM(ISNULL(pnam,''))) AS vendorName, LTRIM(RTRIM(ISNULL(ycnt,''))) AS yarnCount,
+             LTRIM(RTRIM(ISNULL(col,''))) AS color, LTRIM(RTRIM(ISNULL(Unit,''))) AS unit,
+             ISNULL(WrpOrdQty,0) AS wrpOrdQty, ISNULL(WftOrdQty,0) AS wftOrdQty,
+             ISNULL(TotQty,0) AS totQty, ISNULL(Tole,0) AS tole, ISNULL(Rate,0) AS rate,
+             ISNULL(Amt,0) AS amt, LTRIM(RTRIM(ISNULL(Merchandiser,''))) AS merchandiser,
+             LTRIM(RTRIM(ISNULL(Remark,''))) AS remark, LTRIM(RTRIM(ISNULL(UserName,''))) AS userName
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY pnam, OrdNo, ycnt, col
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT Dcno, CONVERT(varchar(10), Dcdt, 120) AS dcDate, LTRIM(RTRIM(ISNULL(OrdNo,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(name,''))) AS vendorName, LTRIM(RTRIM(ISNULL(ycnt,''))) AS yarnCount,
+             LTRIM(RTRIM(ISNULL(Color,''))) AS color, LTRIM(RTRIM(ISNULL(our_Lotno,''))) AS lotNo,
+             ISNULL(qty,0) AS qty, ISNULL(bag,0) AS bags, LTRIM(RTRIM(ISNULL(rem,''))) AS remark
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
+      WHERE Delivery_Type = 'Dyeing' AND LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY Dcdt DESC, Dcno DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT Dcno, CONVERT(varchar(10), Dcdt, 120) AS dcDate, LTRIM(RTRIM(ISNULL(OrdNo,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(Pty_Dcno,''))) AS partyDcNo, LTRIM(RTRIM(ISNULL(name,''))) AS vendorName,
+             LTRIM(RTRIM(ISNULL(Ycnt,''))) AS yarnCount, LTRIM(RTRIM(ISNULL(Color,''))) AS color,
+             ISNULL(OrdQty,0) AS greyTakenKg, ISNULL(qty,0) AS dyedRcvKg,
+             ISNULL(ShortQty,0) AS shortKg, ISNULL(ShortPer,0) AS shortPer,
+             LTRIM(RTRIM(ISNULL(PtyLotno,''))) AS lotNo
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
+      WHERE Received_Type = 'Dyeing' AND LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY Dcdt DESC, Dcno DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT refno, CONVERT(varchar(10), inw_dat, 120) AS dcDate, LTRIM(RTRIM(ISNULL(Pono,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(ynam,''))) AS vendorName, LTRIM(RTRIM(ISNULL(ycnt,''))) AS yarnCount,
+             ISNULL(Qty,0) AS qty, LTRIM(RTRIM(ISNULL(our_Lotno,''))) AS lotNo
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
+      WHERE rec_Type = 'Dyeing' AND LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY inw_dat DESC, refno DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT BillNo, CONVERT(varchar(10), BillDt, 120) AS billDate, LTRIM(RTRIM(ISNULL(OrdNo,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(pnam,''))) AS vendorName, LTRIM(RTRIM(ISNULL(ycnt,''))) AS yarnCount,
+             LTRIM(RTRIM(ISNULL(Color,''))) AS color, ISNULL(tqty,0) AS qty, ISNULL(rate,0) AS rate,
+             ISNULL(Amt,0) AS amt, ISNULL(NettAmt,0) AS nettAmt, LTRIM(RTRIM(ISNULL(Very_by,''))) AS verifyBy
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY BillDt DESC, BillNo DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT pono AS poNo, CONVERT(varchar(10), podt, 120) AS poDate, LTRIM(RTRIM(ISNULL(DespDate,''))) AS despDate,
+             LTRIM(RTRIM(ISNULL(pnam,''))) AS vendorName, LTRIM(RTRIM(ISNULL(OrdTyp,''))) AS procType,
+             LTRIM(RTRIM(ISNULL(remark4,''))) AS stageName, LTRIM(RTRIM(ISNULL(Color,''))) AS color,
+             LTRIM(RTRIM(ISNULL(Fabric,''))) AS fabric, ISNULL(ord_qty,0) AS ordMtr,
+             ISNULL(Rate,0) AS rate, ISNULL(Amt,0) AS amt, ISNULL(Gsm,0) AS gsm,
+             LTRIM(RTRIM(ISNULL(ReqName,''))) AS reqName, LTRIM(RTRIM(ISNULL(remark1,''))) AS remark,
+             LTRIM(RTRIM(ISNULL(UserName,''))) AS userName
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
+      WHERE LTRIM(RTRIM(ISNULL(Designno,''))) = @dn
+      ORDER BY pnam, podt DESC, pono
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT Dcno, CONVERT(varchar(10), Dcdt, 120) AS dcDate, LTRIM(RTRIM(ISNULL(V_Order,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(Vendor_Name,''))) AS vendorName, LTRIM(RTRIM(ISNULL(Process_type,''))) AS procType,
+             COUNT(*) AS pcs, ROUND(SUM(ISNULL(Mtr,0)),2) AS mtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn AND ISNULL(LTRIM(RTRIM(V_Order)),'') <> ''
+      GROUP BY Dcno, CONVERT(varchar(10), Dcdt, 120), LTRIM(RTRIM(ISNULL(V_Order,''))),
+               LTRIM(RTRIM(ISNULL(Vendor_Name,''))), LTRIM(RTRIM(ISNULL(Process_type,'')))
+      ORDER BY dcDate DESC, Dcno DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT refno, CONVERT(varchar(10), Inwdt, 120) AS inwDate, LTRIM(RTRIM(ISNULL(Inw_type,''))) AS inwType,
+             LTRIM(RTRIM(ISNULL(V_order,''))) AS poNo, LTRIM(RTRIM(ISNULL(yname,''))) AS vendorName,
+             LTRIM(RTRIM(ISNULL(DCNo,''))) AS partyDcNo, LTRIM(RTRIM(ISNULL(Lotno,''))) AS lotNo,
+             ISNULL(Pcno,0) AS pcs, ROUND(ISNULL(TMtr,0),2) AS mtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY Inwdt DESC, refno DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT BillNo, CONVERT(varchar(10), BillDt, 120) AS billDate, LTRIM(RTRIM(ISNULL(OrdNo,''))) AS poNo,
+             LTRIM(RTRIM(ISNULL(pnam,''))) AS vendorName, LTRIM(RTRIM(ISNULL(Process_type,''))) AS procType,
+             ISNULL(BillMtr,0) AS billMtr, ISNULL(RcvdMtr,0) AS rcvdMtr, ISNULL(rate,0) AS rate,
+             ISNULL(Amt,0) AS amt, ISNULL(NettAmt,0) AS nettAmt, LTRIM(RTRIM(ISNULL(Very_by,''))) AS verifyBy
+      FROM Dinesh_Weaving_ERP.dbo.Washing_Bill
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @dn
+      ORDER BY BillDt DESC, BillNo DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT TOP 100 Year_refno, CONVERT(varchar(10), RDate, 120) AS rDate, LTRIM(RTRIM(ISNULL(Mill,''))) AS mill,
+             LTRIM(RTRIM(ISNULL(Count,''))) AS count, LTRIM(RTRIM(ISNULL(Colour,''))) AS color,
+             LTRIM(RTRIM(ISNULL(Finish_Stage,''))) AS finishStage, LTRIM(RTRIM(ISNULL(Sample,''))) AS sample,
+             LTRIM(RTRIM(ISNULL(Rubbing,''))) AS rubbing, LTRIM(RTRIM(ISNULL(Washing,''))) AS washing,
+             LTRIM(RTRIM(ISNULL(Staining,''))) AS staining, LTRIM(RTRIM(ISNULL(Strength,''))) AS strength
+      FROM Dinesh_Weaving_ERP.dbo.Lab_Report_dye
+      WHERE LTRIM(RTRIM(ISNULL(Designno,''))) = @dn
+         OR LTRIM(RTRIM(ISNULL(Designno,''))) = RIGHT(@dn, CHARINDEX('-', REVERSE(@dn) + '-') - 1)
+      ORDER BY RDate DESC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT TOP 1 LTRIM(RTRIM(ISNULL(pnam,''))) AS buyerName, LTRIM(RTRIM(ISNULL(Merchandiser,''))) AS merchandiser,
+             LTRIM(RTRIM(ISNULL(Order_by,''))) AS orderTakenBy, LTRIM(RTRIM(ISNULL(Fabric_type,''))) AS fabricType,
+             LTRIM(RTRIM(ISNULL(ord_type,''))) AS orderType, LTRIM(RTRIM(ISNULL(Qlty,''))) AS quality,
+             ISNULL(Order_Mtr,0) AS orderMtr, CONVERT(varchar(10), refdt, 120) AS buyerOrdDate,
+             CONVERT(varchar(10), DelyDate, 120) AS buyerDueDate
+      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+      WHERE LTRIM(RTRIM(ISNULL(Designno,''))) = @dn
+    `, { dn })
+  ]);
+
+  if (yarnOrders.length === 0 && clothOrders.length === 0) return null;
+
+  return {
+    designNo: dn,
+    buyer: buyerRows[0] || null,
+    yarn: {
+      orders: yarnOrders,
+      deliveries: yarnDeliveries,
+      received: yarnReceived,
+      returns: yarnReturns,
+      bills: yarnBills
+    },
+    cloth: {
+      orders: clothOrders,
+      deliveries: clothDeliveries,
+      inwards: clothInwards,
+      bills: clothBills
+    },
+    labReports
+  };
+}
+
+/**
+ * Strict allow-list registry of Dyeing-related tables/views for read-only browsing
+ */
+const DYEING_TABLE_REGISTRY = {
+  dyeing_order: {
+    key: 'dyeing_order',
+    name: 'dbo.Dyeing_Order',
+    label: 'Yarn Dyeing Orders',
+    category: 'Orders',
+    dateCol: 'podt',
+    orderSql: 'podt DESC, Refno DESC',
+    searchCols: ['OrdNo', 'DesignNo', 'pnam', 'ycnt', 'col', 'Merchandiser', 'buyername'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(year_id,''))) AS YearId,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        CONVERT(varchar(10), podt, 120) AS PoDate,
+        CONVERT(varchar(10), acdt, 120) AS TargetDate,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(pnam,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(col,''))) AS Color,
+        ROUND(ISNULL(WrpOrdQty,0)+ISNULL(WftOrdQty,0),2) AS OrdKg,
+        ROUND(ISNULL(TotQty,0),2) AS BaseKg,
+        ISNULL(Tole,0) AS TolePct,
+        ROUND(ISNULL(Rate,0),2) AS Rate,
+        ROUND(ISNULL(Amt,0),2) AS Amt,
+        LTRIM(RTRIM(ISNULL(Merchandiser,''))) AS Merchandiser,
+        LTRIM(RTRIM(ISNULL(UserName,''))) AS UserName
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order`
+  },
+  cloth_dyeing_order: {
+    key: 'cloth_dyeing_order',
+    name: 'dbo.Cloth_DyeingOrder',
+    label: 'Cloth Dyeing / Process Orders',
+    category: 'Orders',
+    dateCol: 'podt',
+    orderSql: 'podt DESC, Refno DESC',
+    searchCols: ['pono', 'Designno', 'pnam', 'OrdTyp', 'remark4', 'Color', 'ReqName', 'Fabric'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(year_id,''))) AS YearId,
+        LTRIM(RTRIM(ISNULL(pono,''))) AS PoNo,
+        CONVERT(varchar(10), podt, 120) AS PoDate,
+        LTRIM(RTRIM(ISNULL(Designno,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(pnam,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(OrdTyp,''))) AS ProcessType,
+        LTRIM(RTRIM(ISNULL(remark4,''))) AS Stage,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        ROUND(ISNULL(ord_qty,0),2) AS OrdMtr,
+        ROUND(ISNULL(Rate,0),2) AS Rate,
+        ROUND(ISNULL(Amt,0),2) AS Amt,
+        LTRIM(RTRIM(ISNULL(ReqName,''))) AS Merchandiser,
+        LTRIM(RTRIM(ISNULL(DespDate,''))) AS DespDate,
+        LTRIM(RTRIM(ISNULL(UserName,''))) AS UserName
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder`
+  },
+  yarn_delivery_dye: {
+    key: 'yarn_delivery_dye',
+    name: 'dbo.Yarn_Delivery (Dyeing)',
+    label: 'Grey Yarn Sent to Dyeing',
+    category: 'Movement',
+    baseWhere: "Delivery_Type = 'Dyeing'",
+    dateCol: 'Dcdt',
+    orderSql: 'Dcdt DESC, Dcno DESC',
+    searchCols: ['OrdNo', 'DesignNo', 'name', 'ycnt', 'Color', 'our_Lotno', 'Dly_Dcno'],
+    selectSql: `
+      SELECT
+        Dcno,
+        CONVERT(varchar(10), Dcdt, 120) AS DcDate,
+        LTRIM(RTRIM(ISNULL(Dly_Dcno,''))) AS DlyDcNo,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(name,''))) AS DyeingVendor,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(our_Lotno,''))) AS LotNo,
+        ROUND(ISNULL(qty,0),2) AS QtyKg,
+        ISNULL(bag,0) AS Bags,
+        LTRIM(RTRIM(ISNULL(rem,''))) AS Remark
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery`
+  },
+  yarn_received_dye: {
+    key: 'yarn_received_dye',
+    name: 'dbo.Yarn_Received (Dyeing)',
+    label: 'Dyed Yarn Received',
+    category: 'Movement',
+    baseWhere: "Received_Type = 'Dyeing'",
+    dateCol: 'Dcdt',
+    orderSql: 'Dcdt DESC, Dcno DESC',
+    searchCols: ['OrdNo', 'DesignNo', 'name', 'Ycnt', 'Color', 'Pty_Dcno', 'PtyLotno'],
+    selectSql: `
+      SELECT
+        Dcno,
+        CONVERT(varchar(10), Dcdt, 120) AS DcDate,
+        LTRIM(RTRIM(ISNULL(Pty_Dcno,''))) AS PartyDcNo,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(name,''))) AS DyeingVendor,
+        LTRIM(RTRIM(ISNULL(Ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        ROUND(ISNULL(OrdQty,0),2) AS GreyTakenKg,
+        ROUND(ISNULL(qty,0),2) AS DyedRcvKg,
+        ROUND(ISNULL(ShortQty,0),2) AS ShortKg,
+        ROUND(ISNULL(ShortPer,0),2) AS LossPct,
+        LTRIM(RTRIM(ISNULL(PtyLotno,''))) AS PartyLot
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_Received`
+  },
+  yarn_return_dye: {
+    key: 'yarn_return_dye',
+    name: 'dbo.Yarn_InWard (Dyeing Return)',
+    label: 'Grey Yarn Returned from Dyeing',
+    category: 'Movement',
+    baseWhere: "rec_Type = 'Dyeing'",
+    dateCol: 'inw_dat',
+    orderSql: 'inw_dat DESC, refno DESC',
+    searchCols: ['Pono', 'DesignNo', 'ynam', 'ycnt', 'our_Lotno'],
+    selectSql: `
+      SELECT
+        refno AS RefNo,
+        CONVERT(varchar(10), inw_dat, 120) AS ReturnDate,
+        LTRIM(RTRIM(ISNULL(Pono,''))) AS OrdNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(ynam,''))) AS DyeingVendor,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(our_Lotno,''))) AS LotNo,
+        ROUND(ISNULL(Qty,0),2) AS ReturnKg
+      FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard`
+  },
+  dyed_yarn_delivery: {
+    key: 'dyed_yarn_delivery',
+    name: 'dbo.DyedYarn_Delivery',
+    label: 'Dyed Yarn Outward DCs',
+    category: 'Dyed Yarn',
+    dateCol: 'Dcdt',
+    orderSql: 'Dcdt DESC, Dcno DESC',
+    searchCols: ['Dly_Dcno', 'OrdNo', 'DesignNo', 'name', 'Delivery_Type', 'ycnt', 'Color', 'PtyLotno'],
+    selectSql: `
+      SELECT
+        Dcno,
+        CONVERT(varchar(10), Dcdt, 120) AS DcDate,
+        LTRIM(RTRIM(ISNULL(Dly_Dcno,''))) AS DlyDcNo,
+        LTRIM(RTRIM(ISNULL(Delivery_Type,''))) AS DeliveryType,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(name,''))) AS IssuedTo,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(PtyLotno,''))) AS LotNo,
+        ROUND(ISNULL(qty,0),2) AS QtyKg,
+        LTRIM(RTRIM(ISNULL(rem,''))) AS Remark
+      FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery`
+  },
+  dyed_yarn_packing: {
+    key: 'dyed_yarn_packing',
+    name: 'dbo.DyedYarn_Packing',
+    label: 'Dyed Yarn Packing',
+    category: 'Dyed Yarn',
+    dateCol: 'Dcdt',
+    orderSql: 'Dcdt DESC, Dcno DESC, DcSno ASC',
+    searchCols: ['Dly_Dcno', 'ycnt', 'Color', 'our_Lotno', 'BagNo', 'UserID'],
+    selectSql: `
+      SELECT
+        Dcno,
+        CONVERT(varchar(10), Dcdt, 120) AS DcDate,
+        LTRIM(RTRIM(ISNULL(Dly_Dcno,''))) AS DlyDcNo,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(our_Lotno,''))) AS LotNo,
+        LTRIM(RTRIM(ISNULL(BagNo,''))) AS BagNo,
+        ISNULL(Cones,0) AS Cones,
+        ROUND(ISNULL(GrsWgt,0),2) AS GrsKg,
+        ROUND(ISNULL(NetWgt,0),2) AS NetKg,
+        LTRIM(RTRIM(ISNULL(UserID,''))) AS UserId
+      FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Packing`
+  },
+  dyed_yarn_transfer: {
+    key: 'dyed_yarn_transfer',
+    name: 'dbo.DyedYarn_StockTransfer',
+    label: 'Dyed Yarn Stock Transfers',
+    category: 'Dyed Yarn',
+    dateCol: 'Refdt',
+    orderSql: 'Refdt DESC, Refno DESC, GdSno ASC',
+    searchCols: ['DesignNo', 'ycnt', 'Color', 'Lotno', 'AType', 'Reason'],
+    selectSql: `
+      SELECT
+        Refno,
+        CONVERT(varchar(10), Refdt, 120) AS TransferDate,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(AType,''))) AS AdjustType,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(Lotno,''))) AS LotNo,
+        ROUND(ISNULL(StkKgs,0),2) AS StockKg,
+        ROUND(ISNULL(AdjKgs,0),2) AS AdjustKg,
+        LTRIM(RTRIM(ISNULL(Reason,''))) AS Reason,
+        LTRIM(RTRIM(ISNULL(UserID,''))) AS UserId
+      FROM Dinesh_Weaving_ERP.dbo.DyedYarn_StockTransfer`
+  },
+  dyeing_bill: {
+    key: 'dyeing_bill',
+    name: 'dbo.Dyeing_Bill',
+    label: 'Yarn Dyeing Bills',
+    category: 'Bills',
+    dateCol: 'BillDt',
+    orderSql: 'BillDt DESC, Refno DESC',
+    searchCols: ['BillNo', 'OrdNo', 'DesignNo', 'pnam', 'ycnt', 'Color', 'Pty_Dcno'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(BillNo,''))) AS BillNo,
+        CONVERT(varchar(10), BillDt, 120) AS BillDate,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(pnam,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(Pty_Dcno,''))) AS PartyDcNo,
+        ROUND(ISNULL(tqty,0),2) AS QtyKg,
+        ROUND(ISNULL(rate,0),2) AS Rate,
+        ROUND(ISNULL(Amt,0),2) AS Amt,
+        ROUND(ISNULL(NettAmt,0),2) AS NettAmt,
+        LTRIM(RTRIM(ISNULL(Very_by,''))) AS VerifyBy
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill`
+  },
+  hank_dyed_bills: {
+    key: 'hank_dyed_bills',
+    name: 'dbo.HankYarn_DyedBills',
+    label: 'Hank Yarn Dyeing Bills',
+    category: 'Bills',
+    dateCol: 'BillDt',
+    orderSql: 'BillDt DESC, RefNo DESC',
+    searchCols: ['BillNo', 'DesignNo', 'name', 'ycnt', 'Color', 'mill'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(BillNo,''))) AS BillNo,
+        CONVERT(varchar(10), BillDt, 120) AS BillDate,
+        LTRIM(RTRIM(ISNULL(name,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(mill,''))) AS Mill,
+        LTRIM(RTRIM(ISNULL(Color,''))) AS Color,
+        ISNULL(bag,0) AS Bags,
+        ROUND(ISNULL(qty,0),2) AS Qty,
+        ROUND(ISNULL(rate,0),2) AS Rate,
+        ROUND(ISNULL(Amt,0),2) AS Amt,
+        ROUND(ISNULL(NettAmt,0),2) AS NettAmt,
+        LTRIM(RTRIM(ISNULL(Very_by,''))) AS VerifyBy
+      FROM Dinesh_Weaving_ERP.dbo.HankYarn_DyedBills`
+  },
+  washing_bill: {
+    key: 'washing_bill',
+    name: 'dbo.Washing_Bill',
+    label: 'Cloth Dyeing / Processing Bills',
+    category: 'Bills',
+    dateCol: 'BillDt',
+    orderSql: 'BillDt DESC, Refno DESC',
+    searchCols: ['BillNo', 'OrdNo', 'DesignNo', 'pnam', 'Process_type', 'PtyDcno'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(BillNo,''))) AS BillNo,
+        CONVERT(varchar(10), BillDt, 120) AS BillDate,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS PoNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(pnam,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(Process_type,''))) AS ProcessType,
+        ROUND(ISNULL(DlyMtr,0),2) AS DlyMtr,
+        ROUND(ISNULL(BillMtr,0),2) AS BillMtr,
+        ROUND(ISNULL(RcvdMtr,0),2) AS RcvdMtr,
+        ROUND(ISNULL(rate,0),2) AS Rate,
+        ROUND(ISNULL(Amt,0),2) AS Amt,
+        ROUND(ISNULL(NettAmt,0),2) AS NettAmt,
+        LTRIM(RTRIM(ISNULL(Very_by,''))) AS VerifyBy
+      FROM Dinesh_Weaving_ERP.dbo.Washing_Bill`
+  },
+  lab_report_dye: {
+    key: 'lab_report_dye',
+    name: 'dbo.Lab_Report_dye',
+    label: 'Dyeing Lab Reports',
+    category: 'Quality',
+    dateCol: 'RDate',
+    orderSql: 'RDate DESC, Report_No DESC',
+    searchCols: ['Year_refno', 'Designno', 'Mill', 'Count', 'Colour', 'Finish_Stage'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(Year_refno,''))) AS ReportRef,
+        CONVERT(varchar(10), RDate, 120) AS ReportDate,
+        LTRIM(RTRIM(ISNULL(Designno,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(Mill,''))) AS Mill,
+        LTRIM(RTRIM(ISNULL(Count,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(Colour,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(Finish_Stage,''))) AS FinishStage,
+        LTRIM(RTRIM(ISNULL(Sample,''))) AS Sample,
+        LTRIM(RTRIM(ISNULL(Rubbing,''))) AS Rubbing,
+        LTRIM(RTRIM(ISNULL(Washing,''))) AS Washing,
+        LTRIM(RTRIM(ISNULL(Staining,''))) AS Staining,
+        LTRIM(RTRIM(ISNULL(Strength,''))) AS Strength
+      FROM Dinesh_Weaving_ERP.dbo.Lab_Report_dye`
+  },
+  dyeing_order_status_view: {
+    key: 'dyeing_order_status_view',
+    name: 'dbo.Dyeing_OrderStatus_GreyDelyRcvd',
+    label: 'ERP View: Dyeing Order Status',
+    category: 'ERP Views',
+    isView: true,
+    maxPreview: 200,
+    dateCol: 'podt',
+    orderSql: 'podt DESC, OrdNo DESC',
+    searchCols: ['OrdNo', 'DesignNo', 'pnam', 'ycnt', 'col'],
+    selectSql: `
+      SELECT
+        LTRIM(RTRIM(ISNULL(Stype,''))) AS Stype,
+        LTRIM(RTRIM(ISNULL(OrdNo,''))) AS OrdNo,
+        CONVERT(varchar(10), podt, 120) AS PoDate,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(pnam,''))) AS Vendor,
+        LTRIM(RTRIM(ISNULL(ycnt,''))) AS YarnCount,
+        LTRIM(RTRIM(ISNULL(col,''))) AS Color,
+        ROUND(ISNULL(OrdKgs,0),2) AS OrdKg,
+        ROUND(ISNULL(DelyKgs,0),2) AS DelyKg,
+        ROUND(ISNULL(TaknKgs,0),2) AS TakenKg,
+        ROUND(ISNULL(RetnKgs,0),2) AS ReturnKg,
+        ROUND(ISNULL(RcvdKgs,0),2) AS RcvdKg,
+        ROUND(ISNULL(OrdBalKgs,0),2) AS OrdBalKg
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_OrderStatus_GreyDelyRcvd`
+  },
+  unchk_dy_view: {
+    key: 'unchk_dy_view',
+    name: 'dbo.Unchk_Dy',
+    label: 'ERP View: Unchecked Dyed Fabric',
+    category: 'ERP Views',
+    isView: true,
+    maxPreview: 200,
+    dateCol: 'Inwdt',
+    orderSql: 'Inwdt DESC',
+    searchCols: ['DesignNo', 'Lotno', 'Fabric_Name', 'Dcolor', 'Fabric_Type'],
+    selectSql: `
+      SELECT
+        CONVERT(varchar(10), Inwdt, 120) AS InwDate,
+        LTRIM(RTRIM(ISNULL(Lotno,''))) AS LotNo,
+        LTRIM(RTRIM(ISNULL(DesignNo,''))) AS DesignNo,
+        LTRIM(RTRIM(ISNULL(Fabric_Name,''))) AS FabricName,
+        LTRIM(RTRIM(ISNULL(Dcolor,''))) AS Color,
+        LTRIM(RTRIM(ISNULL(Fabric_Type,''))) AS FabricType,
+        ROUND(ISNULL(TMtr,0),2) AS InwMtr,
+        ROUND(ISNULL(Chkmtr,0),2) AS ChkMtr,
+        ROUND(ISNULL(OKmtr,0),2) AS OkMtr,
+        ROUND(ISNULL(Rtn_mtr,0),2) AS RtnMtr,
+        ROUND(ISNULL(Rpro_mtr,0),2) AS ReproMtr,
+        ROUND(ISNULL(ShEx,0),2) AS ShortExcess
+      FROM Dinesh_Weaving_ERP.dbo.Unchk_Dy`
+  }
+};
+
+/**
+ * Live inventory of ALL dyeing-related tables & views found in Dinesh_Weaving_ERP
+ */
+async function getDyeingTableInventory() {
+  const rows = await executeReadOnlyQuery(`
+    SELECT
+      t.TABLE_SCHEMA AS schemaName,
+      t.TABLE_NAME AS tableName,
+      t.TABLE_TYPE AS tableType,
+      ISNULL(p.row_cnt, 0) AS RowCnt
+    FROM Dinesh_Weaving_ERP.INFORMATION_SCHEMA.TABLES t
+    LEFT JOIN (
+      SELECT o.name, s.name AS sch, SUM(p.rows) AS row_cnt
+      FROM Dinesh_Weaving_ERP.sys.objects o
+      JOIN Dinesh_Weaving_ERP.sys.schemas s ON o.schema_id = s.schema_id
+      JOIN Dinesh_Weaving_ERP.sys.partitions p ON o.object_id = p.object_id
+      WHERE p.index_id IN (0, 1)
+      GROUP BY o.name, s.name
+    ) p ON p.name = t.TABLE_NAME AND p.sch = t.TABLE_SCHEMA
+    WHERE t.TABLE_NAME LIKE '%Dye%'
+       OR t.TABLE_NAME LIKE '%Dyed%'
+       OR t.TABLE_NAME LIKE '%dye%'
+       OR t.TABLE_NAME LIKE '%Unchk_Dy%'
+       OR t.TABLE_NAME LIKE '%Washing_Bill%'
+       OR t.TABLE_NAME LIKE '%Process_Order_Status%'
+       OR t.TABLE_NAME LIKE '%Process_Status%'
+       OR t.TABLE_NAME LIKE '%DesignNo_YnReq_Dyed%'
+       OR t.TABLE_NAME LIKE '%DesignReg_Dyed%'
+    ORDER BY t.TABLE_TYPE, t.TABLE_NAME
+  `);
+
+  const registryByName = {};
+  for (const cfg of Object.values(DYEING_TABLE_REGISTRY)) {
+    const clean = cfg.name.replace(/^dbo\./i, '').replace(/\s*\(.*\)$/, '').toLowerCase();
+    registryByName[clean] = cfg.key;
+  }
+
+  const browseable = Object.values(DYEING_TABLE_REGISTRY).map(c => ({
+    key: c.key,
+    name: c.name,
+    label: c.label,
+    category: c.category,
+    isView: Boolean(c.isView)
+  }));
+
+  return {
+    browseable,
+    discovered: rows.map(r => ({
+      schemaName: r.schemaName,
+      tableName: r.tableName,
+      tableType: r.tableType,
+      rowCount: Number(r.RowCnt) || 0,
+      browseKey: registryByName[String(r.tableName).toLowerCase()] || null
+    }))
+  };
+}
+
+/**
+ * Strictly allow-listed read-only table browser with search, date filters & pagination
+ */
+async function getDyeingTableRows({
+  tableKey = 'dyeing_order',
+  search = '',
+  fromDate = '',
+  toDate = '',
+  page = 1,
+  limit = 100
+} = {}) {
+  const t0 = Date.now();
+  const cfg = DYEING_TABLE_REGISTRY[cleanStr(tableKey)];
+  if (!cfg) {
+    throw new Error(`Invalid or unsupported table key: ${tableKey}`);
+  }
+
+  const maxLim = cfg.maxPreview || 500;
+  const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 100), maxLim);
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const offset = (safePage - 1) * safeLimit;
+
+  const conds = ['1=1'];
+  const params = {};
+  if (cfg.baseWhere) conds.push(cfg.baseWhere);
+
+  if (cfg.dateCol && fromDate) {
+    params.tFrom = fromDate;
+    conds.push(`${cfg.dateCol} >= @tFrom`);
+  }
+  if (cfg.dateCol && toDate) {
+    params.tTo = `${toDate} 23:59:59`;
+    conds.push(`${cfg.dateCol} <= @tTo`);
+  }
+
+  const tokens = cleanStr(search).split(/[\s,;]+/).filter(Boolean).slice(0, 10);
+  if (tokens.length > 0 && cfg.searchCols && cfg.searchCols.length > 0) {
+    const orParts = tokens.map((tok, i) => {
+      const k = `tq${i}`;
+      params[k] = `%${tok}%`;
+      return `(${cfg.searchCols.map(c => `ISNULL(CAST(${c} AS NVARCHAR(250)), '') LIKE @${k}`).join(' OR ')})`;
+    });
+    conds.push(`(${orParts.join(' OR ')})`);
+  }
+
+  const whereSql = conds.join(' AND ');
+  const fromMatch = cfg.selectSql.match(/FROM\s+(Dinesh_Weaving_ERP\.dbo\.[A-Za-z0-9_]+)/i);
+  const fullTableName = fromMatch ? fromMatch[1] : null;
+  if (!fullTableName) {
+    throw new Error('Table registry configuration error.');
+  }
+
+  let totalMatched = 0;
+  let rows = [];
+
+  if (cfg.isView) {
+    // Keep SQL Server views super responsive by limiting preview fetch
+    rows = await executeReadOnlyQuery(`
+      ${cfg.selectSql.replace(/^\s*SELECT/i, `SELECT TOP ${safeLimit}`)}
+      WHERE ${whereSql}
+      ORDER BY ${cfg.orderSql}
+    `, params);
+    totalMatched = rows.length;
+  } else {
+    const [countRes, dataRes] = await Promise.all([
+      executeReadOnlyQuery(`SELECT COUNT(*) AS cnt FROM ${fullTableName} WHERE ${whereSql}`, params),
+      executeReadOnlyQuery(`
+        ${cfg.selectSql}
+        WHERE ${whereSql}
+        ORDER BY ${cfg.orderSql}
+        OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+      `, { ...params, off: offset, lim: safeLimit })
+    ]);
+    totalMatched = Number((countRes[0] && countRes[0].cnt) || 0);
+    rows = dataRes;
+  }
+
+  const totalPages = cfg.isView ? 1 : Math.max(1, Math.ceil(totalMatched / safeLimit));
+  const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
+
+  return {
+    tableKey: cfg.key,
+    tableName: cfg.name,
+    label: cfg.label,
+    category: cfg.category,
+    isView: Boolean(cfg.isView),
+    queryTimeMs: Date.now() - t0,
+    page: Math.min(safePage, totalPages),
+    limit: safeLimit,
+    totalPages,
+    totalMatched,
+    columns,
+    rows
+  };
+}
+
+module.exports = {
+  getDyeingSummary,
+  filterAndSortDyeingSummary,
+  getDyeingOrderDetail,
+  getDyeingTableInventory,
+  getDyeingTableRows
+};

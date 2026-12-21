@@ -29,6 +29,13 @@ const {
   getFinishedInwardFilterOptions,
   getFinishedInwardData
 } = require('../services/finishedClothService');
+const {
+  getDyeingSummary,
+  filterAndSortDyeingSummary,
+  getDyeingOrderDetail,
+  getDyeingTableInventory,
+  getDyeingTableRows
+} = require('../services/dyeingService');
 
 // Longer SWR cache (60s fresh, 10m stale-while-revalidate, 60s background warmer) + inflight deduplication
 const cache = new Map();
@@ -189,6 +196,20 @@ async function warmLandingCaches() {
           DATA_FRESH_MS,
           DATA_STALE_MS,
           () => getFinishedInwardData(defaultFinParams),
+          true
+        );
+        await fetchWithDedupe(
+          `dyeing:yarn:${monthStartStr}:${todayStr}:ALL:ALL`,
+          DATA_FRESH_MS,
+          DATA_STALE_MS,
+          () => getDyeingSummary({ mode: 'yarn', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL' }),
+          true
+        );
+        await fetchWithDedupe(
+          `dyeing:cloth:${monthStartStr}:${todayStr}:ALL:ALL`,
+          DATA_FRESH_MS,
+          DATA_STALE_MS,
+          () => getDyeingSummary({ mode: 'cloth', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL', clothStage: 'ALL' }),
           true
         );
         await warmPresetBundle(todayParams, { includeBoard: true, includeStages: true });
@@ -671,6 +692,114 @@ router.get('/finished/inward', async (req, res) => {
   } catch (err) {
     console.error('Error fetching finished cloth inward:', err);
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 10A. Dyeing Department Summary (Orders split across vendors — Yarn & Cloth Dyeing)
+router.get('/dyeing/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const mode = String(req.query.mode || 'yarn').toLowerCase() === 'cloth' ? 'cloth' : 'yarn';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim().toUpperCase();
+    const clothStage = String(req.query.clothStage || 'ALL').trim();
+
+    const cacheKey = `dyeing:${mode}:${fromDate}:${toDate}:${orderCategory}:${clothStage}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDyeingSummary({ mode, fromDate, toDate, orderCategory, clothStage }),
+      force
+    );
+
+    const viewPayload = filterAndSortDyeingSummary(result.data, {
+      splitFilter: req.query.splitFilter || 'ALL',
+      statusFilter: req.query.statusFilter || 'ALL',
+      vendorName: req.query.vendorName || 'All',
+      merchandiser: req.query.merchandiser || 'All',
+      designQuery: req.query.designQuery || '',
+      sortBy: req.query.sortBy || 'split_desc',
+      limit: req.query.limit || 400
+    });
+    res.json({ success: true, cached: result.cached, ...viewPayload });
+  } catch (err) {
+    console.error('Error fetching dyeing summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 10B. Dyeing Order Split Drill-Down (across Yarn + Cloth Dyeing, DCs, Bills & Lab Reports)
+router.get('/dyeing/order/:designNo', async (req, res) => {
+  try {
+    const designNo = String(req.params.designNo || '').trim();
+    if (!designNo) {
+      return res.status(400).json({ success: false, error: 'Design No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `dyeingOrder:${designNo.toLowerCase()}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDyeingOrderDetail(designNo),
+      force
+    );
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No dyeing records found for ${designNo}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching dyeing order detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 10C. Dyeing Database Tables & Views Inventory (strictly read-only metadata)
+router.get('/dyeing/tables', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe(
+      'dyeingTableInventory',
+      FILTERS_FRESH_MS,
+      FILTERS_STALE_MS,
+      () => getDyeingTableInventory(),
+      force
+    );
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching dyeing table inventory:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 10D. Dyeing Allow-Listed Read-Only Table Data Explorer
+router.get('/dyeing/table/:tableKey', async (req, res) => {
+  try {
+    const tableKey = String(req.params.tableKey || '').trim();
+    const params = {
+      tableKey,
+      search: String(req.query.search || '').trim(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const force = req.query.refresh === '1';
+    const cacheKey = `dyeingTbl:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDyeingTableRows(params),
+      force
+    );
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching dyeing table rows:', err);
+    const status = /Invalid or unsupported/i.test(err.message) ? 400 : 500;
+    res.status(status).json({ success: false, error: err.message });
   }
 });
 

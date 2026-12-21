@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dyeing Follow-Up &amp; Vendor Split Tracker | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="dye-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-fuchsia-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div
+        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <a href="/" onclick="DyeingDept.goBack(event)"
+            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+            title="Back" aria-label="Back">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+          </a>
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
+              </h1>
+              <span
+                class="px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Dyeing</span>
+            </div>
+            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
+              Textiles)</p>
+          </div>
+        </div>
+
+        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0 overflow-x-auto max-w-full no-scrollbar"
+          aria-label="Page navigation">
+          <a href="/" onclick="DyeingDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
+          <a href="/orders-status.html" onclick="DyeingDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
+              class="hidden sm:inline"> Board</span></a>
+          <a href="/yarn.html" onclick="DyeingDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap">Yarn<span
+              class="hidden sm:inline"> Dept</span></a>
+          <a href="/greigh.html" onclick="DyeingDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-amber-800 transition-colors whitespace-nowrap">Greigh<span
+              class="hidden sm:inline"> Section</span></a>
+          <span
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-fuchsia-800 shadow-2xs cursor-default whitespace-nowrap">Dyeing</span>
+          <a href="/finished.html" onclick="DyeingDept.saveNavState()"
+            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-teal-800 transition-colors whitespace-nowrap">Finished<span
+              class="hidden sm:inline"> Cloth</span></a>
+        </nav>
+      </div>
+
+      <div
+        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
+        <!-- Sort Dropdown -->
+        <div id="dye-sort-wrap" class="flex items-center gap-1 bg-fuchsia-50/80 border border-fuchsia-200 rounded-lg px-2 py-1">
+          <span class="text-[10px] font-extrabold text-fuchsia-800 uppercase whitespace-nowrap">Sort:</span>
+          <select id="dye-sort-by" onchange="DyeingDept.onSortChange()"
+            class="text-[11px] font-bold text-fuchsia-950 bg-transparent focus:outline-none cursor-pointer max-w-[175px] sm:max-w-none">
+            <option value="split_desc" selected>Most Vendors Split First</option>
+            <option value="pending_desc">Highest Pending Balance</option>
+            <option value="oldest_po">Oldest PO First (Urgent)</option>
+            <option value="latest_po">Latest PO First</option>
+            <option value="ord_desc">Highest Ordered Qty</option>
+            <option value="design_asc">Design No (A → Z)</option>
+          </select>
+        </div>
+
+        <!-- Quick Presets -->
+        <div
+          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
+          <button type="button" data-dye-preset="today"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
+          <button type="button" data-dye-preset="month"
+            class="px-2 sm:px-2.5 py-1 rounded-md bg-fuchsia-700 text-white font-semibold cursor-pointer text-[11px]">Month</button>
+          <button type="button" data-dye-preset="90d"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
+          <button type="button" data-dye-preset="year"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+          <button type="button" data-dye-preset="all"
+            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]"
+            title="Show all dyeing orders across all dates">All</button>
+        </div>
+
+        <button type="button" onclick="DyeingDept.refreshCurrent()"
+          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- Mode Switcher & Actions Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex flex-wrap rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 p-0.5 text-[11px] font-bold gap-0.5">
+        <button type="button" id="dye-mode-yarn" onclick="DyeingDept.setMode('yarn')"
+          class="px-3 py-1.5 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+          Yarn Dyeing <span class="font-normal opacity-90">(Dyeing_Order • Kg)</span>
+        </button>
+        <button type="button" id="dye-mode-cloth" onclick="DyeingDept.setMode('cloth')"
+          class="px-3 py-1.5 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+          Cloth Dyeing / Process <span class="font-normal opacity-80">(Cloth_DyeingOrder • Mtr)</span>
+        </button>
+        <button type="button" id="dye-mode-tables" onclick="DyeingDept.setMode('tables')"
+          class="px-3 py-1.5 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+          All Dyeing DB Tables <span id="dye-tbl-count-pill" class="ml-1 px-1.5 py-0.2 rounded bg-white/80 text-fuchsia-800 text-[10px]">DB</span>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">
+          Strict Read-Only
+        </span>
+        <button type="button" id="dye-split-only-btn" onclick="DyeingDept.toggleSplitOnly()"
+          class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap">
+          Split Only (2+ Vendors)
+        </button>
+        <button type="button" onclick="DyeingDept.exportCsv()"
+          class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap">
+          Export CSV
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Follow-Up Dashboard Wrapper (Yarn & Cloth Modes) -->
+    <div id="dye-analytics-section" class="space-y-2.5">
+
+      <!-- 5 Interactive KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <!-- 1. Total Dyeing Orders -->
+        <div onclick="DyeingDept.quickResetSplitStatus()"
+          class="bg-white rounded-xl border border-fuchsia-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-fuchsia-400 active:scale-[0.99]"
+          title="Click to show all orders">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-fuchsia-800">Dyeing Orders</span>
+            <span class="px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 text-[10px] font-bold"
+              id="kpi-dye-pos">0 POs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-xl font-black text-slate-900 tabular-nums" id="kpi-dye-designs">0</span>
+            <span class="text-[10px] font-bold text-slate-500" id="kpi-dye-vendors">0 vendors</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500 truncate" id="kpi-dye-date-range">—</div>
+        </div>
+
+        <!-- 2. Multi-Vendor Split Orders (HERO) -->
+        <div onclick="DyeingDept.setSplitFilter('SPLIT_2PLUS')"
+          class="bg-gradient-to-br from-amber-50 to-fuchsia-50/70 rounded-xl border border-amber-300 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-amber-500 active:scale-[0.99]"
+          title="Click to filter orders split across 2 or more vendors">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900">Split Across 2+ Vendors</span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-950 text-[10px] font-extrabold"
+              id="kpi-dye-split-pct">0%</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-xl font-black text-amber-950 tabular-nums" id="kpi-dye-split-cnt">0</span>
+            <span class="text-[10px] font-bold text-fuchsia-900" id="kpi-dye-max-split">Max: 0 vendors</span>
+          </div>
+          <div class="mt-1.5 text-[10px] font-medium text-amber-900/80" id="kpi-dye-solo-sub">Single-vendor orders: 0</div>
+        </div>
+
+        <!-- 3. Ordered vs Sent -->
+        <div onclick="DyeingDept.setStatusFilter('NOT_SENT')"
+          class="bg-white rounded-xl border border-sky-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400 active:scale-[0.99]"
+          title="Click to filter orders Not Sent yet">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-sky-800">Ordered / Sent</span>
+            <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold"
+              id="kpi-dye-sent-pct">0% sent</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-xl font-black text-sky-900 tabular-nums" id="kpi-dye-ord-qty">0</span>
+            <span class="text-[10px] font-bold text-slate-600 tabular-nums" id="kpi-dye-sent-qty">Sent: 0</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500" id="kpi-dye-ord-sub">Click to view Not Sent orders</div>
+        </div>
+
+        <!-- 4. Received & Loss / Return -->
+        <div onclick="DyeingDept.setStatusFilter('COMPLETED')"
+          class="bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 active:scale-[0.99]"
+          title="Click to filter Completed orders">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800" id="kpi-dye-rcv-title">Received</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold"
+              id="kpi-dye-loss-badge">0% loss</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-xl font-black text-emerald-800 tabular-nums" id="kpi-dye-rcv-qty">0</span>
+            <span class="text-[10px] font-bold text-slate-500 tabular-nums" id="kpi-dye-ret-qty">Ret: 0</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500" id="kpi-dye-done-sub">Completed orders: 0</div>
+        </div>
+
+        <!-- 5. Pending Follow-Up -->
+        <div onclick="DyeingDept.setStatusFilter('PENDING')"
+          class="bg-white rounded-xl border border-rose-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-rose-400 active:scale-[0.99]"
+          title="Click to filter Pending follow-up orders">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-rose-800">Pending Follow-Up</span>
+            <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold"
+              id="kpi-dye-overdue-badge">0 overdue</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-xl font-black text-rose-700 tabular-nums" id="kpi-dye-bal-qty">0</span>
+            <span class="text-[10px] font-bold text-slate-600" id="kpi-dye-pending-orders">0 orders</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500" id="kpi-dye-bill-sub">Billed: —</div>
+        </div>
+      </section>
+
+      <!-- Vendor Split Distribution Breakdown (How many orders split by how many vendors!) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-fuchsia-600 inline-block"></span>
+              Orders Split by Vendor Count (Follow-Up Distribution)
+            </h2>
+            <p class="text-[10.5px] text-slate-500">Click any bucket below to immediately filter orders assigned to that exact number of dyeing vendors.</p>
+          </div>
+          <div class="flex items-center gap-1 text-[10.5px] font-bold">
+            <button type="button" data-split-btn="ALL" onclick="DyeingDept.setSplitFilter('ALL')"
+              class="px-2.5 py-1 rounded-md bg-slate-900 text-white cursor-pointer">All Orders</button>
+            <button type="button" data-split-btn="SPLIT_2PLUS" onclick="DyeingDept.setSplitFilter('SPLIT_2PLUS')"
+              class="px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 hover:bg-amber-200 cursor-pointer">Split Only (2+)</button>
+          </div>
+        </div>
+
+        <!-- Stacked proportional bar -->
+        <div id="dye-split-bar" class="h-3 w-full rounded-full overflow-hidden bg-slate-100 flex"></div>
+
+        <!-- 5 Clickable Bucket Cards -->
+        <div id="dye-split-cards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"></div>
+      </section>
+
+      <!-- Sticky Filter Bar & Sub-View Tabs -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+        <!-- View Tabs -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+          <div class="inline-flex flex-wrap gap-1 text-[11px] font-bold">
+            <button type="button" id="dye-tab-orders" onclick="DyeingDept.setSubTab('orders')"
+              class="px-2.5 py-1 rounded-lg bg-slate-900 text-white cursor-pointer">Split Orders (Follow-Up)</button>
+            <button type="button" id="dye-tab-vendors" onclick="DyeingDept.setSubTab('vendors')"
+              class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">Vendor-Wise Follow-Up</button>
+            <button type="button" id="dye-tab-merch" onclick="DyeingDept.setSubTab('merch')"
+              class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">Merchandiser Follow-Up</button>
+          </div>
+          <div class="flex items-center gap-1.5 text-[10.5px]">
+            <span id="dye-filtered-qty-badge" class="px-2 py-0.5 rounded bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 font-bold">Ord: 0</span>
+            <span id="dye-filtered-bal-badge" class="px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 font-bold">Pending: 0</span>
+            <span id="dye-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 orders</span>
+          </div>
+        </div>
+
+        <!-- Search + Filters Row -->
+        <form onsubmit="DyeingDept.onSearchSubmit(event)"
+          class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+          <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[210px] lg:max-w-[300px] flex items-center gap-1.5">
+            <input id="dye-search" type="text" placeholder="Design, PO #, Vendor, Buyer, Merch..."
+              class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:bg-white">
+            <button type="submit"
+              class="h-8 px-3 rounded-lg bg-fuchsia-700 hover:bg-fuchsia-800 text-white text-xs font-bold cursor-pointer shrink-0">Go</button>
+            <button type="button" onclick="DyeingDept.clearSearch()"
+              class="h-8 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer shrink-0">Clear</button>
+          </div>
+
+          <select id="dye-filter-cat" onchange="DyeingDept.onServerFilterChange()"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All Stream</option>
+            <option value="DEPL">DEPL</option>
+            <option value="MTM">MTM</option>
+          </select>
+
+          <select id="dye-filter-stage" onchange="DyeingDept.onServerFilterChange()"
+            class="hidden w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All Stages</option>
+            <option value="Final Processing">Final Processing</option>
+            <option value="Semi Processing">Semi Processing</option>
+          </select>
+
+          <select id="dye-filter-vendor" onchange="DyeingDept.onLocalFilterChange()"
+            class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[200px] cursor-pointer">
+            <option value="All">All Dyeing Vendors</option>
+          </select>
+
+          <select id="dye-filter-merch" onchange="DyeingDept.onLocalFilterChange()"
+            class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[160px] cursor-pointer">
+            <option value="All">All Merchandisers</option>
+          </select>
+
+          <div
+            class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+            <input id="dye-from-date" type="date" onchange="DyeingDept.onServerFilterChange()"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+            <span class="text-[10px] text-slate-400 shrink-0">–</span>
+            <input id="dye-to-date" type="date" onchange="DyeingDept.onServerFilterChange()"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          </div>
+
+          <button type="button" onclick="DyeingDept.resetAllFilters()"
+            class="col-span-2 sm:col-span-2 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+            Reset
+          </button>
+        </form>
+
+        <!-- Status Pills Row -->
+        <div id="dye-status-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+      </section>
+
+      <!-- SUB-VIEW 1: SPLIT ORDERS TABLE (DESKTOP) & CARDS (MOBILE) -->
+      <div id="dye-panel-orders" class="space-y-2">
+        <section id="dye-orders-mobile" class="lg:hidden space-y-2.5">
+          <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading dyeing orders...</div>
+        </section>
+
+        <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs erp-table">
+              <thead class="bg-fuchsia-50/70 border-b border-fuchsia-200 text-[10.5px] uppercase tracking-wider text-fuchsia-950">
+                <tr>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">Design No &amp; Order</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-center">Vendors Split</th>
+                  <th class="px-2.5 py-2.5 min-w-[300px]">Vendor-Wise Split Breakdown (PO • Sent / Recv / Bal)</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ordered</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Sent</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Received</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pending Bal</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">Progress</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">PO / Target / Age</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody id="dye-orders-tbody" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">Loading dyeing orders...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="dye-orders-footer" class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between">
+            <span>Click any row to inspect full vendor split details, PO lines, DCs, bills &amp; lab reports.</span>
+            <span id="dye-orders-shown-info" class="font-bold text-slate-700"></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-VIEW 2: VENDOR-WISE FOLLOW-UP -->
+      <div id="dye-panel-vendors" class="hidden">
+        <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs erp-table">
+              <thead class="bg-fuchsia-50/70 border-b border-fuchsia-200 text-[10.5px] uppercase tracking-wider text-fuchsia-950">
+                <tr>
+                  <th class="px-3 py-2.5 whitespace-nowrap">Dyeing Vendor</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Total Orders</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Shared Split (2+)</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">POs / Pend</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Overdue</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ordered</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Sent</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Received</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Returned</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pending Bal</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">Completion</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap">Latest PO / Recv</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dye-vendors-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- SUB-VIEW 3: MERCHANDISER FOLLOW-UP -->
+      <div id="dye-panel-merch" class="hidden">
+        <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs erp-table">
+              <thead class="bg-fuchsia-50/70 border-b border-fuchsia-200 text-[10.5px] uppercase tracking-wider text-fuchsia-950">
+                <tr>
+                  <th class="px-3 py-2.5 whitespace-nowrap">Merchandiser</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Total Orders</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Split Orders (2+)</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Split %</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pending Orders</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Overdue</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Vendors Used</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ordered Qty</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pending Bal</th>
+                  <th class="px-2.5 py-2.5 whitespace-nowrap text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dye-merch-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+    </div>
+
+    <!-- DEDICATED ALL DYEING DB TABLES EXPLORER (STRICT READ-ONLY) -->
+    <div id="dye-tables-section" class="hidden space-y-2.5">
+      <!-- Live Inventory Cards -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs sm:text-sm font-black text-slate-900">Dyeing Tables &amp; Views in <code class="font-mono text-fuchsia-800">Dinesh_Weaving_ERP</code></h2>
+            <p class="text-[11px] text-slate-500">Live schema discovery • 100% Read-Only SELECT access. Click any browseable table card to view its records below.</p>
+          </div>
+          <span id="dye-inv-summary" class="px-2.5 py-1 rounded-lg bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-900 text-[11px] font-bold">Loading inventory...</span>
+        </div>
+
+        <div id="dye-inv-browseable" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-2"></div>
+
+        <details class="pt-2 border-t border-slate-100">
+          <summary class="text-[11px] font-bold text-slate-600 cursor-pointer hover:text-fuchsia-800">
+            Show full discovered SQL Server objects list (all Dyeing-related Base Tables &amp; Views)
+          </summary>
+          <div id="dye-inv-all-list" class="mt-2 flex flex-wrap gap-1.5 text-[10.5px]"></div>
+        </details>
+      </section>
+
+      <!-- Table Controls Bar -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <form onsubmit="DyeingDept.onTableSearch(event)" class="flex flex-wrap items-center gap-1.5 flex-1">
+          <select id="dye-tbl-select" onchange="DyeingDept.selectTable(this.value)"
+            class="h-8 px-2 rounded-lg border border-fuchsia-300 bg-fuchsia-50 text-fuchsia-950 font-bold text-[11px] cursor-pointer"></select>
+          <input id="dye-tbl-search" type="text" placeholder="Search PO, Design, Vendor, Color, Count..."
+            class="h-8 px-2.5 rounded-lg border border-slate-300 bg-slate-50 text-xs flex-1 min-w-[180px] max-w-[300px] focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:bg-white">
+          <input id="dye-tbl-from" type="date" onchange="DyeingDept.loadTableData(1)"
+            class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold">
+          <span class="text-[10px] text-slate-400">–</span>
+          <input id="dye-tbl-to" type="date" onchange="DyeingDept.loadTableData(1)"
+            class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold">
+          <button type="submit"
+            class="h-8 px-3 rounded-lg bg-fuchsia-700 hover:bg-fuchsia-800 text-white text-xs font-bold cursor-pointer">Search</button>
+          <button type="button" onclick="DyeingDept.clearTableFilters()"
+            class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer">Clear</button>
+        </form>
+
+        <div class="flex items-center gap-1.5 text-[11px] font-bold">
+          <span id="dye-tbl-meta" class="px-2 py-1 rounded bg-slate-100 text-slate-700">0 rows</span>
+          <button type="button" onclick="DyeingDept.loadTableData(DyeingDept.tblPage - 1)" id="dye-tbl-prev"
+            class="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+          <span id="dye-tbl-page-info" class="px-2 py-1 rounded bg-fuchsia-50 text-fuchsia-900 border border-fuchsia-200 tabular-nums">1 / 1</span>
+          <button type="button" onclick="DyeingDept.loadTableData(DyeingDept.tblPage + 1)" id="dye-tbl-next"
+            class="px-2 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 cursor-pointer">Next ›</button>
+        </div>
+      </section>
+
+      <!-- Table Data Grid -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs erp-table">
+            <thead id="dye-tbl-thead" class="bg-fuchsia-50/70 border-b border-fuchsia-200 text-[10.5px] uppercase tracking-wider text-fuchsia-950"></thead>
+            <tbody id="dye-tbl-tbody" class="divide-y divide-slate-100">
+              <tr>
+                <td class="px-4 py-10 text-center text-slate-400 text-xs">Select a dyeing table to inspect read-only records...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- Order Split Drill-Down Modal -->
+  <div id="dye-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) DyeingDept.closeDetailModal()">
+    <div
+      class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 id="dye-modal-title" class="text-sm sm:text-base font-black text-slate-900">Order Dyeing Split Detail</h2>
+            <span id="dye-modal-sub" class="text-xs font-semibold text-slate-500"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="dye-modal-journey-link" href="/"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors whitespace-nowrap">Order Journey →</a>
+          <button type="button" onclick="DyeingDept.closeDetailModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer transition-colors"
+            aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div id="dye-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Table Row Inspector Modal -->
+  <div id="dye-row-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) DyeingDept.closeRowModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <h2 id="dye-row-modal-title" class="text-sm font-black text-slate-900">Row Details (Read-Only)</h2>
+        <button type="button" onclick="DyeingDept.closeRowModal()"
+          class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="dye-row-modal-body" class="p-4 overflow-y-auto text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Dyeing Vendor Split &amp; Follow-Up Tracker • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="dye-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-fuchsia-700 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=2.3"></script>
+  <script src="/js/dyeing.js?v=1.0"></script>
+</body>
+
+</html>
