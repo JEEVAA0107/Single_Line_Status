@@ -106,11 +106,11 @@ pipeline {
 
             $rawUser = $env:WINRM_USER.Trim()
             $candidates = @()
-            if ($rawUser -match '[\\@]') {
+            if ($rawUser.Contains([char]92) -or $rawUser.Contains('@')) {
               $candidates += $rawUser
             } else {
-              $candidates += "win2019\$rawUser"
-              $candidates += "$targetHost\$rawUser"
+              $candidates += "win2019\\$rawUser"
+              $candidates += "$targetHost\\$rawUser"
               $candidates += $rawUser
             }
 
