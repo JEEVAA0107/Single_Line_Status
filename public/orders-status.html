@@ -27,22 +27,38 @@
   <!-- Top Progress Bar -->
   <div id="status-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
 
-  <!-- Compact Header -->
+  <!-- Gap-Free Compact Header -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 shrink-0">
         <a href="/" onclick="StatusBoard.goDashboard(event)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0" title="Back to Overview" aria-label="Back">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
         </a>
         <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 w-auto object-contain shrink-0">
         <div class="leading-tight min-w-0 hidden sm:block">
-          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
-          <p class="text-[9.5px] font-semibold text-slate-500 truncate">Order Board</p>
+          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-emerald-700 whitespace-nowrap">Order Board</p>
         </div>
         <nav data-dd-page-nav data-accent="indigo"></nav>
       </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Center: Inline Order / Design Search (fills header middle cleanly) -->
+      <div class="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 max-w-lg lg:mx-auto flex items-center gap-1.5 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+        <div class="relative flex-1 min-w-0">
+          <input id="design-search-input" form="design-search-form" list="design-datalist" type="text"
+            placeholder="Search Design or Order # (e.g. 12615, 12596)..."
+            class="w-full h-[30px] pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+          <datalist id="design-datalist"></datalist>
+        </div>
+        <button id="btn-search-designs" form="design-search-form" type="submit" class="h-[30px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
+          Search
+        </button>
+        <button type="button" onclick="StatusBoard.clearSearch()" class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
+          Clear
+        </button>
+      </div>
+
+      <div class="order-2 lg:order-3 flex items-center gap-1.5 shrink-0">
         <!-- Sort Hover Dropdown -->
         <div class="dd" data-dd-select="sort-by-days">
           <select id="sort-by-days" onchange="StatusBoard.onSortChange()" class="sr-only" aria-label="Sort orders">
@@ -100,25 +116,9 @@
     <!-- Sticky Static Filter & Search Bar (Scrollable on Mobile/Tablet, Sticky on Desktop) -->
     <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[49px] lg:z-30">
       <form id="design-search-form" onsubmit="StatusBoard.onSearchSubmit(event)" class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
-        <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[180px] lg:max-w-[260px] flex items-center gap-1.5">
-          <div class="relative flex-1 min-w-0">
-            <input id="design-search-input" list="design-datalist" type="text"
-              placeholder="Design or Order # (e.g. 12615, 12596)..."
-              class="w-full h-8 pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
-            <datalist id="design-datalist"></datalist>
-          </div>
-          <button id="btn-search-designs" type="submit" class="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
-            Search
-          </button>
-          <button type="button" onclick="StatusBoard.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
-            Clear
-          </button>
-          <button type="button" onclick="StatusBoard.resetAllFilters()" class="lg:hidden h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
-            Reset
-          </button>
-        </div>
-
-        <div class="h-5 w-px bg-slate-200 mx-0.5 hidden lg:block"></div>
+        <button type="button" onclick="StatusBoard.resetAllFilters()" class="lg:hidden col-span-2 sm:col-span-4 h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer">
+          Reset Filters
+        </button>
 
         <select id="board-filter-cat" onchange="StatusBoard.onFilterChange()" class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
           <option value="ALL">All</option>

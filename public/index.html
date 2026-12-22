@@ -45,32 +45,195 @@
   <!-- Top Progress / Loading Bar -->
   <div id="loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
 
-  <!-- Compact Header Section -->
+  <!-- Single-Row Gap-Free Header with Embedded Hover-Dropdown Filters -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5">
 
-      <!-- Brand & Hover Page Switcher -->
-      <div class="flex items-center gap-2.5 min-w-0">
-        <a href="/" class="flex items-center gap-2 min-w-0 shrink-0" title="Dinesh Exports Pvt Ltd">
+      <!-- Left: Brand & Hover Page Switcher -->
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/" class="flex items-center gap-1.5 shrink-0" title="Dinesh Exports Pvt Ltd">
           <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo"
-            class="h-7 sm:h-8 w-auto object-contain shrink-0">
-          <div class="leading-tight min-w-0">
-            <h1 class="text-xs sm:text-[13.5px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
-            <p class="hidden sm:block text-[9.5px] font-semibold text-slate-500 tracking-wide truncate">The House Of Textiles</p>
+            class="h-7 w-auto object-contain shrink-0">
+          <div class="leading-tight">
+            <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+            <p class="hidden 2xl:block text-[9px] font-semibold text-slate-500 tracking-wide whitespace-nowrap">The House Of Textiles</p>
           </div>
         </a>
 
         <nav data-dd-page-nav data-accent="indigo"></nav>
       </div>
 
-      <!-- Compact Right Controls: Date Range Hover Dropdown + Calendar + Refresh -->
-      <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Center: Inline Hover Filter Dropdowns & Search (fills header cleanly) -->
+      <div class="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex flex-wrap items-center justify-start xl:justify-center gap-1.5 min-w-0 pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+
+        <!-- Division Dropdown (All / DEPL / MTM) -->
+        <div class="dd" id="order-category-group">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by company division">
+            <span class="dd-prefix">Div:</span>
+            <span id="dd-label-division">All</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Order Division</div>
+              <button type="button" id="cat-btn-all" onclick="App.setOrderCategory('ALL')"
+                class="cat-pill active dd-item bg-white text-indigo-700 font-bold">
+                <span>All Divisions</span>
+                <span id="cat-count-all" class="text-[10.5px] font-semibold opacity-75">(11,168)</span>
+              </button>
+              <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')"
+                class="cat-pill dd-item">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>DEPL</span>
+                <span id="cat-count-depl" class="text-[10.5px] font-semibold opacity-75">(8,068)</span>
+              </button>
+              <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')"
+                class="cat-pill dd-item">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>MTM</span>
+                <span id="cat-count-mtm" class="text-[10.5px] font-semibold opacity-75">(3,100)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Size Dropdown (All / Bulk / Sample 1 / Sample 2) -->
+        <div class="dd" id="order-size-group">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by order quantity">
+            <span class="dd-prefix">Size:</span>
+            <span id="dd-label-size">All</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Order Size</div>
+              <button type="button" id="size-btn-all" onclick="App.setOrderSize('ALL')"
+                class="dd-item bg-white text-indigo-700 font-bold">
+                <span>All Sizes</span>
+              </button>
+              <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')"
+                class="dd-item" title="Bulk Orders (> 500 mtrs)">
+                <span>Bulk</span><span class="text-[10px] opacity-70">&gt; 500 m</span>
+              </button>
+              <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')"
+                class="dd-item" title="Sample 1 Orders (0 - 100 mtrs)">
+                <span>Sample 1</span><span class="text-[10px] opacity-70">0–100 m</span>
+              </button>
+              <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')"
+                class="dd-item" title="Sample 2 Orders (101 - 500 mtrs)">
+                <span>Sample 2</span><span class="text-[10px] opacity-70">101–500 m</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Date Basis Hover Dropdown (synced to #filter-date-type) -->
+        <div class="dd" data-dd-select="filter-date-type">
+          <select id="filter-date-type" class="sr-only" aria-label="Date basis">
+            <option value="both" data-short="PO & Dispatch" selected>PO &amp; Dispatch Dates</option>
+            <option value="po" data-short="PO Date">PO Date Only</option>
+            <option value="dispatch" data-short="Dispatch">Dispatch Date Only</option>
+            <option value="target" data-short="Target Del">Target Delivery Date</option>
+          </select>
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Choose which date field filters orders">
+            <span class="dd-prefix hidden sm:inline">Dates:</span>
+            <span data-dd-label>PO &amp; Dispatch</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Filter Date Basis</div>
+              <div data-dd-menu class="space-y-0.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <input type="text" id="filter-order-no" placeholder="Order #..."
+          class="h-[30px] w-20 sm:w-24 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+
+        <input type="text" id="filter-design" list="overview-design-datalist" placeholder="Design #..."
+          class="h-[30px] w-24 sm:w-28 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
+        <datalist id="overview-design-datalist"></datalist>
+
+        <!-- More Filters Hover Panel (Taken By, Merch, Party, Fabric, From/To Dates) -->
+        <div class="dd">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Hover for Party, Merchandiser, Fabric & Custom Dates">
+            <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+            </svg>
+            <span>Filters</span>
+            <span id="dd-more-filters-count" class="dd-badge hidden">0</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-filters" role="menu">
+            <div class="dd-card p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Advanced Filters</span>
+                <span class="text-[10px] text-slate-400">Pick values &amp; click Apply</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">Order Taken By</label>
+                  <select id="filter-order-taken-by"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <option value="All">All Order Takers</option>
+                  </select>
+                </div>
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">Merchandiser</label>
+                  <select id="filter-merchandiser"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <option value="All">All Merchandisers</option>
+                  </select>
+                </div>
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">Buyer / Party</label>
+                  <select id="filter-party"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <option value="All">All Parties</option>
+                  </select>
+                </div>
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">Fabric Type</label>
+                  <select id="filter-fabric"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                    <option value="All">All Fabric Types</option>
+                  </select>
+                </div>
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">From Date</label>
+                  <input type="date" id="filter-from-date"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <div class="flex flex-col">
+                  <label class="text-[10px] font-bold text-slate-600 mb-0.5">To Date</label>
+                  <input type="date" id="filter-to-date"
+                    class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-apply-filters" type="button"
+          class="h-[30px] px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11.5px] font-bold rounded-lg shadow-xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+          </svg>
+          Apply
+        </button>
+        <button id="btn-reset-filters" type="button" title="Reset all filters"
+          class="h-[30px] px-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11.5px] font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer">
+          Reset
+        </button>
+      </div>
+
+      <!-- Right: Period Hover Dropdown + Calendar + Refresh -->
+      <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
         <div class="dd" data-dd-preset-group="data-date-preset">
           <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Choose date range">
             <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
             </svg>
-            <span class="dd-prefix hidden sm:inline">Period:</span>
+            <span class="dd-prefix hidden 2xl:inline">Period:</span>
             <span data-dd-label>This Month</span>
             <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
           </button>
@@ -92,7 +255,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
           </svg>
-          <span class="hidden md:inline">Calendar</span>
+          <span class="hidden 2xl:inline">Calendar</span>
         </button>
 
         <button type="button" onclick="App.fetchDashboardData({ forceRefresh: true })"
@@ -103,7 +266,7 @@
               d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
             </path>
           </svg>
-          <span class="hidden md:inline">Refresh</span>
+          <span class="hidden 2xl:inline">Refresh</span>
         </button>
       </div>
 
@@ -111,185 +274,12 @@
   </header>
 
   <!-- Main Container -->
-  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-3">
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex-1 space-y-2.5">
 
-    <!-- Ultra-Compact Sticky Filter Toolbar (Hover Dropdowns + Inline Search) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs px-2.5 py-2 lg:sticky lg:top-[49px] lg:z-30">
-      <div class="flex flex-wrap items-center justify-between gap-1.5">
-
-        <!-- Left: Hover Dropdowns & Quick Search -->
-        <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-
-          <!-- Division Dropdown (All / DEPL / MTM) -->
-          <div class="dd" id="order-category-group">
-            <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by company division">
-              <span class="dd-prefix">Division:</span>
-              <span id="dd-label-division">All</span>
-              <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="dd-panel" role="menu">
-              <div class="dd-card space-y-0.5">
-                <div class="dd-section-label">Order Division</div>
-                <button type="button" id="cat-btn-all" onclick="App.setOrderCategory('ALL')"
-                  class="cat-pill active dd-item bg-white text-indigo-700 font-bold">
-                  <span>All Divisions</span>
-                  <span id="cat-count-all" class="text-[10.5px] font-semibold opacity-75">(11,168)</span>
-                </button>
-                <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')"
-                  class="cat-pill dd-item">
-                  <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>DEPL</span>
-                  <span id="cat-count-depl" class="text-[10.5px] font-semibold opacity-75">(8,068)</span>
-                </button>
-                <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')"
-                  class="cat-pill dd-item">
-                  <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>MTM</span>
-                  <span id="cat-count-mtm" class="text-[10.5px] font-semibold opacity-75">(3,100)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Order Size Dropdown (All / Bulk / Sample 1 / Sample 2) -->
-          <div class="dd" id="order-size-group">
-            <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by order quantity">
-              <span class="dd-prefix">Size:</span>
-              <span id="dd-label-size">All</span>
-              <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="dd-panel" role="menu">
-              <div class="dd-card space-y-0.5">
-                <div class="dd-section-label">Order Size</div>
-                <button type="button" id="size-btn-all" onclick="App.setOrderSize('ALL')"
-                  class="dd-item bg-white text-indigo-700 font-bold">
-                  <span>All Sizes</span>
-                </button>
-                <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')"
-                  class="dd-item" title="Bulk Orders (> 500 mtrs)">
-                  <span>Bulk</span><span class="text-[10px] opacity-70">&gt; 500 m</span>
-                </button>
-                <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')"
-                  class="dd-item" title="Sample 1 Orders (0 - 100 mtrs)">
-                  <span>Sample 1</span><span class="text-[10px] opacity-70">0–100 m</span>
-                </button>
-                <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')"
-                  class="dd-item" title="Sample 2 Orders (101 - 500 mtrs)">
-                  <span>Sample 2</span><span class="text-[10px] opacity-70">101–500 m</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Date Basis Hover Dropdown (synced to #filter-date-type) -->
-          <div class="dd" data-dd-select="filter-date-type">
-            <select id="filter-date-type" class="sr-only" aria-label="Date basis">
-              <option value="both" data-short="PO & Dispatch" selected>PO &amp; Dispatch Dates</option>
-              <option value="po" data-short="PO Date">PO Date Only</option>
-              <option value="dispatch" data-short="Dispatch">Dispatch Date Only</option>
-              <option value="target" data-short="Target Del">Target Delivery Date</option>
-            </select>
-            <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Choose which date field filters orders">
-              <span class="dd-prefix">Dates:</span>
-              <span data-dd-label>PO &amp; Dispatch</span>
-              <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="dd-panel" role="menu">
-              <div class="dd-card">
-                <div class="dd-section-label">Filter Date Basis</div>
-                <div data-dd-menu class="space-y-0.5"></div>
-              </div>
-            </div>
-          </div>
-
-          <input type="text" id="filter-order-no" placeholder="Order #..."
-            class="h-[30px] w-24 sm:w-28 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
-
-          <input type="text" id="filter-design" placeholder="Design #..."
-            class="h-[30px] w-28 sm:w-36 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all">
-
-          <!-- More Filters Hover Panel (Taken By, Merch, Party, Fabric, From/To Dates) -->
-          <div class="dd">
-            <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Hover for Party, Merchandiser, Fabric & Custom Dates">
-              <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-              </svg>
-              <span>More Filters</span>
-              <span id="dd-more-filters-count" class="dd-badge hidden">0</span>
-              <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="dd-panel dd-filters" role="menu">
-              <div class="dd-card p-3 space-y-2.5">
-                <div class="flex items-center justify-between">
-                  <span class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Advanced Filters</span>
-                  <span class="text-[10px] text-slate-400">Pick values &amp; click Apply</span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">Order Taken By</label>
-                    <select id="filter-order-taken-by"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                      <option value="All">All Order Takers</option>
-                    </select>
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">Merchandiser</label>
-                    <select id="filter-merchandiser"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                      <option value="All">All Merchandisers</option>
-                    </select>
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">Buyer / Party</label>
-                    <select id="filter-party"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                      <option value="All">All Parties</option>
-                    </select>
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">Fabric Type</label>
-                    <select id="filter-fabric"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                      <option value="All">All Fabric Types</option>
-                    </select>
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">From Date</label>
-                    <input type="date" id="filter-from-date"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-[10px] font-bold text-slate-600 mb-0.5">To Date</label>
-                    <input type="date" id="filter-to-date"
-                      class="w-full h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none">
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Right: Apply / Reset -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-apply-filters" type="button"
-            class="h-[30px] px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[11.5px] font-bold rounded-lg shadow-xs transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1">
-            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
-            </svg>
-            Apply
-          </button>
-          <button id="btn-reset-filters" type="button" title="Reset all filters"
-            class="h-[30px] px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11.5px] font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer">
-            Reset
-          </button>
-        </div>
-
-      </div>
-
-      <!-- Thin Active Filters Strip -->
-      <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
-        <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0">Active:</span>
-        <div id="active-filters-container" class="flex flex-wrap items-center gap-1"></div>
-      </div>
+    <!-- Thin Active Filters Strip (scrolls naturally, zero sticky waste) -->
+    <div class="bg-white/90 rounded-lg border border-slate-200/80 px-2.5 py-1 flex flex-wrap items-center gap-1.5">
+      <span class="text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider shrink-0">Active:</span>
+      <div id="active-filters-container" class="flex flex-wrap items-center gap-1"></div>
     </div>
 
     <!-- Management Top KPI Cards (Section 6) - Upgraded Premium Executive Style -->
@@ -888,7 +878,7 @@
   <script src="/js/shared-filters.js?v=2.3"></script>
   <script src="/js/components/header-nav.js?v=1.0"></script>
   <script src="/js/charts.js?v=5.6"></script>
-  <script src="/js/app.js?v=6.9"></script>
+  <script src="/js/app.js?v=7.0"></script>
 </body>
 
 </html>

@@ -640,6 +640,10 @@ function buildFilterClause(filters) {
   const params = {};
 
   const isOrderNoSearch = filters.orderNo && filters.orderNo !== 'All' && filters.orderNo !== 'ALL' && String(filters.orderNo).trim().length > 0;
+  const designNoTokens = (filters.designNo && filters.designNo !== 'All' && filters.designNo !== 'ALL' && String(filters.designNo).trim().length > 0)
+    ? String(filters.designNo).trim().split(/[\s,;]+/).filter(Boolean).slice(0, 25)
+    : [];
+  const isDesignNoSearch = designNoTokens.length > 0;
 
   if (isOrderNoSearch) {
     const cleanOrderNo = String(filters.orderNo).trim();
@@ -655,8 +659,8 @@ function buildFilterClause(filters) {
     }
   }
 
-  // Only apply default/broad date range if NOT searching for a specific orderNo
-  if (!isOrderNoSearch && (filters.fromDate || filters.toDate)) {
+  // Only apply default/broad date range if NOT searching for a specific orderNo or designNo
+  if (!isOrderNoSearch && !isDesignNoSearch && (filters.fromDate || filters.toDate)) {
     const hasFrom = Boolean(filters.fromDate);
     const hasTo = Boolean(filters.toDate);
     if (hasFrom) params.fromDate = filters.fromDate;
@@ -701,9 +705,13 @@ function buildFilterClause(filters) {
     params.partyName = filters.partyName;
   }
 
-  if (filters.designNo && filters.designNo !== 'All' && filters.designNo !== 'ALL') {
-    conditions.push("OTD.Designno = @designNo");
-    params.designNo = filters.designNo;
+  if (isDesignNoSearch) {
+    const orClauses = designNoTokens.map((tok, idx) => {
+      const k = `dn${idx}`;
+      params[k] = `%${tok}%`;
+      return `OTD.Designno LIKE @${k}`;
+    });
+    conditions.push(`(${orClauses.join(' OR ')})`);
   }
 
   if (filters.fabricType && filters.fabricType !== 'All' && filters.fabricType !== 'ALL') {
@@ -796,14 +804,30 @@ async function getFilterOptions() {
  * Search designs matching keyword
  */
 async function searchDesigns(query = '', limit = 50) {
+  const cleanQ = String(query || '').trim();
   const sql = `
-    SELECT DISTINCT TOP (@limit) Designno, pnam, Fabric_type, Merchandiser 
-    FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting 
+    SELECT TOP (@limit)
+      LTRIM(RTRIM(Designno)) AS Designno,
+      MAX(pnam) AS pnam,
+      MAX(Fabric_type) AS Fabric_type,
+      MAX(Merchandiser) AS Merchandiser,
+      MAX(refdt) AS latestDate
+    FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting
     WHERE Com = 0 AND Designno LIKE @search
-    ORDER BY Designno ASC;
+    GROUP BY LTRIM(RTRIM(Designno))
+    ORDER BY
+      CASE
+        WHEN LTRIM(RTRIM(Designno)) = @exact THEN 0
+        WHEN LTRIM(RTRIM(Designno)) LIKE @prefix THEN 1
+        ELSE 2
+      END,
+      MAX(refdt) DESC,
+      LTRIM(RTRIM(Designno)) DESC;
   `;
   return executeReadOnlyQuery(sql, {
-    search: `%${query}%`,
+    search: `%${cleanQ}%`,
+    exact: cleanQ,
+    prefix: `${cleanQ}%`,
     limit: limit
   });
 }
@@ -829,6 +853,10 @@ function buildBaseConditions(filters = {}, includeDateOnBP = null) {
     ? String(filters.designQuery).trim().split(/[\s,;]+/).filter(Boolean).slice(0, 25)
     : [];
   const isDesignQuery = designTokens.length > 0;
+  const designNoTokens = (filters.designNo && filters.designNo !== 'All' && filters.designNo !== 'ALL' && String(filters.designNo).trim().length > 0)
+    ? String(filters.designNo).trim().split(/[\s,;]+/).filter(Boolean).slice(0, 25)
+    : [];
+  const isDesignNoSearch = designNoTokens.length > 0;
 
   if (isOrderNoSearch) {
     const cleanOrderNo = String(filters.orderNo).trim();
@@ -852,7 +880,7 @@ function buildBaseConditions(filters = {}, includeDateOnBP = null) {
     conditions.push(`(${orClauses.join(' OR ')})`);
   }
 
-  if (includeDateOnBP && !isOrderNoSearch && !isDesignQuery && (filters.fromDate || filters.toDate)) {
+  if (includeDateOnBP && !isOrderNoSearch && !isDesignQuery && !isDesignNoSearch && (filters.fromDate || filters.toDate)) {
     const hasFrom = Boolean(filters.fromDate);
     const hasTo = Boolean(filters.toDate);
     if (hasFrom) params.fromDate = filters.fromDate;
@@ -882,9 +910,13 @@ function buildBaseConditions(filters = {}, includeDateOnBP = null) {
     params.partyName = filters.partyName;
   }
 
-  if (filters.designNo && filters.designNo !== 'All' && filters.designNo !== 'ALL') {
-    conditions.push("BP.Designno = @designNo");
-    params.designNo = filters.designNo;
+  if (isDesignNoSearch) {
+    const orClauses = designNoTokens.map((tok, idx) => {
+      const k = `dn${idx}`;
+      params[k] = `%${tok}%`;
+      return `BP.Designno LIKE @${k}`;
+    });
+    conditions.push(`(${orClauses.join(' OR ')})`);
   }
 
   if (filters.fabricType && filters.fabricType !== 'All' && filters.fabricType !== 'ALL') {
@@ -900,7 +932,7 @@ function buildBaseConditions(filters = {}, includeDateOnBP = null) {
 
   appendOrderSizeCondition(conditions, 'ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty)', filters.orderSize);
 
-  return { conditions, params, isOrderNoSearch, isDesignQuery };
+  return { conditions, params, isOrderNoSearch, isDesignQuery, isDesignNoSearch };
 }
 
 /**
@@ -1035,9 +1067,9 @@ async function fetchMatchedBaseRows(filters = {}, forceRefresh = false) {
 
   const run = async () => {
     const t0 = Date.now();
-    const { isOrderNoSearch, isDesignQuery } = buildBaseConditions(filters, null);
+    const { isOrderNoSearch, isDesignQuery, isDesignNoSearch } = buildBaseConditions(filters, null);
     const dateType = String(filters.dateType || 'both').trim().toLowerCase();
-    const hasDates = !isOrderNoSearch && !isDesignQuery && (filters.fromDate || filters.toDate);
+    const hasDates = !isOrderNoSearch && !isDesignQuery && !isDesignNoSearch && (filters.fromDate || filters.toDate);
 
     let spanDays = Infinity;
     if (hasDates && filters.fromDate && filters.toDate) {
@@ -2043,7 +2075,7 @@ async function getFilteredOrders({ filters = {}, status = 'ALL', search = '', pa
 
   if (filters.orderNo && filters.orderNo !== 'All' && filters.orderNo !== 'ALL') {
     const on = String(filters.orderNo).trim().toLowerCase();
-    filtered = filtered.filter(o => String(o.orderNo).toLowerCase() === on || String(o.orderNo).toLowerCase().startsWith(on));
+    filtered = filtered.filter(o => String(o.orderNo).toLowerCase() === on || String(o.orderNo).toLowerCase().includes(on));
   }
 
   if (search && search.trim()) {

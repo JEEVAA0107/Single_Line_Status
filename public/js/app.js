@@ -297,16 +297,32 @@ const App = {
       });
     }
 
-    // Design Search Input Event with debounce
+    // Design Search Input Event with debounce, Enter & live substring autocomplete
     const designInput = document.getElementById('filter-design');
     if (designInput) {
       let timeout = null;
+      let suggestTimer = null;
       designInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
         clearTimeout(timeout);
+        clearTimeout(suggestTimer);
+        const lastToken = val.split(/[\s,;]+/).pop() || '';
+        if (lastToken.length >= 2) {
+          suggestTimer = setTimeout(() => this.fetchDesignSuggestions(lastToken), 200);
+        }
         timeout = setTimeout(() => {
-          this.filters.designNo = e.target.value.trim() || 'All';
+          this.filters.designNo = val || 'All';
+          this.ordersPagination.page = 1;
           this.fetchDashboardData();
-        }, 500);
+        }, 450);
+      });
+      designInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          clearTimeout(timeout);
+          this.filters.designNo = e.target.value.trim() || 'All';
+          this.ordersPagination.page = 1;
+          this.fetchDashboardData();
+        }
       });
     }
 
@@ -835,6 +851,23 @@ const App = {
     }
   },
 
+  async fetchDesignSuggestions(term) {
+    try {
+      const res = await fetch(`/api/designs?q=${encodeURIComponent(term)}`);
+      const json = await res.json();
+      const dl = document.getElementById('overview-design-datalist');
+      if (!dl || !json.success || !Array.isArray(json.data)) return;
+      dl.innerHTML = json.data
+        .slice(0, 30)
+        .map(d => {
+          const dn = String(d.Designno || '').replace(/"/g, '&quot;');
+          const info = [d.pnam, d.Fabric_type].filter(Boolean).join(' • ').replace(/</g, '&lt;');
+          return `<option value="${dn}">${info}</option>`;
+        })
+        .join('');
+    } catch {}
+  },
+
   /**
    * Render Active Filter Tags
    */
@@ -843,6 +876,7 @@ const App = {
     if (!container) return;
 
     const tags = [];
+    const hasDirectSearch = (this.filters.orderNo && this.filters.orderNo !== 'All') || (this.filters.designNo && this.filters.designNo !== 'All');
     if (this.filters.orderNo && this.filters.orderNo !== 'All') tags.push(`Order #: ${this.filters.orderNo}`);
     if (this.filters.merchandiser !== 'All') tags.push(`Merchandiser: ${this.filters.merchandiser}`);
     if (this.filters.orderTakenBy && this.filters.orderTakenBy !== 'All') tags.push(`Taken By: ${this.filters.orderTakenBy}`);
@@ -858,7 +892,9 @@ const App = {
       };
       tags.push(sizeLabels[this.filters.orderSize] || `Size: ${this.filters.orderSize}`);
     }
-    if (this.filters.fromDate && this.filters.toDate) {
+    if (hasDirectSearch) {
+      tags.push('Dates: All (Direct Search)');
+    } else if (this.filters.fromDate && this.filters.toDate) {
       const dtLabel = { both: 'PO/Dispatch', po: 'PO Date', dispatch: 'Dispatch', target: 'Target Del' }[this.filters.dateType || 'both'] || 'PO/Dispatch';
       tags.push(`${dtLabel}: ${this.filters.fromDate} to ${this.filters.toDate}`);
     }

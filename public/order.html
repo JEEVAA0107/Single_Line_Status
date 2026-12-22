@@ -27,38 +27,41 @@
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
 
-  <!-- Compact Top Navigation Bar -->
+  <!-- Gap-Free Compact Top Navigation Bar -->
   <header class="no-print bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
       <!-- Left: Back + Brand + Hover Page Switcher -->
-      <div class="flex items-center gap-2 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
         <button type="button" onclick="OrderPage.goBack()" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors cursor-pointer flex items-center justify-center shrink-0" title="Back" aria-label="Back">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
         </button>
         <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 w-auto object-contain shrink-0">
-        <div class="leading-tight min-w-0 hidden sm:block">
-          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
-          <p class="text-[9.5px] font-semibold text-slate-500 truncate">Order Journey</p>
+        <div class="leading-tight min-w-0 hidden md:block">
+          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-indigo-700 whitespace-nowrap">Order Journey</p>
         </div>
         <nav data-dd-page-nav data-accent="indigo"></nav>
       </div>
 
-      <!-- Right: Quick Jump, Prev/Next, Actions Hover Dropdown -->
-      <div class="flex items-center gap-1.5 shrink-0">
-        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden h-[30px] w-36 sm:w-44">
-          <input id="quick-order-jump" list="jump-design-datalist" type="text" placeholder="Order / Design..." class="bg-transparent px-2 text-[11.5px] text-slate-800 placeholder-slate-400 focus:outline-none w-full min-w-0">
+      <!-- Center: Quick Jump & Prev/Next Order (fills header middle cleanly) -->
+      <div class="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 flex items-center justify-center gap-2 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden h-[30px] flex-1 max-w-sm">
+          <input id="quick-order-jump" list="jump-design-datalist" type="text" placeholder="Jump to Order # or Design #..." class="bg-transparent px-2.5 text-[11.5px] text-slate-800 placeholder-slate-400 focus:outline-none w-full min-w-0">
           <datalist id="jump-design-datalist"></datalist>
-          <button type="button" onclick="OrderPage.jumpToOrder()" class="h-full px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0">
+          <button type="button" onclick="OrderPage.jumpToOrder()" class="h-full px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0">
             Go
           </button>
         </div>
 
         <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden h-[30px] shrink-0">
-          <button id="btn-prev-order" type="button" onclick="OrderPage.navigateOrder(-1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Previous Order (Left Arrow)" aria-label="Previous Order">←</button>
-          <span id="order-nav-pos" class="px-1.5 py-0.5 text-[10px] font-bold text-slate-500 border-x border-slate-200 bg-slate-50/70">-</span>
-          <button id="btn-next-order" type="button" onclick="OrderPage.navigateOrder(1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Next Order (Right Arrow)" aria-label="Next Order">→</button>
+          <button id="btn-prev-order" type="button" onclick="OrderPage.navigateOrder(-1)" class="px-2.5 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Previous Order (Left Arrow)" aria-label="Previous Order">←</button>
+          <span id="order-nav-pos" class="px-2 py-0.5 text-[10px] font-bold text-slate-500 border-x border-slate-200 bg-slate-50/70">-</span>
+          <button id="btn-next-order" type="button" onclick="OrderPage.navigateOrder(1)" class="px-2.5 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Next Order (Right Arrow)" aria-label="Next Order">→</button>
         </div>
+      </div>
 
+      <!-- Right: Actions Hover Dropdown -->
+      <div class="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
         <div class="dd">
           <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu">
             <span>Actions</span>

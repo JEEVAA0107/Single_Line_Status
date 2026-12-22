@@ -378,13 +378,14 @@ async function getFinishedClothTransfers({
         LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
         CONVERT(varchar(10), Dcdt, 120) AS trfDate,
         LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
-        LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+        MAX(LTRIM(RTRIM(ISNULL(Process_type, '')))) AS processType,
         LTRIM(RTRIM(inw_Designno)) AS fromDesign,
         LTRIM(RTRIM(DesignNo)) AS toDesign,
-        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
-        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
-        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
-        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        MAX(LTRIM(RTRIM(ISNULL(V_Order, '')))) AS vOrder,
+        MAX(LTRIM(RTRIM(ISNULL(Vendor_Name, '')))) AS partyName,
+        MIN(LTRIM(RTRIM(ISNULL(Lotno, '')))) AS lotNo,
+        COUNT(DISTINCT NULLIF(LTRIM(RTRIM(ISNULL(Lotno, ''))), '')) AS lotCount,
+        MAX(LTRIM(RTRIM(ISNULL(Fabric_Name, '')))) AS fabricName,
         COUNT(*) AS pcs,
         SUM(ISNULL(Mtr, 0)) AS trfMtr,
         MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS remarks,
@@ -393,10 +394,7 @@ async function getFinishedClothTransfers({
       FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
       WHERE ${baseWhere.whereSql}
       GROUP BY Dcno, Dcdt, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
-               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
-               LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
-               LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, ''))),
-               LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Fabric_Name, '')))
+               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo))
     ),
     ScopedTargets AS (
       SELECT DISTINCT toDesign FROM Trf
@@ -427,13 +425,14 @@ async function getFinishedClothTransfers({
         LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
         CONVERT(varchar(10), Dcdt, 120) AS trfDate,
         LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
-        LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+        MAX(LTRIM(RTRIM(ISNULL(Process_type, '')))) AS processType,
         LTRIM(RTRIM(inw_Designno)) AS fromDesign,
         LTRIM(RTRIM(DesignNo)) AS toDesign,
-        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
-        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
-        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
-        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        MAX(LTRIM(RTRIM(ISNULL(V_Order, '')))) AS vOrder,
+        MAX(LTRIM(RTRIM(ISNULL(Vendor_Name, '')))) AS partyName,
+        MIN(LTRIM(RTRIM(ISNULL(Lotno, '')))) AS lotNo,
+        COUNT(DISTINCT NULLIF(LTRIM(RTRIM(ISNULL(Lotno, ''))), '')) AS lotCount,
+        MAX(LTRIM(RTRIM(ISNULL(Fabric_Name, '')))) AS fabricName,
         COUNT(*) AS pcs,
         SUM(ISNULL(Mtr, 0)) AS trfMtr,
         MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS remarks,
@@ -442,10 +441,7 @@ async function getFinishedClothTransfers({
       FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
       WHERE ${fullWhere.whereSql}
       GROUP BY Dcno, Dcdt, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
-               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
-               LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
-               LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, ''))),
-               LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Fabric_Name, '')))
+               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo))
     ),
     ScopedTargets AS (
       SELECT DISTINCT toDesign FROM Trf
@@ -563,9 +559,10 @@ async function getFinishedClothTransfers({
     ? [{ cnt: pageRows[0]._totalMatched, mtr: pageRows[0]._totalMatchedMtr, pcs: pageRows[0]._totalMatchedPcs }]
     : [{ cnt: 0, mtr: 0, pcs: 0 }];
 
-  // Enrich ONLY the current page's DCs with exact Transfer DC -> New Lot (Cloth_Final_Inw) -> Bale (Cloth_Packing) -> Invoice (Cloth_Sales)
+  // Enrich ONLY the current page's DCs with exact source Lots + full DC pcs/mtr + Transfer DC -> New Lot -> Bale -> Invoice
   // Fallback matches DCNo + year_id when Dlyno is blank (20/127 LOT Transfer lots have blank Dlyno).
   const exactByKey = new Map();
+  const srcLotsByKey = new Map();
   const pageDcEntries = [];
   const seenDcKey = new Set();
   for (const r of pageRows) {
@@ -589,7 +586,8 @@ async function getFinishedClothTransfers({
       const phNum = numList.map((n, j) => { ep[`en${j}`] = n; return `@en${j}`; }).join(',');
       const phTd = tdList.map((t, j) => { ep[`et${j}`] = t; return `@et${j}`; }).join(',');
 
-      const traceRows = await executeReadOnlyQuery(`
+      const [traceRows, srcRows] = await Promise.all([
+        executeReadOnlyQuery(`
         SELECT
           LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) AS dlyNo,
           LTRIM(RTRIM(ISNULL(fi.DCNo, ''))) AS fiDcNo,
@@ -624,7 +622,32 @@ async function getFinishedClothTransfers({
             LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) IN (${phDly})
             OR (ISNULL(LTRIM(RTRIM(fi.Dlyno)), '') = '' AND fi.Inw_type = 'LOT Transfer' AND LTRIM(RTRIM(ISNULL(fi.DCNo, ''))) IN (${phNum}))
           )
-      `, ep);
+      `, ep),
+        executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+          LTRIM(RTRIM(DesignNo)) AS toDesign,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          COUNT(*) AS lotPcs,
+          SUM(ISNULL(Mtr, 0)) AS lotMtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+        WHERE LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) IN (${phDly})
+          AND LTRIM(RTRIM(DesignNo)) IN (${phTd})
+          AND LTRIM(RTRIM(ISNULL(Dc_type, ''))) <> 'Mill Delivery'
+        GROUP BY LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Lotno, '')))
+      `, ep)
+      ]);
+
+      for (const sr of srcRows) {
+        const sk = `${cleanStr(sr.dcNoFull)}|${cleanStr(sr.toDesign)}`;
+        if (!srcLotsByKey.has(sk)) {
+          srcLotsByKey.set(sk, { lots: new Set(), totalPcs: 0, totalMtr: 0 });
+        }
+        const se = srcLotsByKey.get(sk);
+        if (sr.lotNo) se.lots.add(cleanStr(sr.lotNo));
+        se.totalPcs += Number(sr.lotPcs) || 0;
+        se.totalMtr = round2(se.totalMtr + (Number(sr.lotMtr) || 0));
+      }
 
       // Map rows back to slice entries (prefer exact Dlyno match, else DCNo fallback when Dlyno blank)
       for (const tr of traceRows) {
@@ -642,10 +665,17 @@ async function getFinishedClothTransfers({
 
         if (!exactByKey.has(matchedKey)) {
           exactByKey.set(matchedKey, {
+            seenPcs: new Set(),
             newLots: new Set(),
             invoices: new Set(),
             invoiceMtrs: new Map(),
             baleMtrs: new Map(),
+            trackedInwPcs: 0,
+            trackedInwMtr: 0,
+            notPackedPcs: 0,
+            notPackedMtr: 0,
+            notBilledPcs: 0,
+            notBilledMtr: 0,
             exactInvMtr: 0,
             exactInvPcs: 0,
             exactPackedMtr: 0,
@@ -656,21 +686,41 @@ async function getFinishedClothTransfers({
           });
         }
         const entry = exactByKey.get(matchedKey);
+        const pcKey = `${cleanStr(tr.newLot)}|${cleanStr(tr.newPcNo)}`;
+        const isFirstPcVisit = !tr.newPcNo || !entry.seenPcs.has(pcKey);
+        if (tr.newPcNo) entry.seenPcs.add(pcKey);
+        const pcMtrVal = Number(tr.inwMtr) || 0;
+
         if (tr.newLot) entry.newLots.add(tr.newLot);
+        if (isFirstPcVisit) {
+          entry.trackedInwPcs += 1;
+          entry.trackedInwMtr = round2(entry.trackedInwMtr + pcMtrVal);
+          if (!tr.baleNo && !tr.invNoFull) {
+            entry.notPackedPcs += 1;
+            entry.notPackedMtr = round2(entry.notPackedMtr + pcMtrVal);
+          } else if (tr.baleNo && !tr.invNoFull) {
+            entry.notBilledPcs += 1;
+            entry.notBilledMtr = round2(entry.notBilledMtr + pcMtrVal);
+          }
+        }
         if (tr.baleNo) {
           if (!entry.baleMtrs.has(tr.baleNo)) {
             entry.baleMtrs.set(tr.baleNo, { baleNo: tr.baleNo, totalMtr: round2(tr.baleTotalMtr), totalPcs: Number(tr.baleTotalPcs) || 0 });
           }
-          entry.exactPackedPcs += 1;
-          entry.exactPackedMtr = round2(entry.exactPackedMtr + (Number(tr.inwMtr) || 0));
+          if (isFirstPcVisit) {
+            entry.exactPackedPcs += 1;
+            entry.exactPackedMtr = round2(entry.exactPackedMtr + pcMtrVal);
+          }
         }
         if (tr.invNoFull) {
           entry.invoices.add(tr.invNoFull);
           if (!entry.invoiceMtrs.has(tr.invNoFull)) {
             entry.invoiceMtrs.set(tr.invNoFull, round2(tr.invTotalMtr));
           }
-          entry.exactInvPcs += 1;
-          entry.exactInvMtr = round2(entry.exactInvMtr + (Number(tr.inwMtr) || 0));
+          if (isFirstPcVisit) {
+            entry.exactInvPcs += 1;
+            entry.exactInvMtr = round2(entry.exactInvMtr + pcMtrVal);
+          }
           if (tr.invDate && (!entry.exactInvDate || tr.invDate > entry.exactInvDate)) entry.exactInvDate = tr.invDate;
           if (tr.buyerName) entry.exactBuyerName = tr.buyerName;
           if (tr.invMode) entry.exactInvMode = tr.invMode;
@@ -733,12 +783,28 @@ async function getFinishedClothTransfers({
         saleStatus = 'PARTIAL';
         saleLabel = 'Partial Sale';
       }
-      const ex = exactByKey.get(`${r.dcNoFull || String(r.dcNo)}|${r.toDesign}`) || null;
+      const dcKey = `${r.dcNoFull || String(r.dcNo)}|${r.toDesign}`;
+      const ex = exactByKey.get(dcKey) || null;
+      const sl = srcLotsByKey.get(dcKey) || null;
       const exInvs = ex ? Array.from(ex.invoices) : [];
       const exInvTotalMtr = ex ? round2(Array.from(ex.invoiceMtrs.values()).reduce((a, b) => a + b, 0)) : 0;
       const exLots = ex ? Array.from(ex.newLots) : [];
       const exBales = ex ? Array.from(ex.baleMtrs.values()) : [];
       const exBaleTotalMtr = round2(exBales.reduce((a, b) => a + b.totalMtr, 0));
+      const trfPcs = sl && sl.totalPcs > (Number(r.pcs) || 0) ? sl.totalPcs : (Number(r.pcs) || 0);
+      const mergedTrfMtr = sl && sl.totalMtr > trfMtr ? sl.totalMtr : trfMtr;
+      const lotNoDisplay = sl && sl.lots.size > 0 ? Array.from(sl.lots).sort().join(', ') : (r.lotNo || '-');
+      const hasExactTrace = Boolean(ex && ex.trackedInwPcs > 0);
+      const notPackedPcs = ex ? ex.notPackedPcs : 0;
+      const notPackedMtr = ex ? ex.notPackedMtr : 0;
+      const notBilledPcs = ex ? ex.notBilledPcs : 0;
+      const notBilledMtr = ex ? ex.notBilledMtr : 0;
+      const trackedInwPcs = ex ? ex.trackedInwPcs : 0;
+      const trackedInwMtr = ex ? ex.trackedInwMtr : 0;
+      const unreceivedPcs = hasExactTrace ? Math.max(0, trfPcs - trackedInwPcs) : 0;
+      const unreceivedMtr = hasExactTrace ? round2(Math.max(0, mergedTrfMtr - trackedInwMtr)) : 0;
+      const balancePcs = hasExactTrace ? (notPackedPcs + notBilledPcs) : (soldMtr > 0 ? null : trfPcs);
+      const balanceMtr = hasExactTrace ? round2(notPackedMtr + notBilledMtr) : (soldMtr > 0 ? null : mergedTrfMtr);
       return {
         dcNo: r.dcNo,
         dcNoFull: r.dcNoFull || String(r.dcNo),
@@ -749,10 +815,11 @@ async function getFinishedClothTransfers({
         toDesign: r.toDesign,
         vOrder: r.vOrder || '-',
         partyName: r.partyName || '-',
-        lotNo: r.lotNo || '-',
+        lotNo: lotNoDisplay,
+        lotCount: sl ? sl.lots.size : (Number(r.lotCount) || 1),
         fabricName: r.fabricName || '-',
-        pcs: Number(r.pcs) || 0,
-        trfMtr,
+        pcs: trfPcs,
+        trfMtr: mergedTrfMtr,
         remarks: r.remarks || '',
         userName: r.userName || '-',
         vehicleNo: r.vehicleNo || '',
@@ -781,6 +848,17 @@ async function getFinishedClothTransfers({
         exactBales: exBales,
         exactBaleTotalMtr: exBaleTotalMtr,
         exactBaleCount: exBales.length,
+        hasExactTrace,
+        trackedInwPcs,
+        trackedInwMtr,
+        notPackedPcs,
+        notPackedMtr,
+        notBilledPcs,
+        notBilledMtr,
+        unreceivedPcs,
+        unreceivedMtr,
+        balancePcs,
+        balanceMtr,
         saleStatus,
         saleLabel
       };
@@ -1033,6 +1111,23 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
     };
   });
 
+  const balanceSummary = pieceTrace.reduce((acc, pt) => {
+    const m = Number(pt.mtr) || 0;
+    if (pt.invNoFull) {
+      acc.billedPcs += 1;
+      acc.billedMtr = round2(acc.billedMtr + m);
+    } else if (pt.baleNo) {
+      acc.notBilledPcs += 1;
+      acc.notBilledMtr = round2(acc.notBilledMtr + m);
+    } else {
+      acc.notPackedPcs += 1;
+      acc.notPackedMtr = round2(acc.notPackedMtr + m);
+    }
+    return acc;
+  }, { billedPcs: 0, billedMtr: 0, notPackedPcs: 0, notPackedMtr: 0, notBilledPcs: 0, notBilledMtr: 0 });
+  balanceSummary.balancePcs = balanceSummary.notPackedPcs + balanceSummary.notBilledPcs;
+  balanceSummary.balanceMtr = round2(balanceSummary.notPackedMtr + balanceSummary.notBilledMtr);
+
   return {
     dcNoFull: dc || (pieces[0]?.dcNoFull || ''),
     fromDesign: fd || (pieces[0]?.fromDesign || ''),
@@ -1040,6 +1135,7 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
     pieces: pieces.map(p => ({ ...p, mtr: round2(p.mtr), foldMtr: round2(p.foldMtr) })),
     exactInvoices,
     baleDetails: Array.from(baleDetailsMap.values()),
+    balanceSummary,
     pieceTrace,
     exactTraceRows: exactTrace,
     inwards,

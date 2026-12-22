@@ -153,7 +153,7 @@ const FinishedTransfers = {
       this.renderTable();
     } catch (err) {
       if (seq !== this._seq) return;
-      document.getElementById('trf-tbody').innerHTML = `<tr><td colspan="12" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
+      document.getElementById('trf-tbody').innerHTML = `<tr><td colspan="9" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
       document.getElementById('trf-mobile-cards').innerHTML = `<div class="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center text-rose-800 text-xs font-semibold">${this.esc(err.message)}</div>`;
     } finally {
       if (seq === this._seq) this.setLoading(false);
@@ -224,78 +224,116 @@ const FinishedTransfers = {
     return `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9.5px] font-bold whitespace-nowrap">${this.esc(dcType)}</span>`;
   },
 
+  fmtLotsShort(lotStr) {
+    const parts = String(lotStr || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length <= 2) return parts.join(', ') || '-';
+    return `${parts.slice(0, 2).join(', ')} +${parts.length - 2}`;
+  },
+
+  renderBalanceCell(r) {
+    if (r.hasExactTrace) {
+      const balPcs = Number(r.balancePcs) || 0;
+      const balMtr = Number(r.balanceMtr) || 0;
+      const unrecv = Number(r.unreceivedPcs) || 0;
+      if (balPcs <= 0 && unrecv <= 0) {
+        return `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-bold">0 (Nil)</span>`;
+      }
+      const parts = [];
+      if (r.notPackedPcs > 0) parts.push(`${r.notPackedPcs} unpk`);
+      if (r.notBilledPcs > 0) parts.push(`${r.notBilledPcs} unbill`);
+      if (unrecv > 0) parts.push(`${unrecv} no inw`);
+      const mainPcs = balPcs + unrecv;
+      const mainMtr = balMtr + (unrecv > 0 ? (Number(r.unreceivedMtr) || 0) : 0);
+      const fullTip = [
+        r.notPackedPcs > 0 ? `${r.notPackedPcs} pcs (${this.fmtNum(r.notPackedMtr, 2)} m) not packed yet` : '',
+        r.notBilledPcs > 0 ? `${r.notBilledPcs} pcs (${this.fmtNum(r.notBilledMtr, 2)} m) packed, not billed yet` : '',
+        unrecv > 0 ? `${unrecv} pcs (${this.fmtNum(r.unreceivedMtr, 2)} m) no inward yet` : ''
+      ].filter(Boolean).join(' • ');
+      return `<div class="font-black text-rose-700 tabular-nums text-[10.5px] leading-tight" title="${this.esc(fullTip)}">${this.fmtNum(mainMtr, 2)} m</div>
+              <div class="text-[9px] font-bold text-rose-600 leading-tight mt-0.5 truncate" title="${this.esc(fullTip)}">${mainPcs}p • ${parts.join(', ')}</div>`;
+    }
+    if (r.balancePcs !== null && r.balancePcs !== undefined && Number(r.balanceMtr) > 0) {
+      return `<div class="font-black text-rose-700 tabular-nums text-[10.5px] leading-tight">${this.fmtNum(r.balanceMtr, 2)} m</div>
+              <div class="text-[9px] font-semibold text-rose-500 leading-tight mt-0.5">${r.balancePcs}p • Not yet</div>`;
+    }
+    return `<span class="text-slate-300">—</span>`;
+  },
+
   renderTable() {
     const tbody = document.getElementById('trf-tbody');
     const mobile = document.getElementById('trf-mobile-cards');
     if (this.rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">No design-to-design transfers match your filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">No design-to-design transfers match your filters.</td></tr>`;
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No design-to-design transfers match your filters.</div>`;
       return;
     }
 
-    tbody.innerHTML = this.rows.map((r, i) => `
-      <tr onclick="FinishedTransfers.openDetail(${i})" class="cursor-pointer hover:bg-teal-50/40">
-        <td class="px-2.5 py-2 whitespace-nowrap">
-          <div class="font-mono font-bold text-slate-900">${this.esc(r.dcNoFull)}</div>
-          <div class="text-[10px] text-slate-500">${this.esc(r.trfDate)}</div>
+    tbody.innerHTML = this.rows.map((r, i) => {
+      const invList = String(r.exactInvoices || '').split(',').map(s => s.trim()).filter(Boolean);
+      const invBadges = invList.length > 0
+        ? `<div class="flex flex-wrap justify-end gap-0.5">${invList.slice(0, 2).map(iv => `<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[9.5px] font-black leading-none">${this.esc(iv)}</span>`).join('')}${invList.length > 2 ? `<span class="px-1 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[9px] leading-none" title="${this.esc(r.exactInvoices)}">+${invList.length - 2}</span>` : ''}</div>`
+        : '';
+      const rowTip = [r.remarks, r.userName ? `User: ${r.userName}` : ''].filter(Boolean).join(' • ');
+      const buyerTxt = r.exactInvoices ? (r.exactBuyerName || r.buyerName) : (r.soldMtr > 0 ? r.buyerName : '');
+      const saleDtTxt = r.exactInvoices ? r.exactInvDate : (r.soldMtr > 0 ? r.lastSaleDate : '');
+
+      return `
+      <tr onclick="FinishedTransfers.openDetail(${i})" class="cursor-pointer hover:bg-teal-50/40" title="${this.esc(rowTip)}">
+        <td class="px-2 py-1.5 align-top">
+          <div class="font-mono font-bold text-[10.5px] text-slate-900 leading-tight truncate" title="${this.esc(r.dcNoFull)}">${this.esc(r.dcNoFull)}</div>
+          <div class="text-[9.5px] text-slate-500 mt-0.5 leading-tight">${this.esc(r.trfDate)}</div>
+          <div class="mt-0.5">${this.typeBadge(r.dcType)}</div>
         </td>
-        <td class="px-2.5 py-2 whitespace-nowrap">
-          ${this.typeBadge(r.dcType)}
-          <div class="text-[10px] font-mono text-slate-500 mt-0.5">Lot: ${this.esc(r.lotNo)}</div>
-        </td>
-        <td class="px-2.5 py-2 whitespace-nowrap">
-          <div class="inline-flex items-center gap-1.5 font-bold">
-            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10.5px]">${this.esc(r.fromDesign)}</span>
-            <span class="text-teal-700 font-black">→</span>
-            <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200 font-mono text-[10.5px]">${this.esc(r.toDesign)}</span>
+        <td class="px-2 py-1.5 align-top">
+          <div class="flex flex-wrap items-center gap-1 font-bold leading-tight">
+            <span class="px-1 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[9.5px]">${this.esc(r.fromDesign)}</span>
+            <span class="text-teal-700 font-black text-[10px]">→</span>
+            <span class="px-1 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200 font-mono text-[9.5px]">${this.esc(r.toDesign)}</span>
           </div>
-          ${r.processType && r.processType !== '-' ? `<div class="text-[9.5px] text-slate-500 truncate max-w-[230px] mt-0.5" title="${this.esc(r.processType)}">${this.esc(r.processType)}</div>` : ''}
+          <div class="text-[9.5px] font-mono text-slate-600 mt-0.5 truncate" title="Source Lots: ${this.esc(r.lotNo)}">Lot: ${this.esc(this.fmtLotsShort(r.lotNo))}</div>
+          ${r.processType && r.processType !== '-' ? `<div class="text-[9px] text-slate-400 truncate" title="${this.esc(r.processType)}">${this.esc(r.processType)}</div>` : ''}
         </td>
-        <td class="px-2.5 py-2">
-          <div class="font-semibold text-slate-800 max-w-[180px] truncate" title="${this.esc(r.partyName)}">${this.esc(r.partyName)}</div>
-          <div class="text-[10px] text-slate-400 font-mono">${this.esc(r.vOrder)}</div>
+        <td class="px-2 py-1.5 align-top">
+          <div class="font-semibold text-[10px] text-slate-800 leading-tight line-clamp-2 break-words" title="${this.esc(r.partyName)}">${this.esc(r.partyName)}</div>
+          ${r.vOrder && r.vOrder !== '-' ? `<div class="text-[9px] text-slate-400 font-mono truncate">${this.esc(r.vOrder)}</div>` : ''}
         </td>
-        <td class="px-2.5 py-2 text-right tabular-nums font-semibold">${this.fmtNum(r.pcs)}</td>
-        <td class="px-2.5 py-2 text-right tabular-nums font-black text-teal-900 whitespace-nowrap">${this.fmtMtr(r.trfMtr)}</td>
-        <td class="px-2.5 py-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
-          ${r.inwMtr > 0 ? `${this.fmtMtr(r.inwMtr)}<div class="text-[9.5px] text-slate-400">${r.inwCount} inw</div>` : '<span class="text-slate-300">—</span>'}
+        <td class="px-1.5 py-1.5 align-top text-right tabular-nums">
+          <div class="font-black text-[10.5px] text-teal-900 leading-tight">${this.fmtMtr(r.trfMtr)}</div>
+          <div class="text-[9.5px] text-slate-500 font-semibold leading-tight mt-0.5">${this.fmtNum(r.pcs)} pcs</div>
         </td>
-        <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
+        <td class="px-1.5 py-1.5 align-top text-right tabular-nums text-slate-700">
+          ${r.inwMtr > 0 ? `<div class="text-[10px] font-semibold leading-tight">${this.fmtMtr(r.inwMtr)}</div><div class="text-[9px] text-slate-400 leading-tight mt-0.5">${r.inwCount} inw</div>` : '<span class="text-slate-300">—</span>'}
+        </td>
+        <td class="px-2 py-1.5 align-top text-right tabular-nums">
           ${r.exactInvoices
-            ? `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10.5px] font-black">${this.esc(r.exactInvoices)}</div>
-               <div class="text-[9.5px] text-emerald-800 font-bold mt-0.5">${r.newLots ? `Lot ${this.esc(r.newLots)} • ` : ''}${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs} pcs)</div>
-               ${(r.exactBales || []).length ? `<div class="text-[9.5px] font-mono text-indigo-800 font-semibold">${r.exactBales.slice(0, 2).map(b => `${this.esc(b.baleNo.split('/').pop())} (${this.fmtNum(b.totalMtr, 1)}m)`).join(', ')}${r.exactBales.length > 2 ? ` +${r.exactBales.length - 2}` : ''}</div>` : ''}`
+            ? `${invBadges}
+               <div class="text-[9px] text-emerald-800 font-bold mt-0.5 truncate" title="${this.esc(`Lot ${r.newLots} • ${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs} pcs)`)}">${r.newLots ? `${this.esc(this.fmtLotsShort(r.newLots))} • ` : ''}${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs}p)</div>
+               ${(r.exactBales || []).length ? `<div class="text-[8.5px] font-mono text-indigo-800 font-semibold truncate" title="${this.esc(r.exactBales.map(b => `${b.baleNo} (${this.fmtNum(b.totalMtr, 1)}m)`).join(', '))}">${r.exactBales.slice(0, 1).map(b => `Bale ${this.esc(b.baleNo.split('/').pop())} (${this.fmtNum(b.totalMtr, 1)}m)`).join('')}${r.exactBales.length > 1 ? ` +${r.exactBales.length - 1}` : ''}</div>` : ''}`
             : (r.newLots && r.exactPackedMtr > 0
-              ? `<div class="text-[10px] font-bold text-amber-800">Packed (${this.fmtMtr(r.exactPackedMtr)})</div><div class="text-[9.5px] text-slate-500">Lot ${this.esc(r.newLots)} • Not billed</div>`
+              ? `<div class="text-[9.5px] font-bold text-amber-800 leading-tight">Packed (${this.fmtMtr(r.exactPackedMtr)})</div><div class="text-[9px] text-slate-500 truncate">${this.esc(this.fmtLotsShort(r.newLots))} • Not billed</div>`
               : (r.newLots
-                ? `<div class="text-[10px] font-bold text-slate-600">Lot ${this.esc(r.newLots)}</div><div class="text-[9.5px] text-rose-500 font-semibold">Not packed yet</div>`
+                ? `<div class="text-[9.5px] font-bold text-slate-600 leading-tight truncate">${this.esc(this.fmtLotsShort(r.newLots))}</div><div class="text-[9px] text-rose-500 font-semibold">Not packed yet</div>`
                 : (r.soldMtr > 0
-                  ? `<div class="text-[10px] font-bold text-slate-600">${r.invCount} inv (design)</div>`
+                  ? `<div class="text-[9.5px] font-bold text-slate-600">${r.invCount} inv (design)</div>`
                   : `<span class="text-rose-400 font-semibold">—</span>`)))}
         </td>
-        <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
+        <td class="px-1.5 py-1.5 align-top text-right tabular-nums">
           ${r.exactInvoices
-            ? `<div class="font-black text-emerald-800">${this.fmtNum(r.exactInvTotalMtr, 2)}</div>
-               <div class="text-[9.5px] text-slate-500">inv mtr</div>`
+            ? `<div class="font-black text-[10.5px] text-emerald-800 leading-tight">${this.fmtNum(r.exactInvTotalMtr, 2)}</div>
+               <div class="text-[8.5px] text-slate-500 leading-tight mt-0.5">inv mtr</div>`
             : (r.soldMtr > 0
-              ? `<div class="font-black text-emerald-800">${this.fmtNum(r.soldMtr, 2)}</div>
-                 <div class="text-[9.5px] text-slate-400">design total</div>`
-              : `<span class="text-rose-400 font-semibold">0.00</span>`)}
+              ? `<div class="font-black text-[10.5px] text-emerald-800 leading-tight">${this.fmtNum(r.soldMtr, 2)}</div>
+                 <div class="text-[8.5px] text-slate-400 leading-tight mt-0.5">design</div>`
+              : `<span class="text-rose-400 font-semibold text-[10px]">0.00</span>`)}
         </td>
-        <td class="px-2.5 py-2 whitespace-nowrap">
-          ${r.exactInvoices
-            ? `<div class="font-semibold text-slate-900 max-w-[175px] truncate" title="${this.esc(r.exactBuyerName)}">${this.esc(r.exactBuyerName || r.buyerName)}</div>
-               <div class="text-[10px] text-emerald-700 font-bold">${this.esc(r.exactInvDate)} ${r.exactBaleCount > 0 ? `• ${r.exactBaleCount} bale${r.exactBaleCount > 1 ? 's' : ''}` : ''}</div>`
-            : (r.soldMtr > 0
-              ? `<div class="font-semibold text-slate-800 max-w-[160px] truncate" title="${this.esc(r.buyerName)}">${this.esc(r.buyerName)}</div><div class="text-[10px] text-slate-500">${this.esc(r.lastSaleDate)} ${r.invMode ? `• ${this.esc(r.invMode)}` : ''}</div>`
-              : '<span class="text-slate-300">—</span>')}
+        <td class="px-2 py-1.5 align-top text-right tabular-nums">${this.renderBalanceCell(r)}</td>
+        <td class="px-2 py-1.5 align-top">
+          <div>${this.saleBadge(r.saleStatus, r.saleLabel)}</div>
+          ${buyerTxt ? `<div class="text-[9px] font-semibold text-slate-700 truncate mt-0.5" title="${this.esc(buyerTxt)}">${this.esc(buyerTxt)}</div>` : ''}
+          ${saleDtTxt ? `<div class="text-[8.5px] text-emerald-700 font-bold leading-tight">${this.esc(saleDtTxt)}</div>` : ''}
         </td>
-        <td class="px-2.5 py-2 whitespace-nowrap">${this.saleBadge(r.saleStatus, r.saleLabel)}</td>
-        <td class="px-2.5 py-2">
-          <div class="text-[10px] text-slate-600 max-w-[150px] truncate" title="${this.esc(r.remarks)}">${this.esc(r.remarks || '-')}</div>
-          <div class="text-[9.5px] text-slate-400">${this.esc(r.userName)}</div>
-        </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
 
     mobile.innerHTML = this.rows.map((r, i) => `
       <div onclick="FinishedTransfers.openDetail(${i})"
@@ -312,10 +350,11 @@ const FinishedTransfers = {
           <span class="text-teal-700">→</span>
           <span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200">${this.esc(r.toDesign)}</span>
         </div>
-        <div class="grid grid-cols-3 gap-1 text-center text-[10.5px] bg-slate-50 rounded-lg p-1.5">
-          <div><div class="text-[9px] text-slate-400 uppercase font-bold">Trf Mtr</div><div class="font-black text-teal-900">${this.fmtMtr(r.trfMtr)}</div></div>
-          <div><div class="text-[9px] text-slate-400 uppercase font-bold">Inward</div><div class="font-bold text-slate-700">${this.fmtMtr(r.inwMtr)}</div></div>
-          <div><div class="text-[9px] text-slate-400 uppercase font-bold">Inv Mtr</div><div class="font-black ${r.exactInvoices || r.soldMtr > 0 ? 'text-emerald-800' : 'text-rose-600'}">${this.fmtNum(r.exactInvoices ? r.exactInvTotalMtr : r.soldMtr, 2)}</div></div>
+        <div class="grid grid-cols-4 gap-1 text-center text-[10px] bg-slate-50 rounded-lg p-1.5">
+          <div><div class="text-[8.5px] text-slate-400 uppercase font-bold">Trf Mtr</div><div class="font-black text-teal-900">${this.fmtMtr(r.trfMtr)}</div></div>
+          <div><div class="text-[8.5px] text-slate-400 uppercase font-bold">Inward</div><div class="font-bold text-slate-700">${this.fmtMtr(r.inwMtr)}</div></div>
+          <div><div class="text-[8.5px] text-slate-400 uppercase font-bold">Inv Mtr</div><div class="font-black ${r.exactInvoices || r.soldMtr > 0 ? 'text-emerald-800' : 'text-rose-600'}">${this.fmtNum(r.exactInvoices ? r.exactInvTotalMtr : r.soldMtr, 2)}</div></div>
+          <div><div class="text-[8.5px] text-slate-400 uppercase font-bold">Balance</div><div class="font-black ${r.hasExactTrace && (r.balancePcs > 0 || r.unreceivedPcs > 0) ? 'text-rose-700' : 'text-emerald-700'}">${r.hasExactTrace ? `${this.fmtNum((Number(r.balanceMtr) || 0) + (Number(r.unreceivedMtr) || 0), 1)}m (${(Number(r.balancePcs) || 0) + (Number(r.unreceivedPcs) || 0)}p)` : (r.balanceMtr ? `${this.fmtNum(r.balanceMtr, 1)}m` : '—')}</div></div>
         </div>
         ${r.exactInvoices
           ? `<div class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-[10.5px] text-emerald-900 font-bold flex items-center justify-between gap-2">
@@ -352,6 +391,11 @@ const FinishedTransfers = {
       const exactInvNums = new Set(exactInvs.map(e => e.invNoFull));
       const pieceTrace = d.pieceTrace || [];
       const baleDetails = d.baleDetails || [];
+      const bal = d.balanceSummary || { balancePcs: 0, balanceMtr: 0, notPackedPcs: 0, notPackedMtr: 0, notBilledPcs: 0, notBilledMtr: 0 };
+      const balBannerText = bal.balancePcs > 0
+        ? `Balance (Not Yet): ${bal.balancePcs} pcs • ${this.fmtNum(bal.balanceMtr, 2)} m` +
+          (bal.notPackedPcs && bal.notBilledPcs ? ` (${bal.notPackedPcs} not packed, ${bal.notBilledPcs} not billed)` : (bal.notPackedPcs ? ` (Not packed yet)` : ` (Not billed yet)`))
+        : 'Balance: 0 (All billed)';
 
       const baleCompositionHtml = baleDetails.length > 0
         ? `
@@ -381,7 +425,10 @@ const FinishedTransfers = {
         <div class="rounded-xl border-2 border-emerald-500 bg-emerald-50/60 overflow-hidden shadow-sm">
           <div class="px-3 py-2 bg-emerald-600 text-white font-black flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>✓ EXACT SALES INVOICE FOR THESE ${d.pieces.length} PCS (${this.fmtMtr(totalPiecesMtr)})</span>
-            <span>Matched: ${exactMatchedPcs} pcs • ${this.fmtMtr(exactMatchedMtr)}</span>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span>Matched: ${exactMatchedPcs} pcs • ${this.fmtMtr(exactMatchedMtr)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold ${bal.balancePcs > 0 ? 'bg-rose-600 text-white' : 'bg-emerald-800/70 text-emerald-100'}">${this.esc(balBannerText)}</span>
+            </div>
           </div>
           <div class="p-3 space-y-2">
             ${exactInvs.map(inv => `
@@ -569,12 +616,13 @@ const FinishedTransfers = {
   exportCsv() {
     if (!this.rows.length) return;
     const ce = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['DCNo', 'Date', 'DCType', 'FromDesign', 'ToDesign', 'LotNo', 'NewTransferLot', 'ExactInvoice', 'ExactInvDate', 'ExactBuyer', 'ExactInvMatchedMtr', 'ExactInvTotalMtr', 'Party', 'VOrder', 'Pcs', 'TransferMtr', 'ToDesignInwardMtr', 'DesignSoldMtr', 'Invoices', 'LastSaleDate', 'Buyer', 'SaleNetAmt', 'SalesStatus', 'Remarks', 'User'];
+    const headers = ['DCNo', 'Date', 'DCType', 'FromDesign', 'ToDesign', 'LotNo', 'NewTransferLot', 'ExactInvoice', 'ExactInvDate', 'ExactBuyer', 'ExactInvMatchedMtr', 'ExactInvTotalMtr', 'BalanceNotYetPcs', 'BalanceNotYetMtr', 'NotPackedPcs', 'NotPackedMtr', 'NotBilledPcs', 'NotBilledMtr', 'Party', 'VOrder', 'Pcs', 'TransferMtr', 'ToDesignInwardMtr', 'DesignSoldMtr', 'Invoices', 'LastSaleDate', 'Buyer', 'SaleNetAmt', 'SalesStatus', 'Remarks', 'User'];
     const lines = [headers.map(ce).join(',')];
     this.rows.forEach(r => lines.push([
       r.dcNoFull, r.trfDate, r.dcType, r.fromDesign, r.toDesign, r.lotNo, r.newLots, r.exactInvoices,
-      r.exactInvDate, r.exactBuyerName, r.exactInvMtr, r.exactInvTotalMtr, r.partyName, r.vOrder,
-      r.pcs, r.trfMtr, r.inwMtr, r.soldMtr, r.invCount, r.lastSaleDate, r.buyerName, r.saleNetAmt,
+      r.exactInvDate, r.exactBuyerName, r.exactInvMtr, r.exactInvTotalMtr,
+      r.balancePcs ?? '', r.balanceMtr ?? '', r.notPackedPcs || 0, r.notPackedMtr || 0, r.notBilledPcs || 0, r.notBilledMtr || 0,
+      r.partyName, r.vOrder, r.pcs, r.trfMtr, r.inwMtr, r.soldMtr, r.invCount, r.lastSaleDate, r.buyerName, r.saleNetAmt,
       r.saleLabel, r.remarks, r.userName
     ].map(ce).join(',')));
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
