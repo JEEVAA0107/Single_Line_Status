@@ -8,39 +8,20 @@ pipeline {
   }
 
   environment {
-    APP_DIR       = 'C:\\Apps\\Single_Line_Status'
-    SERVICE_NAME  = 'SingleLineStatus'
+    TARGET_HOST   = '192.168.1.251'
+    APP_DIR       = 'C:\\erp\\single_line_status'
+    PM2_NAME      = 'single_line_status'
+    PM2_HOME      = 'C:\\Users\\Senthil\\.pm2'
+    PM2_CMD       = 'C:\\Users\\Senthil\\AppData\\Roaming\\npm\\pm2.cmd'
     APP_PORT      = '5050'
     NODE_FALLBACK = 'C:\\Program Files\\nodejs\\node.exe'
     NPM_FALLBACK  = 'C:\\Program Files\\nodejs\\npm.cmd'
-    NSSM_FALLBACK = 'C:\\nssm\\nssm.exe'
   }
 
   stages {
     stage('Checkout') {
       steps {
         checkout scm
-      }
-    }
-
-    stage('Verify Tools') {
-      steps {
-        powershell '''
-          $ErrorActionPreference = 'Stop'
-          $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
-          $nodeExe = if ($nodeCmd) { $nodeCmd.Source } elseif (Test-Path $env:NODE_FALLBACK) { $env:NODE_FALLBACK } else { throw "node.exe not found in PATH or at $env:NODE_FALLBACK" }
-
-          $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
-          $npmExe = if ($npmCmd) { $npmCmd.Source } elseif (Test-Path $env:NPM_FALLBACK) { $env:NPM_FALLBACK } else { throw "npm.cmd not found in PATH or at $env:NPM_FALLBACK" }
-
-          $nssmCmd = Get-Command nssm.exe -ErrorAction SilentlyContinue
-          $nssmExe = if ($nssmCmd) { $nssmCmd.Source } elseif (Test-Path $env:NSSM_FALLBACK) { $env:NSSM_FALLBACK } else { throw "nssm.exe not found in PATH or at $env:NSSM_FALLBACK" }
-
-          Write-Host "Node: $nodeExe ($(& $nodeExe -v))"
-          Write-Host "npm:  $npmExe"
-          Write-Host "NSSM: $nssmExe"
-          Write-Host "User: $([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)"
-        '''
       }
     }
 
@@ -72,131 +53,164 @@ pipeline {
       }
     }
 
-    stage('Deploy to Windows (NSSM)') {
+    stage('Package Release') {
+      steps {
+        powershell '''
+          $ErrorActionPreference = 'Stop'
+          $stageDir = Join-Path $env:WORKSPACE '_release_stage'
+          $zipPath  = Join-Path $env:WORKSPACE 'release.zip'
+
+          if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+          if (Test-Path $zipPath)  { Remove-Item $zipPath -Force }
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+
+          foreach ($folder in @('server', 'public')) {
+            $dest = Join-Path $stageDir $folder
+            & robocopy $folder $dest /MIR /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy staging failed for $folder (exit code $LASTEXITCODE)" }
+          }
+          foreach ($file in @('package.json', 'package-lock.json', 'README.md')) {
+            if (Test-Path $file) {
+              Copy-Item -Path $file -Destination (Join-Path $stageDir $file) -Force
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+          Remove-Item $stageDir -Recurse -Force
+          $sizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
+          Write-Host "Created release.zip ($sizeMB MB)."
+        '''
+      }
+    }
+
+    stage('Deploy to 192.168.1.251 (PM2)') {
       steps {
         withCredentials([
-          string(credentialsId: 'db-server',               variable: 'DB_SERVER'),
-          string(credentialsId: 'db_port',                 variable: 'DB_PORT'),
-          string(credentialsId: 'DB_NAME',                 variable: 'DB_NAME'),
-          string(credentialsId: 'DB_USER',                 variable: 'DB_USER'),
-          string(credentialsId: 'DB_PASSWORD',             variable: 'DB_PASSWORD'),
-          string(credentialsId: 'GOOGLE_CALENDAR_API_KEY', variable: 'GOOGLE_CALENDAR_API_KEY'),
-          string(credentialsId: 'GOOGLE_CALENDAR_ID',      variable: 'GOOGLE_CALENDAR_ID')
+          usernamePassword(credentialsId: 'winrm-251', usernameVariable: 'WINRM_USER', passwordVariable: 'WINRM_PASS')
         ]) {
           powershell '''
             $ErrorActionPreference = 'Stop'
-            $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
-            $nodeExe = if ($nodeCmd) { $nodeCmd.Source } else { $env:NODE_FALLBACK }
-            $npmCmd  = Get-Command npm.cmd -ErrorAction SilentlyContinue
-            $npmExe  = if ($npmCmd) { $npmCmd.Source } else { $env:NPM_FALLBACK }
-            $nssmCmd = Get-Command nssm.exe -ErrorAction SilentlyContinue
-            $nssmExe = if ($nssmCmd) { $nssmCmd.Source } else { $env:NSSM_FALLBACK }
+            $targetHost  = $env:TARGET_HOST
+            $appDir      = $env:APP_DIR
+            $pm2Name     = $env:PM2_NAME
+            $pm2Home     = $env:PM2_HOME
+            $pm2Cmd      = $env:PM2_CMD
+            $localZip    = Join-Path $env:WORKSPACE 'release.zip'
+            $remoteTmp   = 'C:\\Temp\\single_line_status_deploy'
+            $remoteZip   = Join-Path $remoteTmp 'release.zip'
+            $remoteStage = Join-Path $remoteTmp 'extracted'
 
-            $appDir  = $env:APP_DIR
-            $svcName = $env:SERVICE_NAME
-            $logDir  = Join-Path $appDir 'logs'
+            $secPass = ConvertTo-SecureString $env:WINRM_PASS -AsPlainText -Force
+            $cred = New-Object System.Management.Automation.PSCredential ($env:WINRM_USER, $secPass)
 
-            # 1. Ensure target folders exist
-            New-Item -ItemType Directory -Path $appDir -Force | Out-Null
-            New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-
-            # 2. Stop existing service cleanly (if installed & running)
-            $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-            if ($svc -and $svc.Status -ne 'Stopped') {
-              Write-Host "Stopping service $svcName..."
-              Stop-Service -Name $svcName -Force
-              $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
-            }
-
-            # 3. Mirror server/ & public/ (preserving .env, logs/, and node_modules/)
-            foreach ($folder in @('server', 'public')) {
-              $dest = Join-Path $appDir $folder
-              & robocopy $folder $dest /MIR /NFL /NDL /NJH /NJS /NC /NS | Out-Null
-              if ($LASTEXITCODE -ge 8) { throw "robocopy failed for $folder (exit code $LASTEXITCODE)" }
-            }
-            foreach ($file in @('package.json', 'package-lock.json', 'README.md')) {
-              if (Test-Path $file) {
-                Copy-Item -Path $file -Destination (Join-Path $appDir $file) -Force
-              }
-            }
-            $global:LASTEXITCODE = 0
-
-            # 4. Install production dependencies inside target folder
-            Push-Location $appDir
+            $session = New-PSSession -ComputerName $targetHost -Credential $cred
             try {
-              & $npmExe ci --omit=dev
-              if ($LASTEXITCODE -ne 0) { throw "Deploy npm ci failed with exit code $LASTEXITCODE" }
+              # 1. Verify target directory safely before modifying anything
+              Invoke-Command -Session $session -ScriptBlock {
+                param($appDir, $pm2Cmd, $remoteTmp, $remoteStage)
+                $ErrorActionPreference = 'Stop'
+                if (-not (Test-Path (Join-Path $appDir 'server\\index.js'))) {
+                  throw "Safety stop: $appDir\\server\\index.js not found on target server! Nothing was modified."
+                }
+                if (-not (Test-Path $pm2Cmd)) {
+                  $found = Get-Command pm2.cmd -ErrorAction SilentlyContinue
+                  if (-not $found) { throw "pm2.cmd not found at $pm2Cmd or in PATH." }
+                }
+                if (-not (Test-Path $remoteTmp)) {
+                  New-Item -ItemType Directory -Path $remoteTmp -Force | Out-Null
+                }
+                if (Test-Path $remoteStage) {
+                  Remove-Item $remoteStage -Recurse -Force
+                }
+              } -ArgumentList $appDir, $pm2Cmd, $remoteTmp, $remoteStage
+
+              # 2. Upload release.zip to 192.168.1.251
+              Write-Host "Uploading release.zip to $targetHost..."
+              Copy-Item -Path $localZip -Destination $remoteZip -ToSession $session -Force
+
+              # 3. Extract, sync code (keeping .env, logs, node_modules), npm ci only if lockfile changed, restart ONLY single_line_status
+              Invoke-Command -Session $session -ScriptBlock {
+                param($appDir, $pm2Name, $pm2Home, $pm2Cmd, $remoteZip, $remoteStage)
+                $ErrorActionPreference = 'Stop'
+                $env:PM2_HOME = $pm2Home
+
+                if (-not (Test-Path $pm2Cmd)) {
+                  $pm2Cmd = (Get-Command pm2.cmd).Source
+                }
+                $npmCmdObj = Get-Command npm.cmd -ErrorAction SilentlyContinue
+                $npmExe = if ($npmCmdObj) { $npmCmdObj.Source } else { 'C:\\Program Files\\nodejs\\npm.cmd' }
+
+                Expand-Archive -Path $remoteZip -DestinationPath $remoteStage -Force
+
+                # Compare package-lock.json hash to avoid unnecessary npm ci
+                $oldLock = Join-Path $appDir 'package-lock.json'
+                $newLock = Join-Path $remoteStage 'package-lock.json'
+                $depsChanged = $true
+                if ((Test-Path $oldLock) -and (Test-Path $newLock) -and (Test-Path (Join-Path $appDir 'node_modules'))) {
+                  $oldHash = (Get-FileHash -Path $oldLock -Algorithm SHA256).Hash
+                  $newHash = (Get-FileHash -Path $newLock -Algorithm SHA256).Hash
+                  $depsChanged = ($oldHash -ne $newHash)
+                }
+
+                # Sync server/ & public/ (existing .env and logs/ are NEVER touched)
+                foreach ($folder in @('server', 'public')) {
+                  $src  = Join-Path $remoteStage $folder
+                  $dest = Join-Path $appDir $folder
+                  & robocopy $src $dest /MIR /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+                  if ($LASTEXITCODE -ge 8) { throw "Remote robocopy failed for $folder (exit code $LASTEXITCODE)" }
+                }
+                foreach ($file in @('package.json', 'package-lock.json', 'README.md')) {
+                  $srcFile = Join-Path $remoteStage $file
+                  if (Test-Path $srcFile) {
+                    Copy-Item -Path $srcFile -Destination (Join-Path $appDir $file) -Force
+                  }
+                }
+                $global:LASTEXITCODE = 0
+
+                if ($depsChanged) {
+                  Write-Host 'package-lock.json changed — running npm ci --omit=dev...'
+                  Push-Location $appDir
+                  try {
+                    & $npmExe ci --omit=dev
+                    if ($LASTEXITCODE -ne 0) { throw "Remote npm ci failed with exit code $LASTEXITCODE" }
+                  } finally {
+                    Pop-Location
+                  }
+                } else {
+                  Write-Host 'package-lock.json unchanged — skipping npm ci.'
+                }
+
+                Write-Host "Restarting ONLY PM2 app '$pm2Name' (other apps untouched)..."
+                & $pm2Cmd restart $pm2Name --update-env
+                if ($LASTEXITCODE -ne 0) { throw "pm2 restart $pm2Name failed with exit code $LASTEXITCODE" }
+                & $pm2Cmd save | Out-Null
+                $global:LASTEXITCODE = 0
+
+                # Cleanup staging files on target server
+                Remove-Item $remoteZip -Force -ErrorAction SilentlyContinue
+                Remove-Item $remoteStage -Recurse -Force -ErrorAction SilentlyContinue
+              } -ArgumentList $appDir, $pm2Name, $pm2Home, $pm2Cmd, $remoteZip, $remoteStage
             } finally {
-              Pop-Location
+              Remove-PSSession $session -ErrorAction SilentlyContinue
+              Remove-Item $localZip -Force -ErrorAction SilentlyContinue
             }
-
-            # 5. Render .env securely (UTF-8 without BOM)
-            $dbPort = if ([string]::IsNullOrWhiteSpace($env:DB_PORT)) { '1433' } else { $env:DB_PORT.Trim() }
-            $lines = @(
-              "PORT=$env:APP_PORT",
-              "DB_SERVER=$($env:DB_SERVER.Trim())",
-              "DB_PORT=$dbPort",
-              "DB_NAME=$($env:DB_NAME.Trim())",
-              "DB_USER=$($env:DB_USER.Trim())",
-              "DB_PASSWORD=$($env:DB_PASSWORD)",
-              "GOOGLE_CALENDAR_API_KEY=$($env:GOOGLE_CALENDAR_API_KEY)",
-              "GOOGLE_CALENDAR_ID=$($env:GOOGLE_CALENDAR_ID)"
-            )
-            if (-not [string]::IsNullOrWhiteSpace($env:GOOGLE_HOLIDAY_CALENDAR_ID)) {
-              $lines += "GOOGLE_HOLIDAY_CALENDAR_ID=$($env:GOOGLE_HOLIDAY_CALENDAR_ID.Trim())"
-            }
-
-            $envPath = Join-Path $appDir '.env'
-            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-            [System.IO.File]::WriteAllText($envPath, ($lines -join "`n") + "`n", $utf8NoBom)
-
-            $curSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            & icacls $envPath /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" "*$($curSid):(F)" | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "icacls failed with exit code $LASTEXITCODE" }
-            Write-Host "Rendered $envPath securely (contents not logged)."
-
-            # 6. Install or update NSSM Windows service
-            $existing = Get-Service -Name $svcName -ErrorAction SilentlyContinue
-            if (-not $existing) {
-              & $nssmExe install $svcName $nodeExe 'server\\index.js'
-              if ($LASTEXITCODE -ne 0) { throw "nssm install failed with exit code $LASTEXITCODE" }
-            } else {
-              & $nssmExe set $svcName Application $nodeExe
-              & $nssmExe set $svcName AppParameters 'server\\index.js'
-            }
-
-            & $nssmExe set $svcName AppDirectory $appDir
-            & $nssmExe set $svcName DisplayName 'Dinesh Exports Single Line Status Dashboard'
-            & $nssmExe set $svcName Description 'Strict Read-Only Textile OTD & Department Dashboard (Node.js/Express)'
-            & $nssmExe set $svcName Start SERVICE_AUTO_START
-            & $nssmExe set $svcName AppStdout (Join-Path $logDir 'stdout.log')
-            & $nssmExe set $svcName AppStderr (Join-Path $logDir 'stderr.log')
-            & $nssmExe set $svcName AppStdoutCreationDisposition 4
-            & $nssmExe set $svcName AppStderrCreationDisposition 4
-            & $nssmExe set $svcName AppRotateFiles 1
-            & $nssmExe set $svcName AppRotateOnline 1
-            & $nssmExe set $svcName AppRotateBytes 10485760
-            & $nssmExe set $svcName AppExit Default Restart
-            & $nssmExe set $svcName AppRestartDelay 5000
-
-            Start-Service -Name $svcName
-            Write-Host "Service $svcName started."
           '''
         }
       }
     }
 
-    stage('Health Check') {
+    stage('Health Check (192.168.1.251)') {
       steps {
         powershell '''
           $ErrorActionPreference = 'Stop'
-          $url = "http://127.0.0.1:$env:APP_PORT/api/health"
+          $url = "http://$($env:TARGET_HOST):$($env:APP_PORT)/api/health"
           $healthy = $false
           for ($i = 1; $i -le 15; $i++) {
             try {
               $res = Invoke-RestMethod -Uri $url -Method Get -TimeoutSec 5
               if ($res.status -eq 'healthy' -and $res.database -eq 'connected' -and $res.mode -eq 'STRICT_READ_ONLY') {
-                Write-Host "Health OK (attempt $i): $($res | ConvertTo-Json -Compress)"
+                Write-Host "Health OK on 192.168.1.251 (attempt $i): $($res | ConvertTo-Json -Compress)"
                 $healthy = $true
                 break
               }
@@ -205,13 +219,7 @@ pipeline {
             }
             Start-Sleep -Seconds 3
           }
-
           if (-not $healthy) {
-            $errLog = Join-Path $env:APP_DIR 'logs\\stderr.log'
-            if (Test-Path $errLog) {
-              Write-Host '=== Last 40 lines of stderr.log ==='
-              Get-Content $errLog -Tail 40
-            }
             throw "Health check failed at $url"
           }
         '''
@@ -221,10 +229,10 @@ pipeline {
 
   post {
     success {
-      echo 'Deploy succeeded! Dashboard is healthy in STRICT_READ_ONLY mode on port 5050.'
+      echo 'Auto-deploy to 192.168.1.251 (PM2: single_line_status) succeeded and /api/health is healthy!'
     }
     failure {
-      echo 'Pipeline failed — check the console output and C:\\Apps\\Single_Line_Status\\logs\\stderr.log.'
+      echo 'Deploy to 192.168.1.251 failed — check console output above.'
     }
   }
 }
