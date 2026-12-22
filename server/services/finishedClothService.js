@@ -573,6 +573,7 @@ async function getFinishedClothTransfers({
           cp.GRANo,
           CASE WHEN cs.INVNo IS NOT NULL THEN CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) ELSE '' END AS invNoFull,
           CONVERT(varchar(10), cs.INVDt, 120) AS invDate,
+          ISNULL(cs.Mtr, 0) AS invTotalMtr,
           LTRIM(RTRIM(ISNULL(cs.Party_Name, ''))) AS buyerName,
           LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) AS invMode
         FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw fi
@@ -595,6 +596,7 @@ async function getFinishedClothTransfers({
           exactByKey.set(key, {
             newLots: new Set(),
             invoices: new Set(),
+            invoiceMtrs: new Map(),
             bales: new Set(),
             exactInvMtr: 0,
             exactInvPcs: 0,
@@ -614,6 +616,9 @@ async function getFinishedClothTransfers({
         }
         if (tr.invNoFull) {
           entry.invoices.add(tr.invNoFull);
+          if (!entry.invoiceMtrs.has(tr.invNoFull)) {
+            entry.invoiceMtrs.set(tr.invNoFull, round2(tr.invTotalMtr));
+          }
           entry.exactInvPcs += 1;
           entry.exactInvMtr = round2(entry.exactInvMtr + (Number(tr.inwMtr) || 0));
           if (tr.invDate && (!entry.exactInvDate || tr.invDate > entry.exactInvDate)) entry.exactInvDate = tr.invDate;
@@ -680,6 +685,7 @@ async function getFinishedClothTransfers({
       }
       const ex = exactByKey.get(`${r.dcNoFull || String(r.dcNo)}|${r.toDesign}`) || null;
       const exInvs = ex ? Array.from(ex.invoices) : [];
+      const exInvTotalMtr = ex ? round2(Array.from(ex.invoiceMtrs.values()).reduce((a, b) => a + b, 0)) : 0;
       const exLots = ex ? Array.from(ex.newLots) : [];
       const exBales = ex ? Array.from(ex.bales) : [];
       return {
@@ -713,6 +719,7 @@ async function getFinishedClothTransfers({
         exactInvoices: exInvs.join(', '),
         exactInvCount: exInvs.length,
         exactInvMtr: ex ? ex.exactInvMtr : 0,
+        exactInvTotalMtr: exInvTotalMtr,
         exactInvPcs: ex ? ex.exactInvPcs : 0,
         exactPackedMtr: ex ? ex.exactPackedMtr : 0,
         exactPackedPcs: ex ? ex.exactPackedPcs : 0,
