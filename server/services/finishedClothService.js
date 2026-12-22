@@ -284,7 +284,470 @@ async function getFinishedInwardData({
   };
 }
 
+const TRANSFER_SORT_SQL_MAP = {
+  date_desc: 't.Dcdt DESC, t.Dcno DESC',
+  date_asc: 't.Dcdt ASC, t.Dcno ASC',
+  mtr_desc: 't.trfMtr DESC, t.Dcdt DESC',
+  sold_desc: 'ISNULL(s.soldMtr, 0) DESC, t.Dcdt DESC',
+  unsold_first: 'CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN 0 WHEN ISNULL(s.soldMtr, 0) < t.trfMtr * 0.98 THEN 1 ELSE 2 END ASC, t.Dcdt DESC',
+  design_asc: 't.toDesign ASC, t.Dcdt DESC'
+};
+
+function buildFinalTransferWhere(filters = {}, { includeDcType = true } = {}) {
+  const conds = [
+    "LTRIM(RTRIM(ISNULL(Dc_type, ''))) <> 'Mill Delivery'",
+    "ISNULL(LTRIM(RTRIM(inw_Designno)), '') <> ''",
+    "ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''",
+    "LTRIM(RTRIM(inw_Designno)) <> LTRIM(RTRIM(DesignNo))",
+    "LTRIM(RTRIM(inw_Designno)) NOT LIKE '%CDO%'"
+  ];
+  const params = {};
+
+  if (filters.fromDate) {
+    params.tFrom = filters.fromDate;
+    conds.push('Dcdt >= @tFrom');
+  }
+  if (filters.toDate) {
+    params.tTo = `${filters.toDate} 23:59:59`;
+    conds.push('Dcdt <= @tTo');
+  }
+  if (filters.orderCategory && filters.orderCategory !== 'ALL') {
+    const cat = cleanStr(filters.orderCategory).toUpperCase();
+    params.tCat = `${cat}%`;
+    conds.push('(LTRIM(RTRIM(inw_Designno)) LIKE @tCat OR LTRIM(RTRIM(DesignNo)) LIKE @tCat)');
+  }
+  if (includeDcType && filters.dcType && filters.dcType !== 'ALL') {
+    params.tDcType = cleanStr(filters.dcType);
+    conds.push("LTRIM(RTRIM(ISNULL(Dc_type, ''))) = @tDcType");
+  }
+
+  const tokens = cleanStr(filters.designQuery).split(/[\s,;]+/).filter(Boolean).slice(0, 15);
+  if (tokens.length > 0) {
+    const orClauses = tokens.map((tok, i) => {
+      const k = `tq${i}`;
+      params[k] = `%${tok}%`;
+      return `(inw_Designno LIKE @${k} OR DesignNo LIKE @${k} OR Dcno_Yearid LIKE @${k} OR Lotno LIKE @${k} OR Vendor_Name LIKE @${k} OR V_Order LIKE @${k} OR remarks LIKE @${k} OR Fabric_Name LIKE @${k})`;
+    });
+    conds.push(`(${orClauses.join(' OR ')})`);
+  }
+
+  return { whereSql: conds.join(' AND '), params };
+}
+
+/**
+ * Design-to-Design transfers from dbo.Cloth_Final_Dly tracked through dbo.Cloth_Sales (Domestic + Export)
+ * STRICTLY READ-ONLY
+ */
+async function getFinishedClothTransfers({
+  fromDate = '',
+  toDate = '',
+  designQuery = '',
+  dcType = 'ALL',
+  salesStatus = 'ALL',
+  orderCategory = 'ALL',
+  sortBy = 'date_desc',
+  page = 1,
+  limit = 100
+} = {}) {
+  const t0 = Date.now();
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const offset = (safePage - 1) * safeLimit;
+  const orderSql = TRANSFER_SORT_SQL_MAP[cleanStr(sortBy)] || TRANSFER_SORT_SQL_MAP.date_desc;
+
+  const baseFilter = { fromDate, toDate, designQuery, dcType, orderCategory };
+  const baseWhere = buildFinalTransferWhere(baseFilter, { includeDcType: false });
+  const fullWhere = buildFinalTransferWhere(baseFilter, { includeDcType: true });
+
+  let salesCond = '1=1';
+  const ss = cleanStr(salesStatus).toUpperCase();
+  if (ss === 'SOLD') {
+    salesCond = 'ISNULL(s.soldMtr, 0) > 0 AND (ISNULL(s.soldMtr, 0) >= t.trfMtr * 0.98 OR (t.trfMtr - ISNULL(s.soldMtr, 0)) <= 1)';
+  } else if (ss === 'PARTIAL') {
+    salesCond = 'ISNULL(s.soldMtr, 0) > 0 AND ISNULL(s.soldMtr, 0) < t.trfMtr * 0.98 AND (t.trfMtr - ISNULL(s.soldMtr, 0)) > 1';
+  } else if (ss === 'UNSOLD') {
+    salesCond = 'ISNULL(s.soldMtr, 0) <= 0';
+  }
+
+  const baseCteSql = `
+    WITH Trf AS (
+      SELECT
+        Dcno,
+        Dcdt,
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+        CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+        LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+        LTRIM(RTRIM(inw_Designno)) AS fromDesign,
+        LTRIM(RTRIM(DesignNo)) AS toDesign,
+        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        COUNT(*) AS pcs,
+        SUM(ISNULL(Mtr, 0)) AS trfMtr,
+        MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS remarks,
+        MAX(LTRIM(RTRIM(ISNULL(UserName, '')))) AS userName,
+        MAX(LTRIM(RTRIM(ISNULL(Vehicle_No, '')))) AS vehicleNo
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE ${baseWhere.whereSql}
+      GROUP BY Dcno, Dcdt, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
+               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
+               LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
+               LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, ''))),
+               LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Fabric_Name, '')))
+    ),
+    ScopedTargets AS (
+      SELECT DISTINCT toDesign FROM Trf
+    ),
+    Sal AS (
+      SELECT
+        LTRIM(RTRIM(cs.Designno)) AS designNo,
+        SUM(ISNULL(cs.Mtr, 0)) AS soldMtr,
+        COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))) AS invCount,
+        CONVERT(varchar(10), MIN(cs.INVDt), 120) AS firstSaleDate,
+        CONVERT(varchar(10), MAX(cs.INVDt), 120) AS lastSaleDate,
+        SUM(ISNULL(cs.Amount, 0)) AS saleAmt,
+        SUM(ISNULL(cs.NetAmt, 0)) AS saleNetAmt,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Party_Name, '')))) AS buyerName,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Inv_Mode, '')))) AS invMode
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      INNER JOIN ScopedTargets st ON st.toDesign = LTRIM(RTRIM(cs.Designno))
+      WHERE ISNULL(cs.cancel, 0) = 0
+      GROUP BY LTRIM(RTRIM(cs.Designno))
+    )
+  `;
+
+  const fullCteSql = `
+    WITH Trf AS (
+      SELECT
+        Dcno,
+        Dcdt,
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+        CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+        LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+        LTRIM(RTRIM(inw_Designno)) AS fromDesign,
+        LTRIM(RTRIM(DesignNo)) AS toDesign,
+        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        COUNT(*) AS pcs,
+        SUM(ISNULL(Mtr, 0)) AS trfMtr,
+        MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS remarks,
+        MAX(LTRIM(RTRIM(ISNULL(UserName, '')))) AS userName,
+        MAX(LTRIM(RTRIM(ISNULL(Vehicle_No, '')))) AS vehicleNo
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE ${fullWhere.whereSql}
+      GROUP BY Dcno, Dcdt, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
+               LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
+               LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
+               LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, ''))),
+               LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Fabric_Name, '')))
+    ),
+    ScopedTargets AS (
+      SELECT DISTINCT toDesign FROM Trf
+    ),
+    Sal AS (
+      SELECT
+        LTRIM(RTRIM(cs.Designno)) AS designNo,
+        SUM(ISNULL(cs.Mtr, 0)) AS soldMtr,
+        COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))) AS invCount,
+        CONVERT(varchar(10), MIN(cs.INVDt), 120) AS firstSaleDate,
+        CONVERT(varchar(10), MAX(cs.INVDt), 120) AS lastSaleDate,
+        SUM(ISNULL(cs.Amount, 0)) AS saleAmt,
+        SUM(ISNULL(cs.NetAmt, 0)) AS saleNetAmt,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Party_Name, '')))) AS buyerName,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Inv_Mode, '')))) AS invMode
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      INNER JOIN ScopedTargets st ON st.toDesign = LTRIM(RTRIM(cs.Designno))
+      WHERE ISNULL(cs.cancel, 0) = 0
+      GROUP BY LTRIM(RTRIM(cs.Designno))
+    ),
+    Inw AS (
+      SELECT
+        LTRIM(RTRIM(pi.DesignNo)) AS designNo,
+        SUM(ISNULL(pi.TMtr, 0)) AS inwMtr,
+        COUNT(DISTINCT pi.refno) AS inwCount
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw pi
+      INNER JOIN ScopedTargets st ON st.toDesign = LTRIM(RTRIM(pi.DesignNo))
+      GROUP BY LTRIM(RTRIM(pi.DesignNo))
+    )
+  `;
+
+  const [summaryRows, typeRows, countRows, pageRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      ${baseCteSql}
+      SELECT
+        COUNT(*) AS totalRows,
+        COUNT(DISTINCT t.dcNoFull) AS totalDcs,
+        COUNT(DISTINCT t.fromDesign) AS uniqueFromDesigns,
+        COUNT(DISTINCT t.toDesign) AS uniqueToDesigns,
+        ISNULL(SUM(t.pcs), 0) AS totalPcs,
+        ISNULL(SUM(t.trfMtr), 0) AS totalTrfMtr,
+        MIN(t.trfDate) AS minDate,
+        MAX(t.trfDate) AS maxDate,
+        SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND (ISNULL(s.soldMtr, 0) >= t.trfMtr * 0.98 OR (t.trfMtr - ISNULL(s.soldMtr, 0)) <= 1) THEN 1 ELSE 0 END) AS soldRows,
+        SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND ISNULL(s.soldMtr, 0) < t.trfMtr * 0.98 AND (t.trfMtr - ISNULL(s.soldMtr, 0)) > 1 THEN 1 ELSE 0 END) AS partialRows,
+        SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN 1 ELSE 0 END) AS unsoldRows,
+        ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 THEN t.trfMtr ELSE 0 END), 0) AS soldDesignTrfMtr,
+        ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN t.trfMtr ELSE 0 END), 0) AS unsoldDesignTrfMtr
+      FROM Trf t
+      LEFT JOIN Sal s ON s.designNo = t.toDesign
+    `, baseWhere.params),
+    executeReadOnlyQuery(`
+      ${baseCteSql}
+      SELECT
+        t.dcType,
+        COUNT(*) AS rows,
+        COUNT(DISTINCT t.dcNoFull) AS dcs,
+        ISNULL(SUM(t.pcs), 0) AS pcs,
+        ISNULL(SUM(t.trfMtr), 0) AS mtr
+      FROM Trf t
+      GROUP BY t.dcType
+      ORDER BY rows DESC
+    `, baseWhere.params),
+    executeReadOnlyQuery(`
+      ${fullCteSql}
+      SELECT COUNT(*) AS cnt, ISNULL(SUM(t.trfMtr), 0) AS mtr, ISNULL(SUM(t.pcs), 0) AS pcs
+      FROM Trf t
+      LEFT JOIN Sal s ON s.designNo = t.toDesign
+      WHERE ${salesCond}
+    `, fullWhere.params),
+    executeReadOnlyQuery(`
+      ${fullCteSql}
+      SELECT
+        t.Dcno AS dcNo,
+        t.dcNoFull,
+        t.trfDate,
+        t.dcType,
+        t.processType,
+        t.fromDesign,
+        t.toDesign,
+        t.vOrder,
+        t.partyName,
+        t.lotNo,
+        t.fabricName,
+        t.pcs,
+        t.trfMtr,
+        t.remarks,
+        t.userName,
+        t.vehicleNo,
+        ISNULL(i.inwMtr, 0) AS inwMtr,
+        ISNULL(i.inwCount, 0) AS inwCount,
+        ISNULL(s.soldMtr, 0) AS soldMtr,
+        ISNULL(s.invCount, 0) AS invCount,
+        s.firstSaleDate,
+        s.lastSaleDate,
+        ISNULL(s.saleAmt, 0) AS saleAmt,
+        ISNULL(s.saleNetAmt, 0) AS saleNetAmt,
+        s.buyerName,
+        s.invMode
+      FROM Trf t
+      LEFT JOIN Sal s ON s.designNo = t.toDesign
+      LEFT JOIN Inw i ON i.designNo = t.toDesign
+      WHERE ${salesCond}
+      ORDER BY ${orderSql}
+      OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+    `, { ...fullWhere.params, off: offset, lim: safeLimit })
+  ]);
+
+  const sm = summaryRows[0] || {};
+  const cnt = countRows[0] || {};
+  const totalMatched = Number(cnt.cnt) || 0;
+  const totalPages = Math.max(1, Math.ceil(totalMatched / safeLimit));
+
+  const byDcType = {};
+  for (const r of typeRows) {
+    byDcType[r.dcType || 'Other'] = {
+      dcType: r.dcType || 'Other',
+      rows: Number(r.rows) || 0,
+      dcs: Number(r.dcs) || 0,
+      pcs: Number(r.pcs) || 0,
+      mtr: round2(r.mtr)
+    };
+  }
+
+  return {
+    queryTimeMs: Date.now() - t0,
+    page: Math.min(safePage, totalPages),
+    limit: safeLimit,
+    totalPages,
+    totalMatched,
+    filteredTotalMtr: round2(cnt.mtr),
+    filteredTotalPcs: Number(cnt.pcs) || 0,
+    summary: {
+      totalRows: Number(sm.totalRows) || 0,
+      totalDcs: Number(sm.totalDcs) || 0,
+      uniqueFromDesigns: Number(sm.uniqueFromDesigns) || 0,
+      uniqueToDesigns: Number(sm.uniqueToDesigns) || 0,
+      totalPcs: Number(sm.totalPcs) || 0,
+      totalTrfMtr: round2(sm.totalTrfMtr),
+      minDate: sm.minDate || '-',
+      maxDate: sm.maxDate || '-',
+      soldRows: Number(sm.soldRows) || 0,
+      partialRows: Number(sm.partialRows) || 0,
+      unsoldRows: Number(sm.unsoldRows) || 0,
+      soldDesignTrfMtr: round2(sm.soldDesignTrfMtr),
+      unsoldDesignTrfMtr: round2(sm.unsoldDesignTrfMtr),
+      lotTransfer: byDcType['LOT Transfer'] || { rows: 0, dcs: 0, pcs: 0, mtr: 0 },
+      processDelivery: byDcType['Process Delivery'] || { rows: 0, dcs: 0, pcs: 0, mtr: 0 },
+      byDcType: Object.values(byDcType)
+    },
+    rows: pageRows.map(r => {
+      const trfMtr = round2(r.trfMtr);
+      const soldMtr = round2(r.soldMtr);
+      let saleStatus = 'UNSOLD';
+      let saleLabel = 'Unsold';
+      if (soldMtr > 0 && (soldMtr >= trfMtr * 0.98 || (trfMtr - soldMtr) <= 1)) {
+        saleStatus = 'SOLD';
+        saleLabel = 'Sold';
+      } else if (soldMtr > 0) {
+        saleStatus = 'PARTIAL';
+        saleLabel = 'Partial Sale';
+      }
+      return {
+        dcNo: r.dcNo,
+        dcNoFull: r.dcNoFull || String(r.dcNo),
+        trfDate: r.trfDate || '-',
+        dcType: r.dcType || '-',
+        processType: r.processType || '-',
+        fromDesign: r.fromDesign,
+        toDesign: r.toDesign,
+        vOrder: r.vOrder || '-',
+        partyName: r.partyName || '-',
+        lotNo: r.lotNo || '-',
+        fabricName: r.fabricName || '-',
+        pcs: Number(r.pcs) || 0,
+        trfMtr,
+        remarks: r.remarks || '',
+        userName: r.userName || '-',
+        vehicleNo: r.vehicleNo || '',
+        inwMtr: round2(r.inwMtr),
+        inwCount: Number(r.inwCount) || 0,
+        soldMtr,
+        invCount: Number(r.invCount) || 0,
+        firstSaleDate: r.firstSaleDate || '',
+        lastSaleDate: r.lastSaleDate || '',
+        saleAmt: round2(r.saleAmt),
+        saleNetAmt: round2(r.saleNetAmt),
+        buyerName: cleanStr(r.buyerName) || '-',
+        invMode: cleanStr(r.invMode) || '',
+        saleStatus,
+        saleLabel
+      };
+    })
+  };
+}
+
+/**
+ * Full Transfer -> Inward -> Sales drill-down for one Cloth_Final_Dly transfer DC
+ * STRICTLY READ-ONLY
+ */
+async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDesign = '' } = {}) {
+  const dc = cleanStr(dcNoFull);
+  const fd = cleanStr(fromDesign);
+  const td = cleanStr(toDesign);
+  if (!td) return null;
+
+  const pieceConds = ["LTRIM(RTRIM(DesignNo)) = @td", "LTRIM(RTRIM(ISNULL(Dc_type,''))) <> 'Mill Delivery'"];
+  const pieceParams = { td };
+  if (dc) { pieceConds.push("LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))) = @dc"); pieceParams.dc = dc; }
+  if (fd) { pieceConds.push("LTRIM(RTRIM(ISNULL(inw_Designno,''))) = @fd"); pieceParams.fd = fd; }
+
+  const [pieces, inwards, sales, otherTransfers] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT
+        Sno,
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))) AS dcNoFull,
+        CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+        LTRIM(RTRIM(ISNULL(Dc_type,''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(Process_type,''))) AS processType,
+        LTRIM(RTRIM(ISNULL(inw_Designno,''))) AS fromDesign,
+        LTRIM(RTRIM(DesignNo)) AS toDesign,
+        LTRIM(RTRIM(ISNULL(Lotno,''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Pcno,''))) AS pcNo,
+        ISNULL(Mtr, 0) AS mtr,
+        ISNULL(Fold_Mtr, 0) AS foldMtr,
+        LTRIM(RTRIM(ISNULL(Vendor_Name,''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(V_Order,''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(Vehicle_No,''))) AS vehicleNo,
+        LTRIM(RTRIM(ISNULL(E_Way,''))) AS eWay,
+        LTRIM(RTRIM(ISNULL(remarks,''))) AS remarks,
+        LTRIM(RTRIM(ISNULL(UserName,''))) AS userName
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE ${pieceConds.join(' AND ')}
+      ORDER BY Sno ASC, Pcno ASC
+    `, pieceParams),
+    executeReadOnlyQuery(`
+      SELECT TOP 50
+        refno,
+        CONVERT(varchar(10), Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(Inw_type,''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(yname,''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DCNo,''))) AS partyDcNo,
+        LTRIM(RTRIM(ISNULL(Lotno,''))) AS lotNo,
+        ISNULL(Pcno, 0) AS pcs,
+        ROUND(ISNULL(TMtr, 0), 2) AS mtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo,''))) = @td
+      ORDER BY Inwdt DESC, refno DESC
+    `, { td }),
+    executeReadOnlyQuery(`
+      SELECT
+        CONCAT(ISNULL(invid,''), CAST(INVNo AS VARCHAR(20))) AS invNoFull,
+        INVNo AS invNo,
+        CONVERT(varchar(10), INVDt, 120) AS invDate,
+        LTRIM(RTRIM(ISNULL(Inv_Mode,''))) AS invMode,
+        LTRIM(RTRIM(ISNULL(Party_Name,''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Baleno,''))) AS baleNo,
+        ISNULL(Tobale, 0) AS bales,
+        ROUND(ISNULL(Mtr, 0), 2) AS mtr,
+        ROUND(ISNULL(Rate, 0), 2) AS rate,
+        ROUND(ISNULL(Amount, 0), 2) AS amt,
+        ROUND(ISNULL(NetAmt, 0), 2) AS netAmt,
+        LTRIM(RTRIM(ISNULL(LCPI,''))) AS lcpi,
+        LTRIM(RTRIM(ISNULL(Truck_No,''))) AS truckNo
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
+      WHERE LTRIM(RTRIM(ISNULL(Designno,''))) = @td
+        AND ISNULL(cancel, 0) = 0
+      ORDER BY INVDt DESC, INVNo DESC
+    `, { td }),
+    executeReadOnlyQuery(`
+      SELECT TOP 30
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))) AS dcNoFull,
+        CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+        LTRIM(RTRIM(ISNULL(Dc_type,''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(inw_Designno,''))) AS fromDesign,
+        LTRIM(RTRIM(DesignNo)) AS toDesign,
+        COUNT(*) AS pcs,
+        ROUND(SUM(ISNULL(Mtr,0)),2) AS trfMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE LTRIM(RTRIM(ISNULL(Dc_type,''))) <> 'Mill Delivery'
+        AND LTRIM(RTRIM(ISNULL(inw_Designno,''))) <> LTRIM(RTRIM(ISNULL(DesignNo,'')))
+        AND LTRIM(RTRIM(ISNULL(inw_Designno,''))) NOT LIKE '%CDO%'
+        AND (LTRIM(RTRIM(DesignNo)) = @td OR LTRIM(RTRIM(inw_Designno)) = @td OR (@fd <> '' AND LTRIM(RTRIM(DesignNo)) = @fd))
+      GROUP BY LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))), CONVERT(varchar(10), Dcdt, 120),
+               LTRIM(RTRIM(ISNULL(Dc_type,''))), LTRIM(RTRIM(ISNULL(inw_Designno,''))), LTRIM(RTRIM(DesignNo))
+      ORDER BY trfDate DESC
+    `, { td, fd })
+  ]);
+
+  return {
+    dcNoFull: dc || (pieces[0]?.dcNoFull || ''),
+    fromDesign: fd || (pieces[0]?.fromDesign || ''),
+    toDesign: td,
+    pieces: pieces.map(p => ({ ...p, mtr: round2(p.mtr), foldMtr: round2(p.foldMtr) })),
+    inwards,
+    sales,
+    otherTransfers
+  };
+}
+
 module.exports = {
   getFinishedInwardFilterOptions,
-  getFinishedInwardData
+  getFinishedInwardData,
+  getFinishedClothTransfers,
+  getFinishedTransferDetail
 };

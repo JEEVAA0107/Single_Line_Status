@@ -116,6 +116,28 @@
 
   <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
 
+    <!-- View Mode Switcher: Finished Inward vs Final Cloth Delivery Design Transfers -> Sales -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="inline-flex flex-wrap rounded-lg border border-teal-200 bg-teal-50/60 p-0.5 text-[11px] font-bold gap-0.5">
+        <button type="button" id="fin-view-inward" onclick="FinishedTransfers.switchView('inward')"
+          class="px-3 py-1.5 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+          Finished Inward <span class="font-normal opacity-90">(Cloth_Pur_Inw)</span>
+        </button>
+        <button type="button" id="fin-view-transfers" onclick="FinishedTransfers.switchView('transfers')"
+          class="px-3 py-1.5 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+          Design Transfers → Sales <span class="font-normal opacity-80">(Cloth_Final_Dly)</span>
+          <span id="fin-trf-count-pill" class="ml-1 px-1.5 py-0.2 rounded bg-white/90 text-teal-800 text-[10px] font-extrabold">…</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">Strict Read-Only</span>
+        <button type="button" id="fin-trf-export-btn" onclick="FinishedTransfers.exportCsv()"
+          class="hidden px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap">Export CSV</button>
+      </div>
+    </section>
+
+    <div id="fin-inward-section" class="space-y-2.5">
+
     <!-- KPI Summary Strip -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
       <!-- 1. Total Cloth_Pur_Inw -->
@@ -361,6 +383,195 @@
       </div>
     </section>
 
+    </div>
+
+    <!-- DESIGN-TO-DESIGN TRANSFERS -> SALES (dbo.Cloth_Final_Dly -> dbo.Cloth_Sales) -->
+    <div id="fin-transfers-section" class="hidden space-y-2.5">
+
+      <!-- 5 Interactive KPI Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div onclick="FinishedTransfers.setSalesStatus('ALL'); FinishedTransfers.setDcType('ALL');"
+          class="bg-white rounded-xl border border-teal-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-teal-400 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-teal-800">Total Transfers</span>
+            <span id="kpi-trf-all-dcs" class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-trf-all-mtr" class="text-xl font-black text-slate-900 tabular-nums">0 m</span>
+            <span id="kpi-trf-all-rows" class="text-[10px] font-semibold text-slate-500">0 rows</span>
+          </div>
+          <div id="kpi-trf-date-range" class="mt-1.5 text-[10px] text-slate-500 truncate">Cloth_Final_Dly • —</div>
+        </div>
+
+        <div onclick="FinishedTransfers.setDcType('LOT Transfer')"
+          class="bg-white rounded-xl border border-indigo-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-400 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-indigo-800">LOT Transfer</span>
+            <span id="kpi-trf-lot-dcs" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-trf-lot-mtr" class="text-xl font-black text-indigo-900 tabular-nums">0 m</span>
+            <span id="kpi-trf-lot-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Direct Design-to-Design stock change</div>
+        </div>
+
+        <div onclick="FinishedTransfers.setDcType('Process Delivery')"
+          class="bg-white rounded-xl border border-amber-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-800">Process Delivery</span>
+            <span id="kpi-trf-proc-dcs" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-trf-proc-mtr" class="text-xl font-black text-amber-900 tabular-nums">0 m</span>
+            <span id="kpi-trf-proc-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Design changed during mill delivery</div>
+        </div>
+
+        <div onclick="FinishedTransfers.setSalesStatus('SOLD')"
+          class="bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">Sold After Transfer</span>
+            <span id="kpi-trf-sold-rows" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">0 rows</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-trf-sold-mtr" class="text-xl font-black text-emerald-800 tabular-nums">0 m</span>
+            <span id="kpi-trf-partial-rows" class="text-[10px] font-semibold text-sky-700">0 partial</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Target design billed in Cloth_Sales</div>
+        </div>
+
+        <div onclick="FinishedTransfers.setSalesStatus('UNSOLD')"
+          class="bg-white rounded-xl border border-rose-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-rose-400 transition-all">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-rose-800">Pending / Unsold</span>
+            <span id="kpi-trf-unsold-rows" class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">0 rows</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-trf-unsold-mtr" class="text-xl font-black text-rose-700 tabular-nums">0 m</span>
+            <span id="kpi-trf-targets" class="text-[10px] font-semibold text-slate-500">0 designs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">No sales invoice yet for To Design</div>
+        </div>
+      </section>
+
+      <!-- Filter Bar & Sales Status Pills -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+        <form onsubmit="FinishedTransfers.onSearch(event)"
+          class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+          <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[220px] lg:max-w-[320px] flex items-center gap-1.5">
+            <input id="trf-search" type="text" placeholder="From Design, To Design, DC #, Lot #, Party, Remarks..."
+              class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white">
+            <button type="submit" class="h-8 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer shrink-0">Search</button>
+            <button type="button" onclick="FinishedTransfers.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer shrink-0">Clear</button>
+          </div>
+
+          <select id="trf-cat" onchange="FinishedTransfers.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All Stream</option>
+            <option value="DEPL">DEPL</option>
+            <option value="MTM">MTM</option>
+          </select>
+
+          <select id="trf-dctype" onchange="FinishedTransfers.setDcType(this.value)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All DC Types</option>
+            <option value="LOT Transfer">LOT Transfer</option>
+            <option value="Process Delivery">Process Delivery</option>
+            <option value="Process Return">Process Return</option>
+            <option value="HO Transfer">HO Transfer</option>
+          </select>
+
+          <select id="trf-sort" onchange="FinishedTransfers.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="date_desc" selected>Latest Transfer First</option>
+            <option value="date_asc">Oldest Transfer First</option>
+            <option value="mtr_desc">Transfer Mtr (High → Low)</option>
+            <option value="sold_desc">Sold Mtr (High → Low)</option>
+            <option value="unsold_first">Unsold First</option>
+            <option value="design_asc">To Design (A → Z)</option>
+          </select>
+
+          <div class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+            <input id="trf-from" type="date" onchange="FinishedTransfers.loadData(1)"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+            <span class="text-[10px] text-slate-400 shrink-0">–</span>
+            <input id="trf-to" type="date" onchange="FinishedTransfers.loadData(1)"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          </div>
+
+          <button type="button" onclick="FinishedTransfers.resetAll()"
+            class="col-span-2 sm:col-span-2 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">Reset</button>
+        </form>
+
+        <div class="pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div id="trf-sales-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div class="flex items-center gap-1.5 text-[10.5px]">
+            <span id="trf-filtered-mtr" class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-bold">Total: 0 m</span>
+            <span id="trf-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 rows</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pagination -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+          <span id="trf-page-range">Showing 0 – 0 of 0 rows</span>
+          <span class="hidden sm:inline text-slate-300">|</span>
+          <label class="inline-flex items-center gap-1">
+            <span class="text-slate-500">Rows/page:</span>
+            <select id="trf-limit" onchange="FinishedTransfers.loadData(1)"
+              class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+        </div>
+        <div class="flex items-center gap-1 text-[11px] font-bold">
+          <button type="button" id="trf-btn-prev" onclick="FinishedTransfers.loadData(FinishedTransfers.page - 1)"
+            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+          <span id="trf-page-ind" class="px-2.5 py-1 rounded-md bg-teal-50 text-teal-900 border border-teal-200 tabular-nums">Page 1 / 1</span>
+          <button type="button" id="trf-btn-next" onclick="FinishedTransfers.loadData(FinishedTransfers.page + 1)"
+            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+        </div>
+      </section>
+
+      <!-- Mobile Cards -->
+      <section id="trf-mobile-cards" class="lg:hidden space-y-2.5"></section>
+
+      <!-- Desktop Table -->
+      <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs erp-table">
+            <thead class="bg-teal-50/70 border-b border-teal-200 text-[10.5px] uppercase tracking-wider text-teal-950">
+              <tr>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">DC # &amp; Date</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">Type &amp; Lot #</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">From Design → To Design</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">Party / Mill</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Trf Mtr</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap text-right">To Inward</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Design Sold (Cloth_Sales)</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">Buyer &amp; Last Sale</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">Sales Status</th>
+                <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
+              </tr>
+            </thead>
+            <tbody id="trf-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">Loading design transfers...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+          <span>Click any row to view piece details (<code class="font-mono font-bold text-slate-700">Cloth_Final_Dly</code>), inward entries, and all sales invoices (<code class="font-mono font-bold text-slate-700">Cloth_Sales</code>).</span>
+          <span class="text-[10.5px] text-slate-400">Note: Sales match is Design-No level (Domestic + Export, non-cancelled).</span>
+        </div>
+      </section>
+    </div>
+
   </main>
 
   <!-- Full 41-Column Row Inspector Modal -->
@@ -401,8 +612,9 @@
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-teal-700 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
     title="Back to Top">↑ Top</button>
 
-  <script src="/js/shared-filters.js?v=2.2"></script>
+  <script src="/js/shared-filters.js?v=2.3"></script>
   <script src="/js/finished.js?v=1.0"></script>
+  <script src="/js/finished-transfers.js?v=1.0"></script>
 </body>
 
 </html>

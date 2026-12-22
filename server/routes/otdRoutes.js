@@ -27,7 +27,9 @@ const {
 } = require('../services/greighService');
 const {
   getFinishedInwardFilterOptions,
-  getFinishedInwardData
+  getFinishedInwardData,
+  getFinishedClothTransfers,
+  getFinishedTransferDetail
 } = require('../services/finishedClothService');
 const {
   getDyeingSummary,
@@ -691,6 +693,61 @@ router.get('/finished/inward', async (req, res) => {
     res.json({ success: true, cached: result.cached, ...result.data });
   } catch (err) {
     console.error('Error fetching finished cloth inward:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 9C. Finished Cloth Design-to-Design Transfers -> Sales (Cloth_Final_Dly -> Cloth_Sales)
+router.get('/finished/transfers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
+      dcType: String(req.query.dcType || 'ALL').trim(),
+      salesStatus: String(req.query.salesStatus || 'ALL').trim(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const cacheKey = `finishedTrf:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getFinishedClothTransfers(params),
+      force
+    );
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching finished cloth transfers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 9D. Finished Cloth Transfer Drill-Down (Pieces -> Inward -> Sales Invoices)
+router.get('/finished/transfer-detail', async (req, res) => {
+  try {
+    const dcNoFull = String(req.query.dcNoFull || '').trim();
+    const fromDesign = String(req.query.fromDesign || '').trim();
+    const toDesign = String(req.query.toDesign || '').trim();
+    if (!toDesign) {
+      return res.status(400).json({ success: false, error: 'toDesign is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `finishedTrfDtl:${dcNoFull}:${fromDesign}:${toDesign}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getFinishedTransferDetail({ dcNoFull, fromDesign, toDesign }),
+      force
+    );
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching finished transfer detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
