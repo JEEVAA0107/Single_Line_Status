@@ -263,12 +263,15 @@ const FinishedTransfers = {
         <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
           ${r.exactInvoices
             ? `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10.5px] font-black">${this.esc(r.exactInvoices)}</div>
-               <div class="text-[9.5px] text-emerald-800 font-bold mt-0.5">${r.newLots ? `Lot ${this.esc(r.newLots)} • ` : ''}${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs} pcs)</div>`
+               <div class="text-[9.5px] text-emerald-800 font-bold mt-0.5">${r.newLots ? `Lot ${this.esc(r.newLots)} • ` : ''}${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs} pcs)</div>
+               ${(r.exactBales || []).length ? `<div class="text-[9.5px] font-mono text-indigo-800 font-semibold">${r.exactBales.slice(0, 2).map(b => `${this.esc(b.baleNo.split('/').pop())} (${this.fmtNum(b.totalMtr, 1)}m)`).join(', ')}${r.exactBales.length > 2 ? ` +${r.exactBales.length - 2}` : ''}</div>` : ''}`
             : (r.newLots && r.exactPackedMtr > 0
               ? `<div class="text-[10px] font-bold text-amber-800">Packed (${this.fmtMtr(r.exactPackedMtr)})</div><div class="text-[9.5px] text-slate-500">Lot ${this.esc(r.newLots)} • Not billed</div>`
-              : (r.soldMtr > 0
-                ? `<div class="text-[10px] font-bold text-slate-600">${r.invCount} inv (design)</div>`
-                : `<span class="text-rose-400 font-semibold">—</span>`))}
+              : (r.newLots
+                ? `<div class="text-[10px] font-bold text-slate-600">Lot ${this.esc(r.newLots)}</div><div class="text-[9.5px] text-rose-500 font-semibold">Not packed yet</div>`
+                : (r.soldMtr > 0
+                  ? `<div class="text-[10px] font-bold text-slate-600">${r.invCount} inv (design)</div>`
+                  : `<span class="text-rose-400 font-semibold">—</span>`)))}
         </td>
         <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
           ${r.exactInvoices
@@ -348,6 +351,30 @@ const FinishedTransfers = {
       const exactMatchedPcs = exactInvs.reduce((s, e) => s + (Number(e.matchedPcs) || 0), 0);
       const exactInvNums = new Set(exactInvs.map(e => e.invNoFull));
       const pieceTrace = d.pieceTrace || [];
+      const baleDetails = d.baleDetails || [];
+
+      const baleCompositionHtml = baleDetails.length > 0
+        ? `
+          <div class="border-t border-emerald-200 bg-indigo-50/40 p-2.5 space-y-2">
+            <div class="text-[11px] font-extrabold text-indigo-950 uppercase tracking-wide">Bale Composition (Which Bale &amp; Total Mtr Each Transferred Piece Went Into)</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+              ${baleDetails.map(b => `
+                <div class="rounded-lg border border-indigo-200 bg-white overflow-hidden">
+                  <div class="px-2.5 py-1.5 bg-indigo-50 flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-mono font-black text-indigo-950">${this.esc(b.baleNo)}</span>
+                    <span class="font-extrabold text-emerald-800 tabular-nums">Bale Total: ${this.fmtNum(b.baleTotalMtr, 2)} m (${b.baleTotalPcs} pcs)</span>
+                  </div>
+                  <div class="p-2 flex flex-wrap gap-1 text-[10px]">
+                    ${b.pieces.map(pc => `
+                      <span class="px-1.5 py-0.5 rounded border font-mono ${pc.isFromThisTransfer ? 'bg-emerald-100 border-emerald-400 text-emerald-950 font-black' : 'bg-slate-50 border-slate-200 text-slate-600'}"
+                        title="${pc.isFromThisTransfer ? 'From this transfer DC' : 'Other piece combined in same bale'}">
+                        ${this.esc(pc.pcNo)}: ${this.fmtNum(pc.pcMtr, 2)}m${pc.isFromThisTransfer ? ' ★' : ''}
+                      </span>`).join('')}
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>`
+        : '';
 
       const exactInvSummary = exactInvs.length > 0
         ? `
@@ -379,6 +406,7 @@ const FinishedTransfers = {
                 </div>
               </div>`).join('')}
           </div>
+          ${baleCompositionHtml}
           ${pieceTrace.length > 0 ? `
           <div class="border-t border-emerald-200 bg-white overflow-x-auto">
             <table class="w-full text-left text-[11px] erp-table">
@@ -386,7 +414,7 @@ const FinishedTransfers = {
                 <th class="px-2 py-1.5">Original Piece (From ${this.esc(r.fromDesign)})</th>
                 <th class="px-2 py-1.5 text-right">Mtr</th>
                 <th class="px-2 py-1.5">→ New Lot / Piece</th>
-                <th class="px-2 py-1.5">Bale #</th>
+                <th class="px-2 py-1.5">Bale # (Bale Total Mtr)</th>
                 <th class="px-2 py-1.5">GRA #</th>
                 <th class="px-2 py-1.5">Exact Invoice #</th>
                 <th class="px-2 py-1.5">Sale Date &amp; Buyer</th>
@@ -396,16 +424,36 @@ const FinishedTransfers = {
                   <td class="px-2 py-1.5 font-mono font-bold text-slate-800">${this.esc(pt.oldPcNo)}</td>
                   <td class="px-2 py-1.5 text-right font-bold tabular-nums">${this.fmtNum(pt.mtr, 2)}</td>
                   <td class="px-2 py-1.5 font-mono font-semibold text-teal-800">${pt.newPcNo ? `${this.esc(pt.newPcNo)}` : '<span class="text-slate-400">—</span>'}</td>
-                  <td class="px-2 py-1.5 font-mono">${pt.baleNo ? this.esc(pt.baleNo) : '<span class="text-slate-400">Not packed</span>'}</td>
+                  <td class="px-2 py-1.5 font-mono">${pt.baleNo ? `<b>${this.esc(pt.baleNo)}</b> <span class="text-[10px] text-indigo-700 font-bold">(${this.fmtNum(pt.baleTotalMtr, 2)}m • ${pt.baleTotalPcs}p)</span>` : '<span class="text-rose-500 font-semibold">Not packed yet</span>'}</td>
                   <td class="px-2 py-1.5 font-mono">${pt.graNo ? `#${pt.graNo}` : '—'}</td>
-                  <td class="px-2 py-1.5">${pt.invNoFull ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-mono font-black">${this.esc(pt.invNoFull)}</span>` : '<span class="text-rose-600 font-semibold">Pending</span>'}</td>
+                  <td class="px-2 py-1.5">${pt.invNoFull ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-mono font-black">${this.esc(pt.invNoFull)}</span>` : '<span class="text-rose-600 font-semibold">Not billed yet</span>'}</td>
                   <td class="px-2 py-1.5">${pt.invDate ? `${this.esc(pt.invDate)} • ${this.esc(pt.buyerName)}` : '—'}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
           </div>` : ''}
         </div>`
-        : '';
+        : (pieceTrace.some(pt => pt.newPcNo) ? `
+        <div class="rounded-xl border border-amber-300 bg-amber-50/70 overflow-hidden">
+          <div class="px-3 py-2 bg-amber-100 text-amber-950 font-extrabold text-xs">
+            Transferred Piece Tracked (${pieceTrace.filter(p => p.newPcNo).map(p => p.newPcNo).join(', ')}) — Not Packed / Billed Into Any Sales Invoice Yet
+          </div>
+          <div class="overflow-x-auto bg-white"><table class="w-full text-left text-[11px] erp-table">
+            <thead><tr>
+              <th class="px-2 py-1.5">Original Piece</th><th class="px-2 py-1.5 text-right">Mtr</th>
+              <th class="px-2 py-1.5">→ New Lot / Piece</th><th class="px-2 py-1.5">Bale # (Total Mtr)</th><th class="px-2 py-1.5">Invoice Status</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              ${pieceTrace.map(pt => `<tr>
+                <td class="px-2 py-1.5 font-mono font-bold">${this.esc(pt.oldPcNo)}</td>
+                <td class="px-2 py-1.5 text-right font-bold tabular-nums">${this.fmtNum(pt.mtr, 2)}</td>
+                <td class="px-2 py-1.5 font-mono font-semibold text-teal-800">${this.esc(pt.newPcNo || '—')}</td>
+                <td class="px-2 py-1.5 font-mono">${pt.baleNo ? `<b>${this.esc(pt.baleNo)}</b> (${this.fmtNum(pt.baleTotalMtr, 2)}m • ${pt.baleTotalPcs}p)` : '<span class="text-rose-600 font-semibold">Not packed yet</span>'}</td>
+                <td class="px-2 py-1.5 text-rose-700 font-bold">Not billed yet</td>
+              </tr>`).join('')}
+            </tbody>
+          </table></div>
+        </div>` : '');
 
       const bannerDest = exactInvs.length > 0
         ? `INV: ${exactInvs.map(e => e.invNoFull).join(', ')} (${exactMatchedPcs} pcs • ${this.fmtMtr(exactMatchedMtr)})`

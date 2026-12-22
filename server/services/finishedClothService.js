@@ -554,22 +554,44 @@ async function getFinishedClothTransfers({
   ]);
 
   // Enrich ONLY the current page's DCs with exact Transfer DC -> New Lot (Cloth_Final_Inw) -> Bale (Cloth_Packing) -> Invoice (Cloth_Sales)
+  // Fallback matches DCNo + year_id when Dlyno is blank (20/127 LOT Transfer lots have blank Dlyno).
   const exactByKey = new Map();
-  const pageDcList = Array.from(new Set(pageRows.map(r => cleanStr(r.dcNoFull)).filter(Boolean)));
-  if (pageDcList.length > 0) {
-    const CHUNK = 150;
-    for (let idx = 0; idx < pageDcList.length; idx += CHUNK) {
-      const slice = pageDcList.slice(idx, idx + CHUNK);
+  const pageDcEntries = [];
+  const seenDcKey = new Set();
+  for (const r of pageRows) {
+    const dcFull = cleanStr(r.dcNoFull);
+    const toD = cleanStr(r.toDesign);
+    const key = `${dcFull}|${toD}`;
+    if (!dcFull || !toD || seenDcKey.has(key)) continue;
+    seenDcKey.add(key);
+    pageDcEntries.push({ dcFull, dcNoStr: String(r.dcNo), toD, trfDate: r.trfDate });
+  }
+
+  if (pageDcEntries.length > 0) {
+    const CHUNK = 80;
+    for (let idx = 0; idx < pageDcEntries.length; idx += CHUNK) {
+      const slice = pageDcEntries.slice(idx, idx + CHUNK);
       const ep = {};
-      const ph = slice.map((d, j) => { ep[`ed${j}`] = d; return `@ed${j}`; }).join(',');
+      const dlyList = Array.from(new Set(slice.map(x => x.dcFull)));
+      const numList = Array.from(new Set(slice.map(x => x.dcNoStr)));
+      const tdList = Array.from(new Set(slice.map(x => x.toD)));
+      const phDly = dlyList.map((d, j) => { ep[`ed${j}`] = d; return `@ed${j}`; }).join(',');
+      const phNum = numList.map((n, j) => { ep[`en${j}`] = n; return `@en${j}`; }).join(',');
+      const phTd = tdList.map((t, j) => { ep[`et${j}`] = t; return `@et${j}`; }).join(',');
+
       const traceRows = await executeReadOnlyQuery(`
         SELECT
-          LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) AS dcNoFull,
+          LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) AS dlyNo,
+          LTRIM(RTRIM(ISNULL(fi.DCNo, ''))) AS fiDcNo,
+          LTRIM(RTRIM(ISNULL(fi.year_id, ''))) AS fiYearId,
+          LTRIM(RTRIM(ISNULL(fi.Inw_type, ''))) AS fiType,
           LTRIM(RTRIM(ISNULL(fi.DesignNo, ''))) AS toDesign,
           LTRIM(RTRIM(ISNULL(fi.Lotno, ''))) AS newLot,
           LTRIM(RTRIM(ISNULL(fi.inwpcno, ''))) AS newPcNo,
           ISNULL(fi.Mtr, 0) AS inwMtr,
           LTRIM(RTRIM(ISNULL(cp.BaleNo, ''))) AS baleNo,
+          ISNULL(cp.Total_Mtr, 0) AS baleTotalMtr,
+          ISNULL(cp.TPcno, 0) AS baleTotalPcs,
           cp.GRANo,
           CASE WHEN cs.INVNo IS NOT NULL THEN CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) ELSE '' END AS invNoFull,
           CONVERT(varchar(10), cs.INVDt, 120) AS invDate,
@@ -586,18 +608,34 @@ async function getFinishedClothTransfers({
          AND cs.Year_id = cp.year_id
          AND LTRIM(RTRIM(cs.Designno)) = LTRIM(RTRIM(fi.DesignNo))
          AND ISNULL(cs.cancel, 0) = 0
-        WHERE LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) IN (${ph})
+        WHERE LTRIM(RTRIM(ISNULL(fi.DesignNo, ''))) IN (${phTd})
           AND ISNULL(LTRIM(RTRIM(fi.Lotno)), '') <> ''
+          AND (
+            LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) IN (${phDly})
+            OR (ISNULL(LTRIM(RTRIM(fi.Dlyno)), '') = '' AND fi.Inw_type = 'LOT Transfer' AND LTRIM(RTRIM(ISNULL(fi.DCNo, ''))) IN (${phNum}))
+          )
       `, ep);
 
+      // Map rows back to slice entries (prefer exact Dlyno match, else DCNo fallback when Dlyno blank)
       for (const tr of traceRows) {
-        const key = `${cleanStr(tr.dcNoFull)}|${cleanStr(tr.toDesign)}`;
-        if (!exactByKey.has(key)) {
-          exactByKey.set(key, {
+        const trDly = cleanStr(tr.dlyNo);
+        const trDc = cleanStr(tr.fiDcNo);
+        const trTd = cleanStr(tr.toDesign);
+        let matchedKey = '';
+        if (trDly) {
+          matchedKey = `${trDly}|${trTd}`;
+        } else {
+          const hit = slice.find(s => s.toD === trTd && s.dcNoStr === trDc);
+          if (hit) matchedKey = `${hit.dcFull}|${hit.toD}`;
+        }
+        if (!matchedKey) continue;
+
+        if (!exactByKey.has(matchedKey)) {
+          exactByKey.set(matchedKey, {
             newLots: new Set(),
             invoices: new Set(),
             invoiceMtrs: new Map(),
-            bales: new Set(),
+            baleMtrs: new Map(),
             exactInvMtr: 0,
             exactInvPcs: 0,
             exactPackedMtr: 0,
@@ -607,10 +645,12 @@ async function getFinishedClothTransfers({
             exactInvMode: ''
           });
         }
-        const entry = exactByKey.get(key);
+        const entry = exactByKey.get(matchedKey);
         if (tr.newLot) entry.newLots.add(tr.newLot);
         if (tr.baleNo) {
-          entry.bales.add(tr.baleNo);
+          if (!entry.baleMtrs.has(tr.baleNo)) {
+            entry.baleMtrs.set(tr.baleNo, { baleNo: tr.baleNo, totalMtr: round2(tr.baleTotalMtr), totalPcs: Number(tr.baleTotalPcs) || 0 });
+          }
           entry.exactPackedPcs += 1;
           entry.exactPackedMtr = round2(entry.exactPackedMtr + (Number(tr.inwMtr) || 0));
         }
@@ -687,7 +727,8 @@ async function getFinishedClothTransfers({
       const exInvs = ex ? Array.from(ex.invoices) : [];
       const exInvTotalMtr = ex ? round2(Array.from(ex.invoiceMtrs.values()).reduce((a, b) => a + b, 0)) : 0;
       const exLots = ex ? Array.from(ex.newLots) : [];
-      const exBales = ex ? Array.from(ex.bales) : [];
+      const exBales = ex ? Array.from(ex.baleMtrs.values()) : [];
+      const exBaleTotalMtr = round2(exBales.reduce((a, b) => a + b.totalMtr, 0));
       return {
         dcNo: r.dcNo,
         dcNoFull: r.dcNoFull || String(r.dcNo),
@@ -726,7 +767,9 @@ async function getFinishedClothTransfers({
         exactInvDate: ex ? ex.exactInvDate : '',
         exactBuyerName: ex ? ex.exactBuyerName : '',
         exactInvMode: ex ? ex.exactInvMode : '',
-        sampleBale: exBales[0] || '',
+        sampleBale: exBales[0]?.baleNo || '',
+        exactBales: exBales,
+        exactBaleTotalMtr: exBaleTotalMtr,
         exactBaleCount: exBales.length,
         saleStatus,
         saleLabel
@@ -837,6 +880,8 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
         ROUND(ISNULL(fi.Mtr, 0), 2) AS inwMtr,
         LTRIM(RTRIM(ISNULL(cp.BaleNo,''))) AS baleNo,
         CONVERT(varchar(10), cp.BaleDt, 120) AS baleDate,
+        ROUND(ISNULL(cp.Total_Mtr, 0), 2) AS baleTotalMtr,
+        ISNULL(cp.TPcno, 0) AS baleTotalPcs,
         cp.GRANo AS graNo,
         CONVERT(varchar(10), cp.GRADt, 120) AS graDate,
         ISNULL(cp.Billed, 0) AS isBilled,
@@ -859,10 +904,62 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
        AND LTRIM(RTRIM(cs.Designno)) = LTRIM(RTRIM(fi.DesignNo))
        AND ISNULL(cs.cancel, 0) = 0
       WHERE LTRIM(RTRIM(fi.DesignNo)) = @td
-        AND LTRIM(RTRIM(ISNULL(fi.Dlyno,''))) = @dc
+        AND (
+          LTRIM(RTRIM(ISNULL(fi.Dlyno,''))) = @dc
+          OR (
+            ISNULL(LTRIM(RTRIM(fi.Dlyno)),'') = ''
+            AND fi.Inw_type = 'LOT Transfer'
+            AND LTRIM(RTRIM(ISNULL(fi.DCNo,''))) = @dcNum
+          )
+        )
       ORDER BY fi.Lotno ASC, fi.Pcno ASC
-    `, { td, dc }) : Promise.resolve([])
+    `, { td, dc, dcNum: dc.match(/(\d+)\//)?.[1] || '' }) : Promise.resolve([])
   ]);
+
+  // Fetch ALL peer pieces combined inside each matched BaleNo so user sees exact Bale composition & Total Bale Mtr!
+  const matchedBaleNos = Array.from(new Set(exactTrace.map(t => cleanStr(t.baleNo)).filter(Boolean)));
+  const baleDetailsMap = new Map();
+  if (matchedBaleNos.length > 0) {
+    const bp = { td };
+    const bph = matchedBaleNos.slice(0, 60).map((b, i) => { bp[`bn${i}`] = b; return `@bn${i}`; }).join(',');
+    const peerRows = await executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(BaleNo,''))) AS baleNo,
+        Sno,
+        LTRIM(RTRIM(ISNULL(lotno,''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Pcno,''))) AS pcNo,
+        ROUND(ISNULL(PC_Mtr, 0), 2) AS pcMtr,
+        ROUND(ISNULL(Total_Mtr, 0), 2) AS baleTotalMtr,
+        ISNULL(TPcno, 0) AS baleTotalPcs,
+        GRANo AS graNo,
+        ISNULL(Billed, 0) AS isBilled
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Packing
+      WHERE LTRIM(RTRIM(DesignNo)) = @td
+        AND LTRIM(RTRIM(ISNULL(BaleNo,''))) IN (${bph})
+      ORDER BY BaleNo ASC, Sno ASC, Pcno ASC
+    `, bp);
+
+    const trfNewPcSet = new Set(exactTrace.map(t => cleanStr(t.newPcNo)).filter(Boolean));
+    for (const pr of peerRows) {
+      if (!baleDetailsMap.has(pr.baleNo)) {
+        baleDetailsMap.set(pr.baleNo, {
+          baleNo: pr.baleNo,
+          baleTotalMtr: round2(pr.baleTotalMtr),
+          baleTotalPcs: Number(pr.baleTotalPcs) || 0,
+          graNo: pr.graNo || null,
+          isBilled: Boolean(pr.isBilled),
+          pieces: []
+        });
+      }
+      baleDetailsMap.get(pr.baleNo).pieces.push({
+        sno: pr.Sno,
+        lotNo: pr.lotNo,
+        pcNo: pr.pcNo,
+        pcMtr: round2(pr.pcMtr),
+        isFromThisTransfer: trfNewPcSet.has(pr.pcNo)
+      });
+    }
+  }
 
   // Summarize exact matched invoices for front-and-center display
   const invMap = new Map();
@@ -916,6 +1013,8 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
       newPcNo: match?.newPcNo || '',
       baleNo: match?.baleNo || '',
       baleDate: match?.baleDate || '',
+      baleTotalMtr: match ? round2(match.baleTotalMtr) : 0,
+      baleTotalPcs: match ? (Number(match.baleTotalPcs) || 0) : 0,
       graNo: match?.graNo || null,
       isBilled: Boolean(match?.isBilled),
       invNoFull: match?.invNoFull || '',
@@ -930,6 +1029,7 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
     toDesign: td,
     pieces: pieces.map(p => ({ ...p, mtr: round2(p.mtr), foldMtr: round2(p.foldMtr) })),
     exactInvoices,
+    baleDetails: Array.from(baleDetailsMap.values()),
     pieceTrace,
     exactTraceRows: exactTrace,
     inwards,
