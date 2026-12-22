@@ -56,24 +56,17 @@
           </div>
         </div>
 
-        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0"
-          aria-label="Page navigation">
-          <a href="/" onclick="YarnDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
-          <a href="/orders-status.html" onclick="YarnDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
-              class="hidden sm:inline"> Board</span></a>
-          <span
-            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-indigo-700 shadow-2xs cursor-default whitespace-nowrap">Yarn<span
-              class="hidden sm:inline"> Dept</span></span>
-          <a href="/greigh.html" onclick="YarnDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-amber-800 transition-colors whitespace-nowrap">Greigh<span
-              class="hidden sm:inline"> Section</span></a>
-          <a href="/dyeing.html" onclick="YarnDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-fuchsia-800 transition-colors whitespace-nowrap">Dyeing</a>
-          <a href="/finished.html" onclick="YarnDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-teal-800 transition-colors whitespace-nowrap">Finished<span
-              class="hidden sm:inline"> Cloth</span></a>
+        <nav class="shrink-0" aria-label="Page navigation">
+          <select id="page-nav-select" aria-label="Navigate to page"
+            onchange="if(typeof YarnDept!=='undefined'&&YarnDept.saveNavState)YarnDept.saveNavState(); window.location.href=this.value;"
+            class="h-8 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-50 text-indigo-800 px-2.5 pr-7 text-[11px] font-bold shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">
+            <option value="/">Dashboard</option>
+            <option value="/orders-status.html">Status Board</option>
+            <option value="/yarn.html" selected>Yarn Dept</option>
+            <option value="/greigh.html">Greigh Section</option>
+            <option value="/dyeing.html">Dyeing</option>
+            <option value="/finished.html">Finished Cloth</option>
+          </select>
         </nav>
       </div>
 

@@ -38,18 +38,18 @@ function classifyOrderStatus({ ordQty, sentQty, rcvQty, retQty, balQty, isOverdu
     return { status: 'COMPLETED', label: 'Completed' };
   }
   if (sentQty <= 0.01 && rcvQty <= 0.01 && retQty <= 0.01) {
-    return { status: 'NOT_SENT', label: isOverdue ? 'Not Sent (Overdue)' : 'Not Sent' };
+    return { status: 'NOT_SENT', label: isOverdue ? 'Yarn not sent (Delayed)' : 'Yarn not sent' };
   }
   if (rcvQty > 0.01 && balQty > 0.01) {
-    return { status: 'PARTIAL', label: isOverdue ? 'Partial (Overdue)' : 'Partial Recv' };
+    return { status: 'PARTIAL', label: isOverdue ? 'Partially dyed (Delayed)' : 'Partially dyed' };
   }
   if (sentQty > 0.01 && rcvQty <= 0.01) {
-    return { status: 'AT_VENDOR', label: isOverdue ? 'At Vendor (Overdue)' : 'At Vendor' };
+    return { status: 'AT_VENDOR', label: isOverdue ? 'Under dyeing (Delayed)' : 'Under dyeing' };
   }
   if (retQty > 0.01 && rcvQty <= 0.01 && balQty <= 0.01) {
-    return { status: 'COMPLETED', label: 'Returned' };
+    return { status: 'COMPLETED', label: 'Completed' };
   }
-  return { status: 'AT_VENDOR', label: 'In Progress' };
+  return { status: 'AT_VENDOR', label: 'Under dyeing' };
 }
 
 function buildOrderDateWhere(col, fromDate, toDate, params, prefix = 'd') {

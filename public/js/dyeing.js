@@ -488,11 +488,10 @@ const DyeingDept = {
     };
     const defs = [
       ['ALL', 'All Status', 'bg-slate-900 text-white', 'bg-slate-100 text-slate-700 hover:bg-slate-200'],
-      ['PENDING', 'Pending Follow-Up', 'bg-rose-700 text-white', 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'],
-      ['NOT_SENT', 'Not Sent', 'bg-slate-700 text-white', 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'],
-      ['AT_VENDOR', 'At Vendor', 'bg-amber-600 text-white', 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'],
-      ['PARTIAL', 'Partial Recv', 'bg-sky-700 text-white', 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'],
-      ['OVERDUE', 'Overdue', 'bg-red-700 text-white', 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'],
+      ['NOT_SENT', 'Yarn not sent', 'bg-slate-700 text-white', 'bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100'],
+      ['AT_VENDOR', 'Under dyeing', 'bg-amber-600 text-white', 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'],
+      ['PARTIAL', 'Partially dyed', 'bg-sky-700 text-white', 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'],
+      ['OVERDUE', 'Delayed dyeing', 'bg-red-700 text-white', 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'],
       ['COMPLETED', 'Completed', 'bg-emerald-700 text-white', 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100']
     ];
     document.getElementById('dye-status-pills').innerHTML = defs.map(([k, label, actCls, idleCls]) => `

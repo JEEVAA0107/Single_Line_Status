@@ -56,24 +56,17 @@
           </div>
         </div>
 
-        <nav class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0 overflow-x-auto max-w-full no-scrollbar"
-          aria-label="Page navigation">
-          <a href="/" onclick="DyeingDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Dashboard</a>
-          <a href="/orders-status.html" onclick="DyeingDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap">Status<span
-              class="hidden sm:inline"> Board</span></a>
-          <a href="/yarn.html" onclick="DyeingDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap">Yarn<span
-              class="hidden sm:inline"> Dept</span></a>
-          <a href="/greigh.html" onclick="DyeingDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-amber-800 transition-colors whitespace-nowrap">Greigh<span
-              class="hidden sm:inline"> Section</span></a>
-          <span
-            class="px-2 sm:px-2.5 py-1 rounded-md bg-white text-fuchsia-800 shadow-2xs cursor-default whitespace-nowrap">Dyeing</span>
-          <a href="/finished.html" onclick="DyeingDept.saveNavState()"
-            class="px-2 sm:px-2.5 py-1 rounded-md text-slate-600 hover:text-teal-800 transition-colors whitespace-nowrap">Finished<span
-              class="hidden sm:inline"> Cloth</span></a>
+        <nav class="shrink-0" aria-label="Page navigation">
+          <select id="page-nav-select" aria-label="Navigate to page"
+            onchange="if(typeof DyeingDept!=='undefined'&&DyeingDept.saveNavState)DyeingDept.saveNavState(); window.location.href=this.value;"
+            class="h-8 rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 hover:bg-fuchsia-50 text-fuchsia-900 px-2.5 pr-7 text-[11px] font-bold shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-fuchsia-500 transition-colors">
+            <option value="/">Dashboard</option>
+            <option value="/orders-status.html">Status Board</option>
+            <option value="/yarn.html">Yarn Dept</option>
+            <option value="/greigh.html">Greigh Section</option>
+            <option value="/dyeing.html" selected>Dyeing</option>
+            <option value="/finished.html">Finished Cloth</option>
+          </select>
         </nav>
       </div>
 
@@ -196,7 +189,7 @@
         <!-- 3. Ordered vs Sent -->
         <div onclick="DyeingDept.setStatusFilter('NOT_SENT')"
           class="bg-white rounded-xl border border-sky-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer select-none transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400 active:scale-[0.99]"
-          title="Click to filter orders Not Sent yet">
+          title="Click to filter Yarn not sent orders">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10.5px] font-bold uppercase tracking-wider text-sky-800">Ordered / Sent</span>
             <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold"
@@ -206,7 +199,7 @@
             <span class="text-xl font-black text-sky-900 tabular-nums" id="kpi-dye-ord-qty">0</span>
             <span class="text-[10px] font-bold text-slate-600 tabular-nums" id="kpi-dye-sent-qty">Sent: 0</span>
           </div>
-          <div class="mt-1.5 text-[10px] text-slate-500" id="kpi-dye-ord-sub">Click to view Not Sent orders</div>
+          <div class="mt-1.5 text-[10px] text-slate-500" id="kpi-dye-ord-sub">Click to view Yarn not sent orders</div>
         </div>
 
         <!-- 4. Received & Loss / Return -->
@@ -551,7 +544,7 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.3"></script>
-  <script src="/js/dyeing.js?v=1.0"></script>
+  <script src="/js/dyeing.js?v=1.1"></script>
 </body>
 
 </html>
