@@ -1,0 +1,363 @@
+/**
+ * Shared Hover-Open Dropdown & Navigation Helper
+ * - Desktop: opens smoothly on hover (zero-click) with hover-bridge gap.
+ * - Mobile / Touch: toggles cleanly on click/tap; closes on outside click or Escape.
+ * - Prefetches target HTML on page-menu hover so page switches feel instant.
+ */
+(function () {
+  const prefetched = new Set();
+
+  const PAGES = [
+    { href: '/', label: 'Overview', desc: 'Delivery KPIs, trends & stage delays', dot: 'bg-indigo-600', match: (p) => p === '/' || p === '/index.html' },
+    { href: '/orders-status.html', label: 'Order Board', desc: 'Single-line tracking sorted by days', dot: 'bg-emerald-600', match: (p) => p.includes('orders-status') || p.includes('orders-timeline') },
+    { href: '/yarn.html', label: 'Yarn Dept', desc: 'Purchase inward, BOM & dyeing balance', dot: 'bg-violet-600', match: (p) => p.includes('yarn') },
+    { href: '/greigh.html', label: 'Greigh Cloth', desc: 'Inward, checking, outward & transfers', dot: 'bg-amber-600', match: (p) => p.includes('greigh') },
+    { href: '/dyeing.html', label: 'Dyeing', desc: 'Vendor splits & follow-up status', dot: 'bg-fuchsia-600', match: (p) => p.includes('dyeing') || p.includes('dying') },
+    { href: '/finished.html', label: 'Finished Cloth', desc: 'Inward & transfers traced to sales', dot: 'bg-teal-600', match: (p) => p.includes('finished') || p.includes('cloth-pur-inw') }
+  ];
+
+  const CHEV_SVG = '<svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>';
+
+  const PRESET_LABELS = {
+    today: 'Today',
+    month: 'This Month',
+    '90d': 'Last 90 Days',
+    year: 'This Year',
+    all: 'All Dates'
+  };
+
+  function prefetchPage(href) {
+    if (!href || prefetched.has(href)) return;
+    prefetched.add(href);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+
+  function closeDdTemporarily(ddEl) {
+    if (!ddEl) return;
+    ddEl.classList.remove('is-open');
+    ddEl.classList.add('dd-closing');
+    setTimeout(() => ddEl.classList.remove('dd-closing'), 220);
+  }
+
+  function closeAll(exceptEl = null) {
+    document.querySelectorAll('.dd.is-open').forEach(el => {
+      if (el !== exceptEl) el.classList.remove('is-open');
+    });
+  }
+
+  function navigate(href, evt) {
+    if (evt) evt.preventDefault();
+    const curPath = (window.location.pathname || '/').toLowerCase();
+    if (href === '/orders-status.html' && typeof App !== 'undefined' && App.openStatusBoard) {
+      App.openStatusBoard({ preventDefault: () => {} });
+      return;
+    }
+    if (href === '/' && typeof StatusBoard !== 'undefined' && StatusBoard.goDashboard) {
+      StatusBoard.goDashboard({ preventDefault: () => {} });
+      return;
+    }
+    if (href === '/' && typeof OrderPage !== 'undefined' && OrderPage.goDashboard) {
+      OrderPage.goDashboard({ preventDefault: () => {} });
+      return;
+    }
+    if (href === '/orders-status.html' && typeof OrderPage !== 'undefined' && OrderPage.goStatusBoard) {
+      OrderPage.goStatusBoard({ preventDefault: () => {} });
+      return;
+    }
+    if (typeof StatusBoard !== 'undefined' && StatusBoard.saveBoardState && curPath.includes('orders-status')) StatusBoard.saveBoardState();
+    if (typeof YarnDept !== 'undefined' && YarnDept.saveNavState && curPath.includes('yarn')) YarnDept.saveNavState();
+    if (typeof GreighSection !== 'undefined' && GreighSection.saveNavState && curPath.includes('greigh')) GreighSection.saveNavState();
+    if (typeof DyeingDept !== 'undefined' && DyeingDept.saveNavState && (curPath.includes('dyeing') || curPath.includes('dying'))) DyeingDept.saveNavState();
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.saveNavState && curPath.includes('finished')) FinishedSection.saveNavState();
+    window.location.href = href;
+  }
+
+  function renderPageNavs() {
+    const path = (window.location.pathname || '/').toLowerCase();
+    document.querySelectorAll('[data-dd-page-nav]').forEach(host => {
+      const accent = host.getAttribute('data-accent') || 'indigo';
+      const activePage = PAGES.find(p => p.match(path)) || null;
+      const btnLabel = activePage ? activePage.label : 'Go to Page';
+      const btnClass = `dd-btn dd-btn-${accent}`;
+
+      const itemsHtml = PAGES.map(p => {
+        const isCurrent = activePage && activePage.href === p.href;
+        return `
+          <a href="${p.href}" class="dd-item dd-page-link ${isCurrent ? 'is-active' : ''}" data-nav-href="${p.href}">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full ${p.dot} mt-1.5 shrink-0"></span>
+              <span class="min-w-0">
+                <span class="block leading-tight">${p.label}</span>
+                <span class="dd-item-sub">${p.desc}</span>
+              </span>
+            </div>
+            ${isCurrent ? '<span class="text-[10px] font-extrabold text-indigo-600 shrink-0">●</span>' : ''}
+          </a>`;
+      }).join('');
+
+      host.classList.add('dd');
+      host.setAttribute('aria-label', 'Page navigation');
+      host.innerHTML = `
+        <button type="button" class="${btnClass}" data-dd-toggle aria-haspopup="menu">
+          <svg class="w-3.5 h-3.5 opacity-80 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          <span>${btnLabel}</span>
+          ${CHEV_SVG}
+        </button>
+        <div class="dd-panel dd-nav" role="menu">
+          <div class="dd-card">
+            <div class="dd-section-label">Switch Page</div>
+            ${itemsHtml}
+          </div>
+        </div>`;
+
+      host.querySelectorAll('.dd-page-link').forEach(a => {
+        a.addEventListener('mouseenter', () => prefetchPage(a.getAttribute('data-nav-href')));
+        a.addEventListener('click', (e) => {
+          closeDdTemporarily(host);
+          navigate(a.getAttribute('data-nav-href'), e);
+        });
+      });
+    });
+  }
+
+  function bindSelectMenus() {
+    document.querySelectorAll('[data-dd-select]').forEach(dd => {
+      const selId = dd.getAttribute('data-dd-select');
+      const sel = document.getElementById(selId);
+      const labelEl = dd.querySelector('[data-dd-label]');
+      const menuHost = dd.querySelector('[data-dd-menu]');
+      if (!sel || !menuHost) return;
+
+      const rebuild = () => {
+        const curVal = sel.value;
+        const opts = Array.from(sel.options);
+        menuHost.innerHTML = opts.map(opt => {
+          const shortLbl = opt.getAttribute('data-short') || opt.textContent.trim();
+          const isAct = opt.value === curVal;
+          return `<button type="button" class="dd-item ${isAct ? 'is-active' : ''}" data-dd-opt-val="${opt.value.replace(/"/g, '&quot;')}">${opt.textContent.trim()}${isAct ? '<span class="text-indigo-600 text-[10px]">✓</span>' : ''}</button>`;
+        }).join('');
+        const activeOpt = opts.find(o => o.value === curVal) || opts[0];
+        if (labelEl && activeOpt) {
+          labelEl.textContent = activeOpt.getAttribute('data-short') || activeOpt.textContent.trim();
+        }
+        menuHost.querySelectorAll('[data-dd-opt-val]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            sel.value = btn.getAttribute('data-dd-opt-val');
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            rebuild();
+            closeDdTemporarily(dd);
+          });
+        });
+      };
+
+      sel.addEventListener('change', rebuild);
+      dd._rebuildSelect = rebuild;
+      rebuild();
+    });
+  }
+
+  function syncPresetLabel(presetKey, labelEl) {
+    if (!labelEl) return;
+    labelEl.textContent = PRESET_LABELS[presetKey] || 'Custom';
+  }
+
+  function syncPresetDropdowns() {
+    document.querySelectorAll('[data-dd-preset-group]').forEach(dd => {
+      const attr = dd.getAttribute('data-dd-preset-group');
+      const labelEl = dd.querySelector('[data-dd-label]');
+      const activeClass = dd.getAttribute('data-active-class') || 'bg-indigo-600';
+
+      const refresh = () => {
+        let activeKey = '';
+        dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+          const k = btn.getAttribute(attr);
+          const isActive = btn.classList.contains('bg-indigo-600')
+            || btn.classList.contains('bg-fuchsia-700')
+            || btn.classList.contains('bg-teal-700')
+            || btn.classList.contains('is-active')
+            || btn.classList.contains('dd-preset-active-indigo')
+            || btn.classList.contains('dd-preset-active-fuchsia')
+            || btn.classList.contains('dd-preset-active-teal');
+          if (isActive) activeKey = k;
+        });
+        syncPresetLabel(activeKey, labelEl);
+      };
+
+      dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          syncPresetLabel(btn.getAttribute(attr), labelEl);
+          closeDdTemporarily(dd);
+          setTimeout(refresh, 40);
+        });
+      });
+
+      const obs = new MutationObserver(refresh);
+      dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+        obs.observe(btn, { attributes: true, attributeFilter: ['class'] });
+      });
+      refresh();
+    });
+  }
+
+  function syncScopeDropdowns() {
+    document.querySelectorAll('[data-dd-scope-group]').forEach(dd => {
+      const attr = dd.getAttribute('data-dd-scope-group');
+      const labelEl = dd.querySelector('[data-dd-label]');
+      const refresh = () => {
+        let lbl = '';
+        dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+          const isActive = btn.classList.contains('bg-violet-600')
+            || btn.classList.contains('bg-amber-600')
+            || btn.classList.contains('is-active');
+          if (isActive) lbl = btn.getAttribute('data-short') || btn.textContent.trim();
+        });
+        if (labelEl && lbl) labelEl.textContent = lbl;
+      };
+      dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+        btn.addEventListener('click', () => {
+          closeDdTemporarily(dd);
+          setTimeout(refresh, 30);
+        });
+      });
+      const obs = new MutationObserver(refresh);
+      dd.querySelectorAll(`[${attr}]`).forEach(btn => {
+        obs.observe(btn, { attributes: true, attributeFilter: ['class'] });
+      });
+      refresh();
+    });
+  }
+
+  function syncOverviewDropdowns() {
+    // Sync Division (All / DEPL / MTM) label
+    const divLabel = document.getElementById('dd-label-division');
+    const divDd = divLabel?.closest('.dd');
+    const refreshDiv = () => {
+      if (!divLabel) return;
+      const map = { 'cat-btn-all': 'All', 'cat-btn-depl': 'DEPL', 'cat-btn-mtm': 'MTM' };
+      for (const [id, text] of Object.entries(map)) {
+        const el = document.getElementById(id);
+        if (el && (el.classList.contains('active') || el.classList.contains('is-active'))) {
+          divLabel.textContent = text;
+          break;
+        }
+      }
+    };
+    if (divDd) {
+      divDd.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        closeDdTemporarily(divDd);
+        setTimeout(refreshDiv, 30);
+      }));
+      const obs = new MutationObserver(refreshDiv);
+      ['cat-btn-all', 'cat-btn-depl', 'cat-btn-mtm'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+      refreshDiv();
+    }
+
+    // Sync Order Size label
+    const sizeLabel = document.getElementById('dd-label-size');
+    const sizeDd = sizeLabel?.closest('.dd');
+    const refreshSize = () => {
+      if (!sizeLabel) return;
+      const map = { 'size-btn-all': 'All', 'size-btn-bulk': 'Bulk', 'size-btn-sample1': 'Sample 1', 'size-btn-sample2': 'Sample 2' };
+      for (const [id, text] of Object.entries(map)) {
+        const el = document.getElementById(id);
+        if (el && (el.classList.contains('bg-white') || el.classList.contains('bg-indigo-600') || el.classList.contains('bg-amber-500') || el.classList.contains('bg-emerald-600') || el.classList.contains('is-active'))) {
+          sizeLabel.textContent = text;
+          break;
+        }
+      }
+    };
+    if (sizeDd) {
+      sizeDd.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        closeDdTemporarily(sizeDd);
+        setTimeout(refreshSize, 30);
+      }));
+      const obs = new MutationObserver(refreshSize);
+      ['size-btn-all', 'size-btn-bulk', 'size-btn-sample1', 'size-btn-sample2'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+      refreshSize();
+    }
+
+    // Count active fields inside "More Filters" hover panel
+    const countBadge = document.getElementById('dd-more-filters-count');
+    const watchIds = ['filter-order-taken-by', 'filter-merchandiser', 'filter-party', 'filter-fabric'];
+    const updateCount = () => {
+      if (!countBadge) return;
+      let n = 0;
+      watchIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.value && el.value !== 'All') n++;
+      });
+      countBadge.textContent = String(n);
+      countBadge.classList.toggle('hidden', n === 0);
+    };
+    watchIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', updateCount);
+    });
+    const resetBtn = document.getElementById('btn-reset-filters');
+    if (resetBtn) resetBtn.addEventListener('click', () => setTimeout(() => {
+      updateCount();
+      refreshDiv();
+      refreshSize();
+    }, 60));
+    updateCount();
+    window._refreshOverviewDdBadges = updateCount;
+  }
+
+  function bindClickToggles() {
+    document.addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('[data-dd-toggle]');
+      if (toggleBtn) {
+        const dd = toggleBtn.closest('.dd');
+        if (!dd) return;
+        const willOpen = !dd.classList.contains('is-open');
+        closeAll(dd);
+        dd.classList.toggle('is-open', willOpen);
+        return;
+      }
+      if (!e.target.closest('.dd')) {
+        closeAll();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAll();
+    });
+  }
+
+  function refreshAll() {
+    document.querySelectorAll('[data-dd-select]').forEach(dd => {
+      if (typeof dd._rebuildSelect === 'function') dd._rebuildSelect();
+    });
+    if (typeof window._refreshOverviewDdBadges === 'function') {
+      window._refreshOverviewDdBadges();
+    }
+  }
+
+  function init() {
+    renderPageNavs();
+    bindSelectMenus();
+    syncPresetDropdowns();
+    syncScopeDropdowns();
+    syncOverviewDropdowns();
+    bindClickToggles();
+  }
+
+  window.HeaderNav = { init, refreshAll, navigate, closeAll, prefetchPage };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

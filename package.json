@@ -5,7 +5,8 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "node server/index.js"
+    "dev": "node server/index.js",
+    "check": "powershell -NoProfile -Command \"Get-ChildItem -Path 'server','public/js' -Filter '*.js' -Recurse | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit 1 } }; Write-Host 'Syntax check passed.'\""
   },
   "keywords": [],
   "author": "",

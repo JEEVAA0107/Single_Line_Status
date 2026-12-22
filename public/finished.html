@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <link rel="stylesheet" href="/css/style.css?v=3.0">
   <script>
     tailwind.config = {
       theme: {
@@ -30,85 +30,75 @@
   <!-- Top Progress Bar -->
   <div id="fin-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-teal-600 animate-pulse z-50 hidden"></div>
 
-  <!-- Header -->
+  <!-- Compact Header -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div
-        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <a href="/" onclick="FinishedSection.goBack(event)"
-            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
-            title="Back" aria-label="Back">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
-            </svg>
-          </a>
-          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
-          <div class="leading-tight min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
-              </h1>
-              <span
-                class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Finished</span>
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <a href="/" onclick="FinishedSection.goBack(event)"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-teal-800 truncate">Finished Cloth</p>
+        </div>
+        <nav data-dd-page-nav data-accent="teal"></nav>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Sort Hover Dropdown -->
+        <div class="dd" data-dd-select="fin-sort-by">
+          <select id="fin-sort-by" onchange="FinishedSection.onSortChange()" class="sr-only" aria-label="Sort finished cloth">
+            <option value="date_desc" data-short="Latest Inward" selected>Latest Inward First</option>
+            <option value="date_asc" data-short="Oldest Inward">Oldest Inward First</option>
+            <option value="mtr_desc" data-short="Highest Mtr">Inward Mtr (High → Low)</option>
+            <option value="refno_desc" data-short="Highest Ref #">Ref # (High → Low)</option>
+            <option value="design_asc" data-short="Design A-Z">Design No (A → Z)</option>
+          </select>
+          <button type="button" class="dd-btn dd-btn-teal" data-dd-toggle aria-haspopup="menu" title="Sort finished cloth records">
+            <span class="dd-prefix hidden sm:inline">Sort:</span>
+            <span data-dd-label>Latest Inward</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right dd-nav" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Sort Finished Cloth</div>
+              <div data-dd-menu class="space-y-0.5"></div>
             </div>
-            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
-              Textiles)</p>
           </div>
         </div>
 
-        <nav class="shrink-0" aria-label="Page navigation">
-          <select id="page-nav-select" aria-label="Navigate to page"
-            onchange="if(typeof FinishedSection!=='undefined'&&FinishedSection.saveNavState)FinishedSection.saveNavState(); window.location.href=this.value;"
-            class="h-8 rounded-lg border border-teal-200 bg-teal-50/70 hover:bg-teal-50 text-teal-900 px-2.5 pr-7 text-[11px] font-bold shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500 transition-colors">
-            <option value="/">Dashboard</option>
-            <option value="/orders-status.html">Status Board</option>
-            <option value="/yarn.html">Yarn Dept</option>
-            <option value="/greigh.html">Greigh Section</option>
-            <option value="/dyeing.html">Dyeing</option>
-            <option value="/finished.html" selected>Finished Cloth</option>
-          </select>
-        </nav>
-      </div>
-
-      <div
-        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
-        <!-- Sort Dropdown -->
-        <div class="flex items-center gap-1 bg-teal-50/80 border border-teal-200 rounded-lg px-2 py-1">
-          <span class="text-[10px] font-extrabold text-teal-800 uppercase whitespace-nowrap">Sort:</span>
-          <select id="fin-sort-by" onchange="FinishedSection.onSortChange()"
-            class="text-[11px] font-bold text-teal-900 bg-transparent focus:outline-none cursor-pointer max-w-[165px] sm:max-w-none">
-            <option value="date_desc" selected>Latest Inward First</option>
-            <option value="date_asc">Oldest Inward First</option>
-            <option value="mtr_desc">Inward Mtr (High → Low)</option>
-            <option value="refno_desc">Ref # (High → Low)</option>
-            <option value="design_asc">Design No (A → Z)</option>
-          </select>
-        </div>
-
-        <!-- Quick Presets (including All to view entire 40k+ table) -->
-        <div
-          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
-          <button type="button" data-fin-preset="today"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
-          <button type="button" data-fin-preset="month"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Month</button>
-          <button type="button" data-fin-preset="90d"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
-          <button type="button" data-fin-preset="year"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
-          <button type="button" data-fin-preset="all"
-            class="px-2 sm:px-2.5 py-1 rounded-md bg-teal-700 text-white font-semibold cursor-pointer text-[11px]"
-            title="Show all Cloth_Pur_Inw records across all dates">All</button>
+        <!-- Date Range Hover Dropdown -->
+        <div class="dd" data-dd-preset-group="data-fin-preset">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Choose date range">
+            <span class="dd-prefix hidden sm:inline">Period:</span>
+            <span data-dd-label>All Dates</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Date Range</div>
+              <button type="button" data-fin-preset="today" class="dd-item"><span>Today</span><span class="text-[10px] opacity-70">Current day</span></button>
+              <button type="button" data-fin-preset="month" class="dd-item"><span>This Month</span><span class="text-[10px] opacity-70">Month-to-date</span></button>
+              <button type="button" data-fin-preset="90d" class="dd-item"><span>Last 90 Days</span><span class="text-[10px] opacity-70">Rolling quarter</span></button>
+              <button type="button" data-fin-preset="year" class="dd-item"><span>This Year</span><span class="text-[10px] opacity-70">Year-to-date</span></button>
+              <button type="button" data-fin-preset="all" class="dd-item bg-teal-700 text-white font-semibold"><span>All Dates</span><span class="text-[10px] opacity-85">Full history</span></button>
+            </div>
+          </div>
         </div>
 
         <button type="button" onclick="FinishedSection.loadData({ forceRefresh: true })"
-          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Finished Cloth">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
             </path>
           </svg>
-          <span class="hidden sm:inline">Refresh</span>
+          <span class="hidden md:inline">Refresh</span>
         </button>
       </div>
     </div>
@@ -223,7 +213,7 @@
 
     <!-- Sticky Filter & Inw_type Pills Bar -->
     <section
-      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[49px] lg:z-30">
 
       <!-- Search + Dropdown Filters Row -->
       <form id="fin-search-form" onsubmit="FinishedSection.onSearchSubmit(event)"
@@ -457,7 +447,7 @@
       </section>
 
       <!-- Filter Bar & Sales Status Pills -->
-      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[49px] lg:z-30">
         <form onsubmit="FinishedTransfers.onSearch(event)"
           class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
           <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[220px] lg:max-w-[320px] flex items-center gap-1.5">
@@ -614,7 +604,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.3"></script>
-  <script src="/js/finished.js?v=1.0"></script>
+  <script src="/js/components/header-nav.js?v=1.0"></script>
+  <script src="/js/finished.js?v=1.1"></script>
   <script src="/js/finished-transfers.js?v=1.3"></script>
 </body>
 

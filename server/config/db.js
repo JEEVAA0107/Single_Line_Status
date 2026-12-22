@@ -16,8 +16,8 @@ const config = {
     requestTimeout: 20000
   },
   pool: {
-    max: 15,
-    min: 2,
+    max: 20,
+    min: 4,
     idleTimeoutMillis: 30000
   }
 };

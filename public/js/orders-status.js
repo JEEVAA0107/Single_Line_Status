@@ -245,9 +245,10 @@ const StatusBoard = {
     document.querySelectorAll('[data-board-preset]').forEach(btn => {
       const isAct = btn.dataset.boardPreset === preset;
       btn.className = isAct
-        ? 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]'
-        : 'px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]';
+        ? 'dd-item bg-indigo-600 text-white font-semibold'
+        : 'dd-item';
     });
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
 
     if (shouldFetch) {
       this.loadBoard();

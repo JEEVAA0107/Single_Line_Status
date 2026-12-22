@@ -235,3 +235,309 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
     background: white !important;
   }
 }
+
+/* =========================================================
+   Compact Header & Hover-Open Dropdown System
+   ========================================================= */
+.hdr-compact {
+  min-height: 48px;
+}
+
+.dd {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #1e293b;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.dd-btn:hover,
+.dd:hover > .dd-btn,
+.dd.is-open > .dd-btn {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.dd-btn-indigo {
+  background-color: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+.dd-btn-indigo:hover,
+.dd:hover > .dd-btn-indigo,
+.dd.is-open > .dd-btn-indigo {
+  background-color: #e0e7ff;
+  border-color: #a5b4fc;
+}
+
+.dd-btn-amber {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.dd-btn-amber:hover,
+.dd:hover > .dd-btn-amber,
+.dd.is-open > .dd-btn-amber {
+  background-color: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.dd-btn-violet {
+  background-color: #f5f3ff;
+  border-color: #ddd6fe;
+  color: #5b21b6;
+}
+.dd-btn-violet:hover,
+.dd:hover > .dd-btn-violet,
+.dd.is-open > .dd-btn-violet {
+  background-color: #ede9fe;
+  border-color: #c4b5fd;
+}
+
+.dd-btn-fuchsia {
+  background-color: #fdf4ff;
+  border-color: #f5d0fe;
+  color: #86198f;
+}
+.dd-btn-fuchsia:hover,
+.dd:hover > .dd-btn-fuchsia,
+.dd.is-open > .dd-btn-fuchsia {
+  background-color: #fae8ff;
+  border-color: #f0abfc;
+}
+
+.dd-btn-teal {
+  background-color: #f0fdfa;
+  border-color: #99f6e4;
+  color: #115e59;
+}
+.dd-btn-teal:hover,
+.dd:hover > .dd-btn-teal,
+.dd.is-open > .dd-btn-teal {
+  background-color: #ccfbf1;
+  border-color: #5eead4;
+}
+
+.dd-prefix {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.65;
+}
+
+.dd-chev {
+  width: 12px;
+  height: 12px;
+  opacity: 0.65;
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.dd:hover > .dd-btn .dd-chev,
+.dd.is-open > .dd-btn .dd-chev {
+  transform: rotate(180deg);
+}
+
+/* Invisible top padding bridges gap between trigger and panel so hover never drops */
+.dd-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  padding-top: 6px;
+  z-index: 60;
+  min-width: 195px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.dd-panel.dd-right {
+  left: auto;
+  right: 0;
+}
+
+.dd-panel.dd-nav {
+  min-width: 245px;
+}
+
+.dd-panel.dd-filters {
+  min-width: 340px;
+  max-width: calc(100vw - 24px);
+}
+
+@media (min-width: 640px) {
+  .dd-panel.dd-filters {
+    min-width: 470px;
+  }
+}
+
+.dd:hover:not(.dd-closing) > .dd-panel,
+.dd:focus-within:not(.dd-closing) > .dd-panel,
+.dd.is-open:not(.dd-closing) > .dd-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.dd-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  padding: 0.35rem;
+}
+
+.dd-section-label {
+  padding: 0.3rem 0.55rem 0.2rem;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.dd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 0.5rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  text-decoration: none;
+}
+
+.dd-item:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.dd-item.is-active,
+.dd-item.active {
+  background-color: #eef2ff;
+  color: #3730a3;
+  font-weight: 700;
+}
+
+.dd-item-sub {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.dd-item.is-active .dd-item-sub,
+.dd-item.active .dd-item-sub {
+  color: #4f46e5;
+  opacity: 0.85;
+}
+
+.dd-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 800;
+  background-color: #4f46e5;
+  color: #ffffff;
+}
+
+.dd-preset-active-indigo {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+.dd-preset-active-fuchsia {
+  background-color: #a21caf !important;
+  color: #ffffff !important;
+}
+.dd-preset-active-teal {
+  background-color: #0f766e !important;
+  color: #ffffff !important;
+}
+.dd-scope-active-violet {
+  background-color: #7c3aed !important;
+  color: #ffffff !important;
+}
+.dd-scope-active-amber {
+  background-color: #d97706 !important;
+  color: #ffffff !important;
+}
+
+/* Keep active Tailwind-colored buttons crisp even on hover inside dropdown panels */
+.dd-item.bg-indigo-600,
+.dd-item.bg-indigo-600:hover {
+  background-color: #4f46e5;
+  color: #ffffff;
+}
+.dd-item.bg-fuchsia-700,
+.dd-item.bg-fuchsia-700:hover {
+  background-color: #a21caf;
+  color: #ffffff;
+}
+.dd-item.bg-teal-600,
+.dd-item.bg-teal-600:hover,
+.dd-item.bg-teal-700,
+.dd-item.bg-teal-700:hover {
+  background-color: #0f766e;
+  color: #ffffff;
+}
+.dd-item.bg-purple-600,
+.dd-item.bg-purple-600:hover {
+  background-color: #9333ea;
+  color: #ffffff;
+}
+.dd-item.bg-violet-600,
+.dd-item.bg-violet-600:hover {
+  background-color: #7c3aed;
+  color: #ffffff;
+}
+.dd-item.bg-amber-500,
+.dd-item.bg-amber-500:hover,
+.dd-item.bg-amber-600,
+.dd-item.bg-amber-600:hover {
+  background-color: #d97706;
+  color: #ffffff;
+}
+.dd-item.bg-emerald-600,
+.dd-item.bg-emerald-600:hover {
+  background-color: #059669;
+  color: #ffffff;
+}
+.dd-item.bg-white.text-indigo-700 {
+  background-color: #eef2ff;
+  color: #3730a3;
+}

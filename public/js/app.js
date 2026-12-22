@@ -200,11 +200,12 @@ const App = {
         const el = document.getElementById(b.id);
         if (!el) return;
         el.className = (b.cat === cat)
-          ? `cat-pill active px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${b.activeBg}`
-          : 'cat-pill px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1';
+          ? `cat-pill active dd-item font-bold ${b.activeBg}`
+          : 'cat-pill dd-item';
       });
 
       this.syncDatePresetUI();
+      if (window.HeaderNav) window.HeaderNav.refreshAll();
 
       return true;
     } catch {
@@ -410,9 +411,9 @@ const App = {
       const el = document.getElementById(b.id);
       if (!el) return;
       if (category === b.cat) {
-        el.className = `cat-pill active px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0 ${b.activeBg}`;
+        el.className = `cat-pill active dd-item font-bold ${b.activeBg}`;
       } else {
-        el.className = 'cat-pill px-2.5 sm:px-3 py-1 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0';
+        el.className = 'cat-pill dd-item';
       }
     });
 
@@ -446,8 +447,8 @@ const App = {
       const el = document.getElementById(b.id);
       if (!el) return;
       el.className = cur === b.val
-        ? `px-2 py-1 rounded-md text-[11px] transition-all cursor-pointer whitespace-nowrap shrink-0 ${b.active}`
-        : 'px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer whitespace-nowrap shrink-0';
+        ? `dd-item font-bold ${b.active}`
+        : 'dd-item';
     });
   },
 
@@ -578,9 +579,9 @@ const App = {
       const el = document.getElementById(b.id);
       if (!el) return;
       if (b.cat === 'ALL') {
-        el.className = `cat-pill active px-3.5 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${b.activeBg}`;
+        el.className = `cat-pill active dd-item font-bold ${b.activeBg}`;
       } else {
-        el.className = 'cat-pill px-3.5 py-1.5 rounded-md text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-1';
+        el.className = 'cat-pill dd-item';
       }
     });
 
@@ -594,6 +595,7 @@ const App = {
 
     this.setDefaultDates('month');
     if (typeof SharedFilters !== 'undefined') SharedFilters.save(this.filters);
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
     this.fetchDashboardData();
   },
 

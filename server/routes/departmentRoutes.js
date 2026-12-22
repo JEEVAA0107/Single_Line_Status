@@ -1,0 +1,409 @@
+const express = require('express');
+const router = express.Router();
+const {
+  getYarnDepartmentSummary,
+  filterAndSortYarnOrders,
+  getDesignYarnDetail,
+  getStorePurchaseInwardDcs
+} = require('../services/yarnService');
+const {
+  getGreighSectionSummary,
+  filterAndSortGreighOrders,
+  getGreighClothRegisters,
+  getGreighClothTransfers,
+  getDesignGreighDetail
+} = require('../services/greighService');
+const {
+  getFinishedInwardFilterOptions,
+  getFinishedInwardData,
+  getFinishedClothTransfers,
+  getFinishedTransferDetail
+} = require('../services/finishedClothService');
+const {
+  getDyeingSummary,
+  filterAndSortDyeingSummary,
+  getDyeingOrderDetail,
+  getDyeingTableInventory,
+  getDyeingTableRows
+} = require('../services/dyeingService');
+const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
+const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
+
+const FILTERS_FRESH_MS = 10 * 60 * 1000;
+const FILTERS_STALE_MS = 60 * 60 * 1000;
+const DATA_FRESH_MS = 2 * 60 * 1000;
+const DATA_STALE_MS = 20 * 60 * 1000;
+
+// ---- Yarn Department ----
+router.get('/yarn/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const {
+      yarnFilter = 'ALL',
+      sortBy = 'activity_desc',
+      dateScope = 'orders',
+      limit = 300
+    } = req.query;
+    const scope = String(dateScope).toLowerCase() === 'movement' ? 'movement' : 'orders';
+    const cacheKey = `yarn:${buildDashboardKey(queryParams)}:${scope}`;
+
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getYarnDepartmentSummary({ filters: queryParams, dateScope: scope, forceRefresh: force }),
+      force
+    );
+
+    const respKey = `resp:${cacheKey}:${yarnFilter}:${sortBy}:${limit}`;
+    const entry = getOrBuildResponsePayload(respKey, result.timestamp, () => {
+      const viewPayload = filterAndSortYarnOrders(result.data, { yarnFilter, sortBy, limit });
+      return { success: true, cached: true, dateScope: scope, ...viewPayload };
+    });
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching yarn summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/yarn/design/:designNo', async (req, res) => {
+  try {
+    const id = req.params.designNo;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Design No or Order No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `yarnDesign:${String(id).trim().toLowerCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDesignYarnDetail(id), force);
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No yarn records found for ${id}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching yarn detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/yarn/purchase-inward', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const fromDate = req.query.fromDate || '';
+    const toDate = req.query.toDate || '';
+    const cacheKey = `yarnPurchaseInward:${fromDate}:${toDate}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStorePurchaseInwardDcs(fromDate, toDate), force);
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching purchase inward DCs:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Greigh Section ----
+router.get('/greigh/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const queryParams = extractFilterParams(req.query);
+    const {
+      greighFilter = 'ALL',
+      sortBy = 'activity_desc',
+      dateScope = 'movement',
+      limit = 300
+    } = req.query;
+    const scope = String(dateScope).toLowerCase() === 'orders' ? 'orders' : 'movement';
+    const cacheKey = `greigh:${buildDashboardKey(queryParams)}:${scope}`;
+
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighSectionSummary({ filters: queryParams, dateScope: scope, forceRefresh: force }),
+      force
+    );
+
+    const respKey = `resp:${cacheKey}:${greighFilter}:${sortBy}:${limit}`;
+    const entry = getOrBuildResponsePayload(respKey, result.timestamp, () => {
+      const viewPayload = filterAndSortGreighOrders(result.data, { greighFilter, sortBy, limit });
+      return { success: true, cached: true, dateScope: scope, ...viewPayload };
+    });
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching greigh summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/greigh/registers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const direction = String(req.query.direction || 'inward').toLowerCase() === 'outward' ? 'outward' : 'inward';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const designQuery = String(req.query.designQuery || req.query.designNo || req.query.orderNo || '').trim();
+    const partyName = String(req.query.partyName || '').trim();
+    const subType = String(req.query.subType || 'ALL').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim();
+    const limit = Number(req.query.limit || 400);
+
+    const cacheKey = `greighReg:${JSON.stringify({ direction, fromDate, toDate, designQuery, partyName, subType, orderCategory, limit })}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighClothRegisters({ direction, fromDate, toDate, designQuery, partyName, subType, orderCategory, limit }),
+      force
+    );
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching greigh registers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/greigh/transfers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const designQuery = String(req.query.designQuery || req.query.designNo || req.query.orderNo || '').trim();
+    const subType = String(req.query.subType || 'ALL').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim();
+    const limit = Number(req.query.limit || 400);
+
+    const cacheKey = `greighTrf:${JSON.stringify({ fromDate, toDate, designQuery, subType, orderCategory, limit })}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getGreighClothTransfers({ fromDate, toDate, designQuery, subType, orderCategory, limit }),
+      force
+    );
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching greigh design transfers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/greigh/design/:designNo', async (req, res) => {
+  try {
+    const id = req.params.designNo;
+    if (!id) {
+      return res.status(400).json({ success: false, error: 'Design No or Order No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `greighDesign:${String(id).trim().toLowerCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDesignGreighDetail(id), force);
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No greigh fabric records found for ${id}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching greigh design detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Finished Cloth & Design Transfers -> Sales ----
+router.get('/finished/filters', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('finishedFiltersAll', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFinishedInwardFilterOptions(), force);
+    const entry = getOrBuildResponsePayload('resp:finishedFiltersAll', result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth filters:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/inward', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
+      partyName: String(req.query.partyName || 'All').trim(),
+      fabricType: String(req.query.fabricType || 'All').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      inwType: String(req.query.inwType || 'ALL').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const cacheKey = `finishedInw:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedInwardData(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth inward:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/transfers', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
+      dcType: String(req.query.dcType || 'ALL').trim(),
+      salesStatus: String(req.query.salesStatus || 'ALL').trim(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const cacheKey = `finishedTrf:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedClothTransfers(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth transfers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/transfer-detail', async (req, res) => {
+  try {
+    const dcNoFull = String(req.query.dcNoFull || '').trim();
+    const fromDesign = String(req.query.fromDesign || '').trim();
+    const toDesign = String(req.query.toDesign || '').trim();
+    if (!toDesign) {
+      return res.status(400).json({ success: false, error: 'toDesign is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `finishedTrfDtl:${dcNoFull}:${fromDesign}:${toDesign}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedTransferDetail({ dcNoFull, fromDesign, toDesign }), force);
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching finished transfer detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Dyeing Department ----
+router.get('/dyeing/summary', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const mode = String(req.query.mode || 'yarn').toLowerCase() === 'cloth' ? 'cloth' : 'yarn';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const orderCategory = String(req.query.orderCategory || 'ALL').trim().toUpperCase();
+    const clothStage = String(req.query.clothStage || 'ALL').trim();
+
+    const cacheKey = `dyeing:${mode}:${fromDate}:${toDate}:${orderCategory}:${clothStage}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getDyeingSummary({ mode, fromDate, toDate, orderCategory, clothStage }),
+      force
+    );
+
+    const viewOpts = {
+      splitFilter: req.query.splitFilter || 'ALL',
+      statusFilter: req.query.statusFilter || 'ALL',
+      vendorName: req.query.vendorName || 'All',
+      merchandiser: req.query.merchandiser || 'All',
+      designQuery: req.query.designQuery || '',
+      sortBy: req.query.sortBy || 'split_desc',
+      limit: req.query.limit || 400
+    };
+    const respKey = `resp:${cacheKey}:${JSON.stringify(viewOpts)}`;
+    const entry = getOrBuildResponsePayload(respKey, result.timestamp, () => {
+      const viewPayload = filterAndSortDyeingSummary(result.data, viewOpts);
+      return { success: true, cached: true, ...viewPayload };
+    });
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching dyeing summary:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyeing/order/:designNo', async (req, res) => {
+  try {
+    const designNo = String(req.params.designNo || '').trim();
+    if (!designNo) {
+      return res.status(400).json({ success: false, error: 'Design No is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `dyeingOrder:${designNo.toLowerCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyeingOrderDetail(designNo), force);
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No dyeing records found for ${designNo}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching dyeing order detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyeing/tables', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('dyeingTableInventory', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getDyeingTableInventory(), force);
+    const entry = getOrBuildResponsePayload('resp:dyeingTableInventory', result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching dyeing table inventory:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyeing/table/:tableKey', async (req, res) => {
+  try {
+    const tableKey = String(req.params.tableKey || '').trim();
+    const params = {
+      tableKey,
+      search: String(req.query.search || '').trim(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100)
+    };
+    const force = req.query.refresh === '1';
+    const cacheKey = `dyeingTbl:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyeingTableRows(params), force);
+    res.json({ success: true, cached: result.cached, ...result.data });
+  } catch (err) {
+    console.error('Error fetching dyeing table rows:', err);
+    const status = /Invalid or unsupported/i.test(err.message) ? 400 : 500;
+    res.status(status).json({ success: false, error: err.message });
+  }
+});
+
+module.exports = router;

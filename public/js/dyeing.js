@@ -88,9 +88,10 @@ const DyeingDept = {
     document.querySelectorAll('[data-dye-preset]').forEach(btn => {
       const active = btn.dataset.dyePreset === this.preset;
       btn.className = active
-        ? 'px-2 sm:px-2.5 py-1 rounded-md bg-fuchsia-700 text-white font-semibold cursor-pointer text-[11px]'
-        : 'px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]';
+        ? 'dd-item bg-fuchsia-700 text-white font-semibold'
+        : 'dd-item';
     });
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
   },
 
   init() {
@@ -411,6 +412,7 @@ const DyeingDept = {
     this.statusFilter = 'ALL';
     this.sortBy = 'split_desc';
     document.getElementById('dye-sort-by').value = 'split_desc';
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
     this.loadSummary(false);
   },
 

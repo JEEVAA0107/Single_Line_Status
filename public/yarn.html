@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <link rel="stylesheet" href="/css/style.css?v=3.0">
   <script>
     tailwind.config = {
       theme: {
@@ -30,95 +30,94 @@
   <!-- Top Progress Bar -->
   <div id="yarn-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
 
-  <!-- Header -->
+  <!-- Compact Header -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
-      <div
-        class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <a href="/" onclick="YarnDept.goBack(event)"
-            class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
-            title="Back" aria-label="Back">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
-            </svg>
-          </a>
-          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
-          <div class="leading-tight min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd
-              </h1>
-              <span
-                class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Yarn</span>
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <a href="/" onclick="YarnDept.goBack(event)"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-violet-700 truncate">Yarn Dept</p>
+        </div>
+        <nav data-dd-page-nav data-accent="violet"></nav>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Date Basis Hover Dropdown -->
+        <div class="dd" data-dd-scope-group="data-date-scope">
+          <button type="button" class="dd-btn dd-btn-violet" data-dd-toggle aria-haspopup="menu" title="Choose whether dates filter by Order Dates or Yarn DC Movement Dates">
+            <span class="dd-prefix hidden md:inline">Dates:</span>
+            <span data-dd-label>Order Dates</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Date Basis</div>
+              <button type="button" data-date-scope="orders" data-short="Order Dates" onclick="YarnDept.setDateScope('orders')"
+                class="dd-item bg-violet-600 text-white"><span>Order Dates</span><span class="text-[10px] opacity-80">By PO date</span></button>
+              <button type="button" data-date-scope="movement" data-short="Yarn DC Dates" onclick="YarnDept.setDateScope('movement')"
+                class="dd-item"><span>Yarn DC Dates</span><span class="text-[10px] opacity-70">By delivery DC</span></button>
             </div>
-            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of
-              Textiles)</p>
           </div>
         </div>
 
-        <nav class="shrink-0" aria-label="Page navigation">
-          <select id="page-nav-select" aria-label="Navigate to page"
-            onchange="if(typeof YarnDept!=='undefined'&&YarnDept.saveNavState)YarnDept.saveNavState(); window.location.href=this.value;"
-            class="h-8 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-50 text-indigo-800 px-2.5 pr-7 text-[11px] font-bold shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">
-            <option value="/">Dashboard</option>
-            <option value="/orders-status.html">Status Board</option>
-            <option value="/yarn.html" selected>Yarn Dept</option>
-            <option value="/greigh.html">Greigh Section</option>
-            <option value="/dyeing.html">Dyeing</option>
-            <option value="/finished.html">Finished Cloth</option>
+        <!-- Sort Hover Dropdown -->
+        <div class="dd" data-dd-select="yarn-sort-by">
+          <select id="yarn-sort-by" onchange="YarnDept.onSortChange()" class="sr-only" aria-label="Sort designs">
+            <option value="activity_desc" data-short="Active First" selected>Active Yarn First</option>
+            <option value="dyeing_pending_desc" data-short="Dyeing Pending">Pending at Dyeing (High → Low)</option>
+            <option value="grey_out_desc" data-short="Greige Out">Greige Outward (High → Low)</option>
+            <option value="dyed_out_desc" data-short="Dyed Out">Dyed Outward (High → Low)</option>
+            <option value="dyed_bal_desc" data-short="Dyed Balance">Dyed Store Balance (High → Low)</option>
+            <option value="req_desc" data-short="Required Qty">Required Yarn (High → Low)</option>
+            <option value="latest_po" data-short="Latest PO">Latest Orders First</option>
           </select>
-        </nav>
-      </div>
-
-      <div
-        class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0">
-        <!-- Date Scope Switch: Orders vs Yarn DC Movement Dates -->
-        <div
-          class="inline-flex rounded-lg border border-violet-200 bg-violet-50/70 p-0.5 text-[10.5px] font-bold shrink-0"
-          title="Choose whether dates filter by Order Dates or Yarn DC Movement Dates">
-          <button type="button" data-date-scope="orders" onclick="YarnDept.setDateScope('orders')"
-            class="px-2 py-1 rounded-md bg-violet-600 text-white cursor-pointer whitespace-nowrap">Order Dates</button>
-          <button type="button" data-date-scope="movement" onclick="YarnDept.setDateScope('movement')"
-            class="px-2 py-1 rounded-md text-violet-800 hover:text-violet-950 cursor-pointer whitespace-nowrap">Yarn DC
-            Dates</button>
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Sort yarn records">
+            <span class="dd-prefix hidden sm:inline">Sort:</span>
+            <span data-dd-label>Active First</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right dd-nav" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Sort Yarn Designs</div>
+              <div data-dd-menu class="space-y-0.5"></div>
+            </div>
+          </div>
         </div>
 
-        <!-- Sort Dropdown -->
-        <div class="flex items-center gap-1 bg-indigo-50/80 border border-indigo-200 rounded-lg px-2 py-1">
-          <span class="text-[10px] font-extrabold text-indigo-800 uppercase whitespace-nowrap">Sort:</span>
-          <select id="yarn-sort-by" onchange="YarnDept.onSortChange()"
-            class="text-[11px] font-bold text-indigo-900 bg-transparent focus:outline-none cursor-pointer max-w-[155px] sm:max-w-none">
-            <option value="activity_desc" selected>Active Yarn First</option>
-            <option value="dyeing_pending_desc">Pending at Dyeing (High → Low)</option>
-            <option value="grey_out_desc">Greige Outward (High → Low)</option>
-            <option value="dyed_out_desc">Dyed Outward (High → Low)</option>
-            <option value="dyed_bal_desc">Dyed Store Balance (High → Low)</option>
-            <option value="req_desc">Required Yarn (High → Low)</option>
-            <option value="latest_po">Latest Orders First</option>
-          </select>
-        </div>
-
-        <!-- Quick Presets -->
-        <div
-          class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium text-slate-600">
-          <button type="button" data-yarn-preset="today"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Today</button>
-          <button type="button" data-yarn-preset="month"
-            class="px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]">Month</button>
-          <button type="button" data-yarn-preset="90d"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">90d</button>
-          <button type="button" data-yarn-preset="year"
-            class="px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]">Year</button>
+        <!-- Date Range Hover Dropdown -->
+        <div class="dd" data-dd-preset-group="data-yarn-preset">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Choose date range">
+            <span class="dd-prefix hidden sm:inline">Period:</span>
+            <span data-dd-label>This Month</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Date Range</div>
+              <button type="button" data-yarn-preset="today" class="dd-item"><span>Today</span><span class="text-[10px] opacity-70">Current day</span></button>
+              <button type="button" data-yarn-preset="month" class="dd-item bg-indigo-600 text-white font-semibold"><span>This Month</span><span class="text-[10px] opacity-85">Month-to-date</span></button>
+              <button type="button" data-yarn-preset="90d" class="dd-item"><span>Last 90 Days</span><span class="text-[10px] opacity-70">Rolling quarter</span></button>
+              <button type="button" data-yarn-preset="year" class="dd-item"><span>This Year</span><span class="text-[10px] opacity-70">Year-to-date</span></button>
+            </div>
+          </div>
         </div>
 
         <button type="button" onclick="YarnDept.loadData({ forceRefresh: true })"
-          class="px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs">
+          class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Yarn Dept">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
             </path>
           </svg>
-          <span class="hidden sm:inline">Refresh</span>
+          <span class="hidden md:inline">Refresh</span>
         </button>
       </div>
     </div>
@@ -224,7 +223,7 @@
 
     <!-- Static Filter & Search Bar -->
     <section
-      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[56px] lg:z-30">
+      class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[49px] lg:z-30">
       <form id="yarn-search-form" onsubmit="YarnDept.onSearchSubmit(event)"
         class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
         <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[180px] lg:max-w-[270px] flex items-center gap-1.5">
@@ -392,8 +391,9 @@
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
     title="Back to Top">↑ Top</button>
 
-  <script src="/js/shared-filters.js?v=2.2"></script>
-  <script src="/js/yarn.js?v=1.8"></script>
+  <script src="/js/shared-filters.js?v=2.3"></script>
+  <script src="/js/components/header-nav.js?v=1.0"></script>
+  <script src="/js/yarn.js?v=1.9"></script>
 </body>
 
 </html>

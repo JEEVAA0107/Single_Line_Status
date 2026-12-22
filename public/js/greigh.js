@@ -243,17 +243,18 @@ const GreighSection = {
     document.querySelectorAll('[data-greigh-preset]').forEach(btn => {
       const isAct = btn.dataset.greighPreset === active;
       btn.className = isAct
-        ? 'px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]'
-        : 'px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]';
+        ? 'dd-item bg-indigo-600 text-white font-semibold'
+        : 'dd-item';
     });
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
   },
 
   updateDateScopeButtons() {
     document.querySelectorAll('[data-greigh-scope]').forEach(btn => {
       const isAct = btn.dataset.greighScope === this.dateScope;
       btn.className = isAct
-        ? 'px-2 py-1 rounded-md bg-amber-600 text-white cursor-pointer whitespace-nowrap'
-        : 'px-2 py-1 rounded-md text-amber-900 hover:text-amber-950 cursor-pointer whitespace-nowrap';
+        ? 'dd-item bg-amber-600 text-white font-semibold'
+        : 'dd-item';
     });
   },
 

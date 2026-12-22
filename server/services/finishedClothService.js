@@ -1,5 +1,6 @@
 const { executeReadOnlyQuery } = require('../config/db');
 const { formatDate } = require('./otdService');
+const { fetchWithDedupe } = require('../utils/cache');
 
 function round2(v) {
   const n = Number(v);
@@ -476,82 +477,91 @@ async function getFinishedClothTransfers({
     )
   `;
 
-  const [summaryRows, typeRows, countRows, pageRows] = await Promise.all([
-    executeReadOnlyQuery(`
-      ${baseCteSql}
-      SELECT
-        COUNT(*) AS totalRows,
-        COUNT(DISTINCT t.dcNoFull) AS totalDcs,
-        COUNT(DISTINCT t.fromDesign) AS uniqueFromDesigns,
-        COUNT(DISTINCT t.toDesign) AS uniqueToDesigns,
-        ISNULL(SUM(t.pcs), 0) AS totalPcs,
-        ISNULL(SUM(t.trfMtr), 0) AS totalTrfMtr,
-        MIN(t.trfDate) AS minDate,
-        MAX(t.trfDate) AS maxDate,
-        SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND (ISNULL(s.soldMtr, 0) >= t.trfMtr * 0.98 OR (t.trfMtr - ISNULL(s.soldMtr, 0)) <= 1) THEN 1 ELSE 0 END) AS soldRows,
-        SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND ISNULL(s.soldMtr, 0) < t.trfMtr * 0.98 AND (t.trfMtr - ISNULL(s.soldMtr, 0)) > 1 THEN 1 ELSE 0 END) AS partialRows,
-        SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN 1 ELSE 0 END) AS unsoldRows,
-        ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 THEN t.trfMtr ELSE 0 END), 0) AS soldDesignTrfMtr,
-        ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN t.trfMtr ELSE 0 END), 0) AS unsoldDesignTrfMtr
-      FROM Trf t
-      LEFT JOIN Sal s ON s.designNo = t.toDesign
-    `, baseWhere.params),
-    executeReadOnlyQuery(`
-      ${baseCteSql}
-      SELECT
-        t.dcType,
-        COUNT(*) AS rows,
-        COUNT(DISTINCT t.dcNoFull) AS dcs,
-        ISNULL(SUM(t.pcs), 0) AS pcs,
-        ISNULL(SUM(t.trfMtr), 0) AS mtr
-      FROM Trf t
-      GROUP BY t.dcType
-      ORDER BY rows DESC
-    `, baseWhere.params),
-    executeReadOnlyQuery(`
-      ${fullCteSql}
-      SELECT COUNT(*) AS cnt, ISNULL(SUM(t.trfMtr), 0) AS mtr, ISNULL(SUM(t.pcs), 0) AS pcs
-      FROM Trf t
-      LEFT JOIN Sal s ON s.designNo = t.toDesign
-      WHERE ${salesCond}
-    `, fullWhere.params),
-    executeReadOnlyQuery(`
-      ${fullCteSql}
-      SELECT
-        t.Dcno AS dcNo,
-        t.dcNoFull,
-        t.trfDate,
-        t.dcType,
-        t.processType,
-        t.fromDesign,
-        t.toDesign,
-        t.vOrder,
-        t.partyName,
-        t.lotNo,
-        t.fabricName,
-        t.pcs,
-        t.trfMtr,
-        t.remarks,
-        t.userName,
-        t.vehicleNo,
-        ISNULL(i.inwMtr, 0) AS inwMtr,
-        ISNULL(i.inwCount, 0) AS inwCount,
-        ISNULL(s.soldMtr, 0) AS soldMtr,
-        ISNULL(s.invCount, 0) AS invCount,
-        s.firstSaleDate,
-        s.lastSaleDate,
-        ISNULL(s.saleAmt, 0) AS saleAmt,
-        ISNULL(s.saleNetAmt, 0) AS saleNetAmt,
-        s.buyerName,
-        s.invMode
-      FROM Trf t
-      LEFT JOIN Sal s ON s.designNo = t.toDesign
-      LEFT JOIN Inw i ON i.designNo = t.toDesign
-      WHERE ${salesCond}
-      ORDER BY ${orderSql}
-      OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
-    `, { ...fullWhere.params, off: offset, lim: safeLimit })
-  ]);
+  // Cache summary & DC type breakdown independently so pagination/sort/status switches skip 2 full CTE scans
+  const baseCacheKey = `finTrfBase:${JSON.stringify({ fromDate, toDate, designQuery, orderCategory })}`;
+  const basePromise = fetchWithDedupe(baseCacheKey, 2 * 60 * 1000, 20 * 60 * 1000, async () => {
+    const [sRows, tRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        ${baseCteSql}
+        SELECT
+          COUNT(*) AS totalRows,
+          COUNT(DISTINCT t.dcNoFull) AS totalDcs,
+          COUNT(DISTINCT t.fromDesign) AS uniqueFromDesigns,
+          COUNT(DISTINCT t.toDesign) AS uniqueToDesigns,
+          ISNULL(SUM(t.pcs), 0) AS totalPcs,
+          ISNULL(SUM(t.trfMtr), 0) AS totalTrfMtr,
+          MIN(t.trfDate) AS minDate,
+          MAX(t.trfDate) AS maxDate,
+          SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND (ISNULL(s.soldMtr, 0) >= t.trfMtr * 0.98 OR (t.trfMtr - ISNULL(s.soldMtr, 0)) <= 1) THEN 1 ELSE 0 END) AS soldRows,
+          SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 AND ISNULL(s.soldMtr, 0) < t.trfMtr * 0.98 AND (t.trfMtr - ISNULL(s.soldMtr, 0)) > 1 THEN 1 ELSE 0 END) AS partialRows,
+          SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN 1 ELSE 0 END) AS unsoldRows,
+          ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) > 0 THEN t.trfMtr ELSE 0 END), 0) AS soldDesignTrfMtr,
+          ISNULL(SUM(CASE WHEN ISNULL(s.soldMtr, 0) <= 0 THEN t.trfMtr ELSE 0 END), 0) AS unsoldDesignTrfMtr
+        FROM Trf t
+        LEFT JOIN Sal s ON s.designNo = t.toDesign
+      `, baseWhere.params),
+      executeReadOnlyQuery(`
+        ${baseCteSql}
+        SELECT
+          t.dcType,
+          COUNT(*) AS rows,
+          COUNT(DISTINCT t.dcNoFull) AS dcs,
+          ISNULL(SUM(t.pcs), 0) AS pcs,
+          ISNULL(SUM(t.trfMtr), 0) AS mtr
+        FROM Trf t
+        GROUP BY t.dcType
+        ORDER BY rows DESC
+      `, baseWhere.params)
+    ]);
+    return { summaryRows: sRows, typeRows: tRows };
+  });
+
+  // Single paginated query using window aggregates eliminates the separate count full-table scan
+  const pagePromise = executeReadOnlyQuery(`
+    ${fullCteSql}
+    SELECT
+      t.Dcno AS dcNo,
+      t.dcNoFull,
+      t.trfDate,
+      t.dcType,
+      t.processType,
+      t.fromDesign,
+      t.toDesign,
+      t.vOrder,
+      t.partyName,
+      t.lotNo,
+      t.fabricName,
+      t.pcs,
+      t.trfMtr,
+      t.remarks,
+      t.userName,
+      t.vehicleNo,
+      ISNULL(i.inwMtr, 0) AS inwMtr,
+      ISNULL(i.inwCount, 0) AS inwCount,
+      ISNULL(s.soldMtr, 0) AS soldMtr,
+      ISNULL(s.invCount, 0) AS invCount,
+      s.firstSaleDate,
+      s.lastSaleDate,
+      ISNULL(s.saleAmt, 0) AS saleAmt,
+      ISNULL(s.saleNetAmt, 0) AS saleNetAmt,
+      s.buyerName,
+      s.invMode,
+      COUNT(*) OVER() AS _totalMatched,
+      ISNULL(SUM(t.trfMtr) OVER(), 0) AS _totalMatchedMtr,
+      ISNULL(SUM(t.pcs) OVER(), 0) AS _totalMatchedPcs
+    FROM Trf t
+    LEFT JOIN Sal s ON s.designNo = t.toDesign
+    LEFT JOIN Inw i ON i.designNo = t.toDesign
+    WHERE ${salesCond}
+    ORDER BY ${orderSql}
+    OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+  `, { ...fullWhere.params, off: offset, lim: safeLimit });
+
+  const [baseRes, pageRows] = await Promise.all([basePromise, pagePromise]);
+  const { summaryRows, typeRows } = baseRes.data;
+  const countRows = pageRows.length > 0
+    ? [{ cnt: pageRows[0]._totalMatched, mtr: pageRows[0]._totalMatchedMtr, pcs: pageRows[0]._totalMatchedPcs }]
+    : [{ cnt: 0, mtr: 0, pcs: 0 }];
 
   // Enrich ONLY the current page's DCs with exact Transfer DC -> New Lot (Cloth_Final_Inw) -> Bale (Cloth_Packing) -> Invoice (Cloth_Sales)
   // Fallback matches DCNo + year_id when Dlyno is blank (20/127 LOT Transfer lots have blank Dlyno).

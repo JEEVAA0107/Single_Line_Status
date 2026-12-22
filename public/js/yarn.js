@@ -131,8 +131,8 @@ const YarnDept = {
     document.querySelectorAll('[data-date-scope]').forEach(btn => {
       const active = btn.dataset.dateScope === this.dateScope;
       btn.className = active
-        ? 'px-2 py-1 rounded-md bg-violet-600 text-white cursor-pointer whitespace-nowrap'
-        : 'px-2 py-1 rounded-md text-violet-800 hover:text-violet-950 cursor-pointer whitespace-nowrap';
+        ? 'dd-item bg-violet-600 text-white font-semibold'
+        : 'dd-item';
     });
   },
 
@@ -192,9 +192,10 @@ const YarnDept = {
     document.querySelectorAll('[data-yarn-preset]').forEach(btn => {
       const isAct = btn.dataset.yarnPreset === active;
       btn.className = isAct
-        ? 'px-2 sm:px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold cursor-pointer text-[11px]'
-        : 'px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]';
+        ? 'dd-item bg-indigo-600 text-white font-semibold'
+        : 'dd-item';
     });
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
   },
 
   async loadFilterOptions() {

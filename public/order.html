@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="/css/style.css?v=2.9">
+  <link rel="stylesheet" href="/css/style.css?v=3.0">
   <script>
     tailwind.config = {
       theme: {
@@ -27,71 +27,52 @@
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
 
-  <!-- Sticky Top Navigation Bar -->
-  <header class="no-print bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
-      <!-- Left: Icon Back + Brand + Unified Switcher -->
-      <div class="flex flex-wrap items-center justify-between xl:justify-start gap-2 sm:gap-2.5 w-full xl:w-auto min-w-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <button type="button" onclick="OrderPage.goBack()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors cursor-pointer flex items-center justify-center shrink-0" title="Back" aria-label="Back">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
-          </button>
-          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
-          <div class="leading-tight min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h1 class="text-xs sm:text-sm font-black text-slate-900 tracking-tight truncate">Dinesh Exports Pvt Ltd</h1>
-              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Journey</span>
-            </div>
-            <p class="text-[9.5px] sm:text-[10.5px] font-bold text-slate-500 tracking-wide truncate">(The House Of Textiles)</p>
-          </div>
+  <!-- Compact Top Navigation Bar -->
+  <header class="no-print bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 py-1.5 hdr-compact flex flex-wrap items-center justify-between gap-2">
+      <!-- Left: Back + Brand + Hover Page Switcher -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button type="button" onclick="OrderPage.goBack()" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors cursor-pointer flex items-center justify-center shrink-0" title="Back" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
+        </button>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-7 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-xs sm:text-[13px] font-black text-slate-900 tracking-tight truncate">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-slate-500 truncate">Order Journey</p>
         </div>
-
-        <nav class="shrink-0" aria-label="Page navigation">
-          <select id="page-nav-select" aria-label="Navigate to page"
-            onchange="const v=this.value; if(v==='/'&&typeof OrderPage!=='undefined'&&OrderPage.goDashboard){OrderPage.goDashboard({preventDefault:()=>{}});}else if(v==='/orders-status.html'&&typeof OrderPage!=='undefined'&&OrderPage.goStatusBoard){OrderPage.goStatusBoard({preventDefault:()=>{}});}else{window.location.href=v;}"
-            class="h-8 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-50 text-indigo-800 px-2.5 pr-7 text-[11px] font-bold shadow-2xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">
-            <option value="/" selected disabled>Navigate Page...</option>
-            <option value="/">Dashboard</option>
-            <option value="/orders-status.html">Status Board</option>
-            <option value="/yarn.html">Yarn Dept</option>
-            <option value="/greigh.html">Greigh Section</option>
-            <option value="/dyeing.html">Dyeing</option>
-            <option value="/finished.html">Finished Cloth</option>
-          </select>
-        </nav>
+        <nav data-dd-page-nav data-accent="indigo"></nav>
       </div>
 
-      <!-- Right: Quick Jump, Prev/Next Order, Cal, Copy, Print -->
-      <div class="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 w-full xl:w-auto shrink-0">
-        <!-- Quick Jump to Order # / Design -->
-        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden flex-1 sm:flex-initial min-w-[130px] max-w-[205px] h-8">
-          <input id="quick-order-jump" list="jump-design-datalist" type="text" placeholder="Order # or Design..." class="bg-transparent px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:outline-none w-full sm:w-32 md:w-36">
+      <!-- Right: Quick Jump, Prev/Next, Actions Hover Dropdown -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden h-[30px] w-36 sm:w-44">
+          <input id="quick-order-jump" list="jump-design-datalist" type="text" placeholder="Order / Design..." class="bg-transparent px-2 text-[11.5px] text-slate-800 placeholder-slate-400 focus:outline-none w-full min-w-0">
           <datalist id="jump-design-datalist"></datalist>
-          <button type="button" onclick="OrderPage.jumpToOrder()" class="h-full px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer shrink-0">
+          <button type="button" onclick="OrderPage.jumpToOrder()" class="h-full px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors cursor-pointer shrink-0">
             Go
           </button>
         </div>
 
-        <!-- Prev / Next Order Navigation -->
-        <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden h-8 shrink-0">
-          <button id="btn-prev-order" type="button" onclick="OrderPage.navigateOrder(-1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Previous Order (Left Arrow)" aria-label="Previous Order">
-            ←
-          </button>
-          <span id="order-nav-pos" class="px-2 py-1 text-[10.5px] font-bold text-slate-500 border-x border-slate-200 bg-slate-50/70">-</span>
-          <button id="btn-next-order" type="button" onclick="OrderPage.navigateOrder(1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Next Order (Right Arrow)" aria-label="Next Order">
-            →
-          </button>
+        <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden h-[30px] shrink-0">
+          <button id="btn-prev-order" type="button" onclick="OrderPage.navigateOrder(-1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Previous Order (Left Arrow)" aria-label="Previous Order">←</button>
+          <span id="order-nav-pos" class="px-1.5 py-0.5 text-[10px] font-bold text-slate-500 border-x border-slate-200 bg-slate-50/70">-</span>
+          <button id="btn-next-order" type="button" onclick="OrderPage.navigateOrder(1)" class="px-2 h-full text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors" title="Next Order (Right Arrow)" aria-label="Next Order">→</button>
         </div>
 
-        <button id="btn-add-gcal" type="button" onclick="OrderPage.addToGoogleCalendar()" class="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-colors cursor-pointer shrink-0" title="Save Target Delivery Reminder to Google Calendar">
-          + Cal
-        </button>
-        <button id="btn-copy-order-summary" type="button" onclick="OrderPage.copySummary()" class="h-8 px-2.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer shrink-0" title="Copy Order Summary">
-          Copy
-        </button>
-        <button type="button" onclick="OrderPage.printPage()" class="h-8 px-2.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer shrink-0" title="Print Order Journey">
-          Print
-        </button>
+        <div class="dd">
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu">
+            <span>Actions</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Order Tools</div>
+              <button id="btn-add-gcal" type="button" onclick="OrderPage.addToGoogleCalendar()" class="dd-item"><span>Add to Calendar</span><span class="text-[10px] opacity-65">Reminder</span></button>
+              <button id="btn-copy-order-summary" type="button" onclick="OrderPage.copySummary()" class="dd-item"><span>Copy Summary</span><span class="text-[10px] opacity-65">Clipboard</span></button>
+              <button type="button" onclick="OrderPage.printPage()" class="dd-item"><span>Print Timeline</span><span class="text-[10px] opacity-65">PDF / Paper</span></button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -118,7 +99,8 @@
     class="no-print hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
     title="Back to Top">↑ Top</button>
 
-  <script src="/js/shared-filters.js?v=2.2"></script>
+  <script src="/js/shared-filters.js?v=2.3"></script>
+  <script src="/js/components/header-nav.js?v=1.0"></script>
   <script src="/js/order-journey.js?v=3.6"></script>
 </body>
 </html>

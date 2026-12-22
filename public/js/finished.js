@@ -236,9 +236,10 @@ const FinishedSection = {
     document.querySelectorAll('[data-fin-preset]').forEach(btn => {
       const isAct = btn.dataset.finPreset === active;
       btn.className = isAct
-        ? 'px-2 sm:px-2.5 py-1 rounded-md bg-teal-700 text-white font-semibold cursor-pointer text-[11px]'
-        : 'px-2 sm:px-2.5 py-1 rounded-md hover:text-slate-900 cursor-pointer text-[11px]';
+        ? 'dd-item bg-teal-700 text-white font-semibold'
+        : 'dd-item';
     });
+    if (window.HeaderNav) window.HeaderNav.refreshAll();
   },
 
   setPreset(preset, reload = true) {
