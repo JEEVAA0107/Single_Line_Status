@@ -553,6 +553,77 @@ async function getFinishedClothTransfers({
     `, { ...fullWhere.params, off: offset, lim: safeLimit })
   ]);
 
+  // Enrich ONLY the current page's DCs with exact Transfer DC -> New Lot (Cloth_Final_Inw) -> Bale (Cloth_Packing) -> Invoice (Cloth_Sales)
+  const exactByKey = new Map();
+  const pageDcList = Array.from(new Set(pageRows.map(r => cleanStr(r.dcNoFull)).filter(Boolean)));
+  if (pageDcList.length > 0) {
+    const CHUNK = 150;
+    for (let idx = 0; idx < pageDcList.length; idx += CHUNK) {
+      const slice = pageDcList.slice(idx, idx + CHUNK);
+      const ep = {};
+      const ph = slice.map((d, j) => { ep[`ed${j}`] = d; return `@ed${j}`; }).join(',');
+      const traceRows = await executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) AS dcNoFull,
+          LTRIM(RTRIM(ISNULL(fi.DesignNo, ''))) AS toDesign,
+          LTRIM(RTRIM(ISNULL(fi.Lotno, ''))) AS newLot,
+          LTRIM(RTRIM(ISNULL(fi.inwpcno, ''))) AS newPcNo,
+          ISNULL(fi.Mtr, 0) AS inwMtr,
+          LTRIM(RTRIM(ISNULL(cp.BaleNo, ''))) AS baleNo,
+          cp.GRANo,
+          CASE WHEN cs.INVNo IS NOT NULL THEN CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) ELSE '' END AS invNoFull,
+          CONVERT(varchar(10), cs.INVDt, 120) AS invDate,
+          LTRIM(RTRIM(ISNULL(cs.Party_Name, ''))) AS buyerName,
+          LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) AS invMode
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw fi
+        LEFT JOIN Dinesh_Weaving_ERP.dbo.Cloth_Packing cp
+          ON LTRIM(RTRIM(cp.DesignNo)) = LTRIM(RTRIM(fi.DesignNo))
+         AND LTRIM(RTRIM(ISNULL(cp.lotno, ''))) = LTRIM(RTRIM(ISNULL(fi.Lotno, '')))
+         AND LTRIM(RTRIM(ISNULL(cp.Pcno, ''))) = LTRIM(RTRIM(ISNULL(fi.inwpcno, '')))
+        LEFT JOIN Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+          ON cs.GRANo = cp.GRANo
+         AND cs.Year_id = cp.year_id
+         AND LTRIM(RTRIM(cs.Designno)) = LTRIM(RTRIM(fi.DesignNo))
+         AND ISNULL(cs.cancel, 0) = 0
+        WHERE LTRIM(RTRIM(ISNULL(fi.Dlyno, ''))) IN (${ph})
+          AND ISNULL(LTRIM(RTRIM(fi.Lotno)), '') <> ''
+      `, ep);
+
+      for (const tr of traceRows) {
+        const key = `${cleanStr(tr.dcNoFull)}|${cleanStr(tr.toDesign)}`;
+        if (!exactByKey.has(key)) {
+          exactByKey.set(key, {
+            newLots: new Set(),
+            invoices: new Set(),
+            bales: new Set(),
+            exactInvMtr: 0,
+            exactInvPcs: 0,
+            exactPackedMtr: 0,
+            exactPackedPcs: 0,
+            exactInvDate: '',
+            exactBuyerName: '',
+            exactInvMode: ''
+          });
+        }
+        const entry = exactByKey.get(key);
+        if (tr.newLot) entry.newLots.add(tr.newLot);
+        if (tr.baleNo) {
+          entry.bales.add(tr.baleNo);
+          entry.exactPackedPcs += 1;
+          entry.exactPackedMtr = round2(entry.exactPackedMtr + (Number(tr.inwMtr) || 0));
+        }
+        if (tr.invNoFull) {
+          entry.invoices.add(tr.invNoFull);
+          entry.exactInvPcs += 1;
+          entry.exactInvMtr = round2(entry.exactInvMtr + (Number(tr.inwMtr) || 0));
+          if (tr.invDate && (!entry.exactInvDate || tr.invDate > entry.exactInvDate)) entry.exactInvDate = tr.invDate;
+          if (tr.buyerName) entry.exactBuyerName = tr.buyerName;
+          if (tr.invMode) entry.exactInvMode = tr.invMode;
+        }
+      }
+    }
+  }
+
   const sm = summaryRows[0] || {};
   const cnt = countRows[0] || {};
   const totalMatched = Number(cnt.cnt) || 0;
@@ -607,6 +678,10 @@ async function getFinishedClothTransfers({
         saleStatus = 'PARTIAL';
         saleLabel = 'Partial Sale';
       }
+      const ex = exactByKey.get(`${r.dcNoFull || String(r.dcNo)}|${r.toDesign}`) || null;
+      const exInvs = ex ? Array.from(ex.invoices) : [];
+      const exLots = ex ? Array.from(ex.newLots) : [];
+      const exBales = ex ? Array.from(ex.bales) : [];
       return {
         dcNo: r.dcNo,
         dcNoFull: r.dcNoFull || String(r.dcNo),
@@ -634,6 +709,18 @@ async function getFinishedClothTransfers({
         saleNetAmt: round2(r.saleNetAmt),
         buyerName: cleanStr(r.buyerName) || '-',
         invMode: cleanStr(r.invMode) || '',
+        newLots: exLots.join(', '),
+        exactInvoices: exInvs.join(', '),
+        exactInvCount: exInvs.length,
+        exactInvMtr: ex ? ex.exactInvMtr : 0,
+        exactInvPcs: ex ? ex.exactInvPcs : 0,
+        exactPackedMtr: ex ? ex.exactPackedMtr : 0,
+        exactPackedPcs: ex ? ex.exactPackedPcs : 0,
+        exactInvDate: ex ? ex.exactInvDate : '',
+        exactBuyerName: ex ? ex.exactBuyerName : '',
+        exactInvMode: ex ? ex.exactInvMode : '',
+        sampleBale: exBales[0] || '',
+        exactBaleCount: exBales.length,
         saleStatus,
         saleLabel
       };
@@ -656,7 +743,7 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
   if (dc) { pieceConds.push("LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))) = @dc"); pieceParams.dc = dc; }
   if (fd) { pieceConds.push("LTRIM(RTRIM(ISNULL(inw_Designno,''))) = @fd"); pieceParams.fd = fd; }
 
-  const [pieces, inwards, sales, otherTransfers] = await Promise.all([
+  const [pieces, inwards, sales, otherTransfers, exactTrace] = await Promise.all([
     executeReadOnlyQuery(`
       SELECT
         Sno,
@@ -731,14 +818,113 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
       GROUP BY LTRIM(RTRIM(ISNULL(Dcno_Yearid,''))), CONVERT(varchar(10), Dcdt, 120),
                LTRIM(RTRIM(ISNULL(Dc_type,''))), LTRIM(RTRIM(ISNULL(inw_Designno,''))), LTRIM(RTRIM(DesignNo))
       ORDER BY trfDate DESC
-    `, { td, fd })
+    `, { td, fd }),
+    dc ? executeReadOnlyQuery(`
+      SELECT
+        fi.refno AS inwRefNo,
+        CONVERT(varchar(10), fi.Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(fi.Inw_type,''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(fi.Lotno,''))) AS newLot,
+        LTRIM(RTRIM(ISNULL(fi.inwpcno,''))) AS newPcNo,
+        fi.Pcno AS newSno,
+        ROUND(ISNULL(fi.Mtr, 0), 2) AS inwMtr,
+        LTRIM(RTRIM(ISNULL(cp.BaleNo,''))) AS baleNo,
+        CONVERT(varchar(10), cp.BaleDt, 120) AS baleDate,
+        cp.GRANo AS graNo,
+        CONVERT(varchar(10), cp.GRADt, 120) AS graDate,
+        ISNULL(cp.Billed, 0) AS isBilled,
+        CASE WHEN cs.INVNo IS NOT NULL THEN CONCAT(ISNULL(cs.invid,''), CAST(cs.INVNo AS VARCHAR(20))) ELSE '' END AS invNoFull,
+        CONVERT(varchar(10), cs.INVDt, 120) AS invDate,
+        LTRIM(RTRIM(ISNULL(cs.Inv_Mode,''))) AS invMode,
+        LTRIM(RTRIM(ISNULL(cs.Party_Name,''))) AS buyerName,
+        ROUND(ISNULL(cs.Mtr, 0), 2) AS invTotalMtr,
+        ROUND(ISNULL(cs.Rate, 0), 2) AS rate,
+        ROUND(ISNULL(cs.NetAmt, 0), 2) AS invNetAmt,
+        LTRIM(RTRIM(ISNULL(cs.Truck_No,''))) AS truckNo
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw fi
+      LEFT JOIN Dinesh_Weaving_ERP.dbo.Cloth_Packing cp
+        ON LTRIM(RTRIM(cp.DesignNo)) = LTRIM(RTRIM(fi.DesignNo))
+       AND LTRIM(RTRIM(ISNULL(cp.lotno,''))) = LTRIM(RTRIM(ISNULL(fi.Lotno,'')))
+       AND LTRIM(RTRIM(ISNULL(cp.Pcno,''))) = LTRIM(RTRIM(ISNULL(fi.inwpcno,'')))
+      LEFT JOIN Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+        ON cs.GRANo = cp.GRANo
+       AND cs.Year_id = cp.year_id
+       AND LTRIM(RTRIM(cs.Designno)) = LTRIM(RTRIM(fi.DesignNo))
+       AND ISNULL(cs.cancel, 0) = 0
+      WHERE LTRIM(RTRIM(fi.DesignNo)) = @td
+        AND LTRIM(RTRIM(ISNULL(fi.Dlyno,''))) = @dc
+      ORDER BY fi.Lotno ASC, fi.Pcno ASC
+    `, { td, dc }) : Promise.resolve([])
   ]);
+
+  // Summarize exact matched invoices for front-and-center display
+  const invMap = new Map();
+  for (const row of exactTrace) {
+    if (!row.invNoFull) continue;
+    if (!invMap.has(row.invNoFull)) {
+      invMap.set(row.invNoFull, {
+        invNoFull: row.invNoFull,
+        invDate: row.invDate || '-',
+        invMode: row.invMode || '',
+        buyerName: row.buyerName || '-',
+        graNo: row.graNo || null,
+        rate: round2(row.rate),
+        invTotalMtr: round2(row.invTotalMtr),
+        invNetAmt: round2(row.invNetAmt),
+        truckNo: row.truckNo || '',
+        matchedPcs: 0,
+        matchedMtr: 0,
+        newLots: new Set(),
+        bales: new Set(),
+        newPieces: []
+      });
+    }
+    const e = invMap.get(row.invNoFull);
+    e.matchedPcs += 1;
+    e.matchedMtr = round2(e.matchedMtr + (Number(row.inwMtr) || 0));
+    if (row.newLot) e.newLots.add(row.newLot);
+    if (row.baleNo) e.bales.add(row.baleNo);
+    if (row.newPcNo) e.newPieces.push(row.newPcNo);
+  }
+  const exactInvoices = Array.from(invMap.values()).map(e => ({
+    ...e,
+    newLots: Array.from(e.newLots),
+    bales: Array.from(e.bales)
+  }));
+
+  // Pair old transfer pieces (Cloth_Final_Dly) with new lot/bale/invoice rows by exact meter (then fallback order)
+  const usedTrace = new Set();
+  const pieceTrace = pieces.map(p => {
+    let idx = exactTrace.findIndex((t, i) => !usedTrace.has(i) && Math.abs((Number(t.inwMtr) || 0) - (Number(p.mtr) || 0)) <= 0.05);
+    if (idx === -1 && exactTrace.length === pieces.length) {
+      idx = exactTrace.findIndex((_, i) => !usedTrace.has(i));
+    }
+    const match = idx >= 0 ? exactTrace[idx] : null;
+    if (idx >= 0) usedTrace.add(idx);
+    return {
+      oldPcNo: p.pcNo,
+      oldLotNo: p.lotNo,
+      mtr: round2(p.mtr),
+      newLot: match?.newLot || '',
+      newPcNo: match?.newPcNo || '',
+      baleNo: match?.baleNo || '',
+      baleDate: match?.baleDate || '',
+      graNo: match?.graNo || null,
+      isBilled: Boolean(match?.isBilled),
+      invNoFull: match?.invNoFull || '',
+      invDate: match?.invDate || '',
+      buyerName: match?.buyerName || ''
+    };
+  });
 
   return {
     dcNoFull: dc || (pieces[0]?.dcNoFull || ''),
     fromDesign: fd || (pieces[0]?.fromDesign || ''),
     toDesign: td,
     pieces: pieces.map(p => ({ ...p, mtr: round2(p.mtr), foldMtr: round2(p.foldMtr) })),
+    exactInvoices,
+    pieceTrace,
+    exactTraceRows: exactTrace,
     inwards,
     sales,
     otherTransfers

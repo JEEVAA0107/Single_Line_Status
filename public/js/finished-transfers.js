@@ -261,14 +261,22 @@ const FinishedTransfers = {
           ${r.inwMtr > 0 ? `${this.fmtMtr(r.inwMtr)}<div class="text-[9.5px] text-slate-400">${r.inwCount} inw</div>` : '<span class="text-slate-300">—</span>'}
         </td>
         <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
-          ${r.soldMtr > 0
-            ? `<div class="font-black text-emerald-800">${this.fmtMtr(r.soldMtr)}</div><div class="text-[9.5px] text-slate-500">${r.invCount} inv • ${this.fmtMoney(r.saleNetAmt)}</div>`
-            : `<span class="text-rose-400 font-semibold">0 m</span>`}
+          ${r.exactInvoices
+            ? `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10.5px] font-black">${this.esc(r.exactInvoices)}</div>
+               <div class="text-[9.5px] text-emerald-800 font-bold mt-0.5">${r.newLots ? `Lot ${this.esc(r.newLots)} • ` : ''}${this.fmtMtr(r.exactInvMtr)} (${r.exactInvPcs} pcs)</div>`
+            : (r.newLots && r.exactPackedMtr > 0
+              ? `<div class="text-[10px] font-bold text-amber-800">Packed (${this.fmtMtr(r.exactPackedMtr)})</div><div class="text-[9.5px] text-slate-500">Lot ${this.esc(r.newLots)} • Not billed</div>`
+              : (r.soldMtr > 0
+                ? `<div class="font-bold text-slate-700">${this.fmtMtr(r.soldMtr)}</div><div class="text-[9.5px] text-slate-400">${r.invCount} inv (design)</div>`
+                : `<span class="text-rose-400 font-semibold">0 m</span>`))}
         </td>
         <td class="px-2.5 py-2 whitespace-nowrap">
-          ${r.soldMtr > 0
-            ? `<div class="font-semibold text-slate-800 max-w-[160px] truncate" title="${this.esc(r.buyerName)}">${this.esc(r.buyerName)}</div><div class="text-[10px] text-emerald-700 font-semibold">${this.esc(r.lastSaleDate)} ${r.invMode ? `• ${this.esc(r.invMode)}` : ''}</div>`
-            : '<span class="text-slate-300">—</span>'}
+          ${r.exactInvoices
+            ? `<div class="font-semibold text-slate-900 max-w-[175px] truncate" title="${this.esc(r.exactBuyerName)}">${this.esc(r.exactBuyerName || r.buyerName)}</div>
+               <div class="text-[10px] text-emerald-700 font-bold">${this.esc(r.exactInvDate)} ${r.exactBaleCount > 0 ? `• ${r.exactBaleCount} bale${r.exactBaleCount > 1 ? 's' : ''}` : ''}</div>`
+            : (r.soldMtr > 0
+              ? `<div class="font-semibold text-slate-800 max-w-[160px] truncate" title="${this.esc(r.buyerName)}">${this.esc(r.buyerName)}</div><div class="text-[10px] text-slate-500">${this.esc(r.lastSaleDate)} ${r.invMode ? `• ${this.esc(r.invMode)}` : ''}</div>`
+              : '<span class="text-slate-300">—</span>')}
         </td>
         <td class="px-2.5 py-2 whitespace-nowrap">${this.saleBadge(r.saleStatus, r.saleLabel)}</td>
         <td class="px-2.5 py-2">
@@ -295,9 +303,14 @@ const FinishedTransfers = {
         <div class="grid grid-cols-3 gap-1 text-center text-[10.5px] bg-slate-50 rounded-lg p-1.5">
           <div><div class="text-[9px] text-slate-400 uppercase font-bold">Trf Mtr</div><div class="font-black text-teal-900">${this.fmtMtr(r.trfMtr)}</div></div>
           <div><div class="text-[9px] text-slate-400 uppercase font-bold">Inward</div><div class="font-bold text-slate-700">${this.fmtMtr(r.inwMtr)}</div></div>
-          <div><div class="text-[9px] text-slate-400 uppercase font-bold">Sold</div><div class="font-black ${r.soldMtr > 0 ? 'text-emerald-800' : 'text-rose-600'}">${this.fmtMtr(r.soldMtr)}</div></div>
+          <div><div class="text-[9px] text-slate-400 uppercase font-bold">Sold</div><div class="font-black ${r.exactInvoices || r.soldMtr > 0 ? 'text-emerald-800' : 'text-rose-600'}">${this.fmtMtr(r.exactInvoices ? r.exactInvMtr : r.soldMtr)}</div></div>
         </div>
-        ${r.soldMtr > 0 ? `<div class="text-[10px] text-emerald-800 font-semibold truncate">${this.esc(r.buyerName)} • ${this.esc(r.lastSaleDate)}</div>` : ''}
+        ${r.exactInvoices
+          ? `<div class="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-[10.5px] text-emerald-900 font-bold flex items-center justify-between gap-2">
+               <span class="font-mono">INV: ${this.esc(r.exactInvoices)}</span>
+               <span>${this.esc(r.exactInvDate)}</span>
+             </div>`
+          : (r.soldMtr > 0 ? `<div class="text-[10px] text-slate-600 font-semibold truncate">${this.esc(r.buyerName)} • ${this.esc(r.lastSaleDate)} (design)</div>` : '')}
       </div>`).join('');
   },
 
@@ -321,31 +334,89 @@ const FinishedTransfers = {
 
       const totalPiecesMtr = d.pieces.reduce((s, p) => s + (Number(p.mtr) || 0), 0);
       const totalSoldMtr = d.sales.reduce((s, x) => s + (Number(x.mtr) || 0), 0);
+      const exactInvs = d.exactInvoices || [];
+      const exactMatchedMtr = exactInvs.reduce((s, e) => s + (Number(e.matchedMtr) || 0), 0);
+      const exactMatchedPcs = exactInvs.reduce((s, e) => s + (Number(e.matchedPcs) || 0), 0);
+      const exactInvNums = new Set(exactInvs.map(e => e.invNoFull));
+      const pieceTrace = d.pieceTrace || [];
 
-      body.innerHTML = `
-        <div class="rounded-xl border border-teal-200 bg-gradient-to-r from-slate-50 via-teal-50/70 to-emerald-50/70 p-3 flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
-          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono">${this.esc(r.fromDesign)}</span>
-          <span class="text-teal-700 font-black">→ ${this.esc(r.dcNoFull)} (${this.fmtMtr(totalPiecesMtr)}) →</span>
-          <span class="px-2.5 py-1 rounded-lg bg-teal-700 text-white font-mono">${this.esc(r.toDesign)}</span>
-          <span class="text-emerald-700 font-black">→</span>
-          <span class="px-2.5 py-1 rounded-lg ${totalSoldMtr > 0 ? 'bg-emerald-600 text-white' : 'bg-rose-100 text-rose-800 border border-rose-200'}">
-            ${totalSoldMtr > 0 ? `SOLD ${this.fmtMtr(totalSoldMtr)} (${d.sales.length} inv)` : 'UNSOLD YET'}
-          </span>
-        </div>
-
-        <div class="rounded-xl border border-emerald-200 overflow-hidden">
-          <div class="px-3 py-2 bg-emerald-50 font-extrabold text-emerald-950 flex items-center justify-between">
-            <span>Sales Invoices for ${this.esc(r.toDesign)} (dbo.Cloth_Sales • Domestic + Export)</span>
-            <span>${d.sales.length} invoices • ${this.fmtMtr(totalSoldMtr)}</span>
+      const exactInvSummary = exactInvs.length > 0
+        ? `
+        <div class="rounded-xl border-2 border-emerald-500 bg-emerald-50/60 overflow-hidden shadow-sm">
+          <div class="px-3 py-2 bg-emerald-600 text-white font-black flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>✓ EXACT SALES INVOICE FOR THESE ${d.pieces.length} PCS (${this.fmtMtr(totalPiecesMtr)})</span>
+            <span>Matched: ${exactMatchedPcs} pcs • ${this.fmtMtr(exactMatchedMtr)}</span>
           </div>
-          <div class="overflow-x-auto max-h-64"><table class="w-full text-left text-[11px] erp-table">
+          <div class="p-3 space-y-2">
+            ${exactInvs.map(inv => `
+              <div class="rounded-lg bg-white border border-emerald-200 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded bg-emerald-700 text-white font-mono text-sm font-black">${this.esc(inv.invNoFull)}</span>
+                    <span class="text-xs font-bold text-slate-800">${this.esc(inv.invDate)}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">${this.esc(inv.invMode)}</span>
+                    ${inv.graNo ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">GRA #${inv.graNo}</span>` : ''}
+                  </div>
+                  <div class="text-xs font-extrabold text-slate-900">${this.esc(inv.buyerName)}</div>
+                  <div class="text-[10.5px] text-slate-600">
+                    New Lot: <span class="font-mono font-bold text-teal-800">${this.esc(inv.newLots.join(', '))}</span>
+                    ${inv.bales.length ? ` • Bales: <span class="font-mono font-bold text-slate-800">${this.esc(inv.bales.join(', '))}</span>` : ''}
+                    ${inv.truckNo ? ` • Truck: <span class="font-mono">${this.esc(inv.truckNo)}</span>` : ''}
+                  </div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-sm font-black text-emerald-800 tabular-nums">${inv.matchedPcs} pcs • ${this.fmtMtr(inv.matchedMtr)}</div>
+                  <div class="text-[10px] text-slate-500 tabular-nums">Rate: ₹${this.fmtNum(inv.rate, 2)} • Inv Total: ${this.fmtMtr(inv.invTotalMtr)} (${this.fmtMoney(inv.invNetAmt)})</div>
+                </div>
+              </div>`).join('')}
+          </div>
+          ${pieceTrace.length > 0 ? `
+          <div class="border-t border-emerald-200 bg-white overflow-x-auto">
+            <table class="w-full text-left text-[11px] erp-table">
+              <thead><tr>
+                <th class="px-2 py-1.5">Original Piece (From ${this.esc(r.fromDesign)})</th>
+                <th class="px-2 py-1.5 text-right">Mtr</th>
+                <th class="px-2 py-1.5">→ New Lot / Piece</th>
+                <th class="px-2 py-1.5">Bale #</th>
+                <th class="px-2 py-1.5">GRA #</th>
+                <th class="px-2 py-1.5">Exact Invoice #</th>
+                <th class="px-2 py-1.5">Sale Date &amp; Buyer</th>
+              </tr></thead>
+              <tbody class="divide-y divide-slate-100">
+                ${pieceTrace.map(pt => `<tr>
+                  <td class="px-2 py-1.5 font-mono font-bold text-slate-800">${this.esc(pt.oldPcNo)}</td>
+                  <td class="px-2 py-1.5 text-right font-bold tabular-nums">${this.fmtNum(pt.mtr, 2)}</td>
+                  <td class="px-2 py-1.5 font-mono font-semibold text-teal-800">${pt.newPcNo ? `${this.esc(pt.newPcNo)}` : '<span class="text-slate-400">—</span>'}</td>
+                  <td class="px-2 py-1.5 font-mono">${pt.baleNo ? this.esc(pt.baleNo) : '<span class="text-slate-400">Not packed</span>'}</td>
+                  <td class="px-2 py-1.5 font-mono">${pt.graNo ? `#${pt.graNo}` : '—'}</td>
+                  <td class="px-2 py-1.5">${pt.invNoFull ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-mono font-black">${this.esc(pt.invNoFull)}</span>` : '<span class="text-rose-600 font-semibold">Pending</span>'}</td>
+                  <td class="px-2 py-1.5">${pt.invDate ? `${this.esc(pt.invDate)} • ${this.esc(pt.buyerName)}` : '—'}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>` : ''}
+        </div>`
+        : '';
+
+      const bannerDest = exactInvs.length > 0
+        ? `INV: ${exactInvs.map(e => e.invNoFull).join(', ')} (${exactMatchedPcs} pcs • ${this.fmtMtr(exactMatchedMtr)})`
+        : (totalSoldMtr > 0 ? `DESIGN SALES ${this.fmtMtr(totalSoldMtr)} (${d.sales.length} inv)` : 'UNSOLD YET');
+
+      const otherSales = d.sales.filter(s => !exactInvNums.has(s.invNoFull));
+      const allSalesTable = `
+        <div class="rounded-xl border ${exactInvs.length > 0 ? 'border-slate-200' : 'border-emerald-200'} overflow-hidden">
+          <div class="px-3 py-2 ${exactInvs.length > 0 ? 'bg-slate-100 text-slate-800' : 'bg-emerald-50 text-emerald-950'} font-extrabold flex items-center justify-between">
+            <span>${exactInvs.length > 0 ? `Other Sales Invoices for ${this.esc(r.toDesign)}` : `Sales Invoices for ${this.esc(r.toDesign)} (dbo.Cloth_Sales • Domestic + Export)`}</span>
+            <span>${exactInvs.length > 0 ? `${otherSales.length} more` : `${d.sales.length} invoices • ${this.fmtMtr(totalSoldMtr)}`}</span>
+          </div>
+          <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[11px] erp-table">
             <thead><tr>
               <th class="px-2 py-1.5">Invoice #</th><th class="px-2 py-1.5">Date</th><th class="px-2 py-1.5">Mode</th>
               <th class="px-2 py-1.5">Buyer</th><th class="px-2 py-1.5 text-right">Bales</th><th class="px-2 py-1.5 text-right">Mtr</th>
               <th class="px-2 py-1.5 text-right">Rate</th><th class="px-2 py-1.5 text-right">Net Amt</th><th class="px-2 py-1.5">Truck</th>
             </tr></thead>
             <tbody class="divide-y divide-slate-100">
-              ${d.sales.map(s => `<tr>
+              ${(exactInvs.length > 0 ? otherSales : d.sales).map(s => `<tr>
                 <td class="px-2 py-1.5 font-mono font-bold">${this.esc(s.invNoFull)}</td>
                 <td class="px-2 py-1.5 whitespace-nowrap">${this.esc(s.invDate)}</td>
                 <td class="px-2 py-1.5">${this.esc(s.invMode)}</td>
@@ -355,10 +426,25 @@ const FinishedTransfers = {
                 <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtNum(s.rate, 2)}</td>
                 <td class="px-2 py-1.5 text-right font-bold tabular-nums">${this.fmtMoney(s.netAmt)}</td>
                 <td class="px-2 py-1.5 font-mono text-[10px]">${this.esc(s.truckNo || '-')}</td>
-              </tr>`).join('') || '<tr><td colspan="9" class="p-4 text-center text-slate-400">No sales invoices found yet for this target design.</td></tr>'}
+              </tr>`).join('') || '<tr><td colspan="9" class="p-4 text-center text-slate-400">No sales invoices found.</td></tr>'}
             </tbody>
           </table></div>
+        </div>`;
+
+      body.innerHTML = `
+        <div class="rounded-xl border border-teal-200 bg-gradient-to-r from-slate-50 via-teal-50/70 to-emerald-50/70 p-3 flex flex-wrap items-center justify-center gap-2 text-xs font-bold">
+          <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-mono">${this.esc(r.fromDesign)}</span>
+          <span class="text-teal-700 font-black">→ ${this.esc(r.dcNoFull)} (${this.fmtMtr(totalPiecesMtr)}) →</span>
+          <span class="px-2.5 py-1 rounded-lg bg-teal-700 text-white font-mono">${this.esc(r.toDesign)}</span>
+          <span class="text-emerald-700 font-black">→</span>
+          <span class="px-2.5 py-1 rounded-lg ${exactInvs.length > 0 || totalSoldMtr > 0 ? 'bg-emerald-600 text-white' : 'bg-rose-100 text-rose-800 border border-rose-200'} font-mono">
+            ${this.esc(bannerDest)}
+          </span>
         </div>
+
+        ${exactInvSummary}
+
+        ${exactInvs.length > 0 ? (otherSales.length > 0 ? `<details class="rounded-xl"><summary class="cursor-pointer text-[11px] font-bold text-slate-600 hover:text-teal-800 px-1 py-1">Show all other invoices for ${this.esc(r.toDesign)} (${otherSales.length} more • design total ${this.fmtMtr(totalSoldMtr)})</summary><div class="mt-2">${allSalesTable}</div></details>` : '') : allSalesTable}
 
         <div class="rounded-xl border border-teal-200 overflow-hidden">
           <div class="px-3 py-2 bg-teal-50 font-extrabold text-teal-950 flex items-center justify-between">
@@ -426,10 +512,11 @@ const FinishedTransfers = {
   exportCsv() {
     if (!this.rows.length) return;
     const ce = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['DCNo', 'Date', 'DCType', 'FromDesign', 'ToDesign', 'LotNo', 'Party', 'VOrder', 'Pcs', 'TransferMtr', 'ToDesignInwardMtr', 'DesignSoldMtr', 'Invoices', 'LastSaleDate', 'Buyer', 'SaleNetAmt', 'SalesStatus', 'Remarks', 'User'];
+    const headers = ['DCNo', 'Date', 'DCType', 'FromDesign', 'ToDesign', 'LotNo', 'NewTransferLot', 'ExactInvoice', 'ExactInvDate', 'ExactBuyer', 'ExactInvMtr', 'Party', 'VOrder', 'Pcs', 'TransferMtr', 'ToDesignInwardMtr', 'DesignSoldMtr', 'Invoices', 'LastSaleDate', 'Buyer', 'SaleNetAmt', 'SalesStatus', 'Remarks', 'User'];
     const lines = [headers.map(ce).join(',')];
     this.rows.forEach(r => lines.push([
-      r.dcNoFull, r.trfDate, r.dcType, r.fromDesign, r.toDesign, r.lotNo, r.partyName, r.vOrder,
+      r.dcNoFull, r.trfDate, r.dcType, r.fromDesign, r.toDesign, r.lotNo, r.newLots, r.exactInvoices,
+      r.exactInvDate, r.exactBuyerName, r.exactInvMtr, r.partyName, r.vOrder,
       r.pcs, r.trfMtr, r.inwMtr, r.soldMtr, r.invCount, r.lastSaleDate, r.buyerName, r.saleNetAmt,
       r.saleLabel, r.remarks, r.userName
     ].map(ce).join(',')));
