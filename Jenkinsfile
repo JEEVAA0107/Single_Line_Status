@@ -75,14 +75,13 @@ pipeline {
     stage('Deploy to Windows (NSSM)') {
       steps {
         withCredentials([
-          string(credentialsId: 'db-server',                  variable: 'DB_SERVER'),
-          string(credentialsId: 'db-port',                    variable: 'DB_PORT'),
-          string(credentialsId: 'db-name',                    variable: 'DB_NAME'),
-          string(credentialsId: 'db-user',                    variable: 'DB_USER'),
-          string(credentialsId: 'db-password',                variable: 'DB_PASSWORD'),
-          string(credentialsId: 'google-calendar-api-key',    variable: 'GOOGLE_CALENDAR_API_KEY'),
-          string(credentialsId: 'google-calendar-id',         variable: 'GOOGLE_CALENDAR_ID'),
-          string(credentialsId: 'google-holiday-calendar-id', variable: 'GOOGLE_HOLIDAY_CALENDAR_ID')
+          string(credentialsId: 'db-server',               variable: 'DB_SERVER'),
+          string(credentialsId: 'db_port',                 variable: 'DB_PORT'),
+          string(credentialsId: 'DB_NAME',                 variable: 'DB_NAME'),
+          string(credentialsId: 'DB_USER',                 variable: 'DB_USER'),
+          string(credentialsId: 'DB_PASSWORD',             variable: 'DB_PASSWORD'),
+          string(credentialsId: 'GOOGLE_CALENDAR_API_KEY', variable: 'GOOGLE_CALENDAR_API_KEY'),
+          string(credentialsId: 'GOOGLE_CALENDAR_ID',      variable: 'GOOGLE_CALENDAR_ID')
         ]) {
           powershell '''
             $ErrorActionPreference = 'Stop'
