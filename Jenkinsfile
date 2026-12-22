@@ -102,9 +102,35 @@ pipeline {
             $remoteStage = Join-Path $remoteTmp 'extracted'
 
             $secPass = ConvertTo-SecureString $env:WINRM_PASS -AsPlainText -Force
-            $cred = New-Object System.Management.Automation.PSCredential ($env:WINRM_USER, $secPass)
+            Write-Host "Jenkins running as: $([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)"
 
-            $session = New-PSSession -ComputerName $targetHost -Credential $cred
+            $rawUser = $env:WINRM_USER.Trim()
+            $candidates = @()
+            if ($rawUser -match '[\\@]') {
+              $candidates += $rawUser
+            } else {
+              $candidates += "win2019\$rawUser"
+              $candidates += "$targetHost\$rawUser"
+              $candidates += $rawUser
+            }
+
+            $session = $null
+            $lastErr = $null
+            foreach ($u in $candidates) {
+              try {
+                Write-Host "Trying WinRM Negotiate as '$u' -> $targetHost ..."
+                $cred = New-Object System.Management.Automation.PSCredential ($u, $secPass)
+                $session = New-PSSession -ComputerName $targetHost -Credential $cred -Authentication Negotiate -ErrorAction Stop
+                Write-Host "Connected via WinRM as '$u'!"
+                break
+              } catch {
+                $lastErr = $_
+                Write-Host "Failed as '$u': $($_.Exception.Message)"
+              }
+            }
+            if (-not $session) {
+              throw $lastErr
+            }
             try {
               # 1. Verify target directory safely before modifying anything
               Invoke-Command -Session $session -ScriptBlock {
