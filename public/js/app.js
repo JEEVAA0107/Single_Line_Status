@@ -349,7 +349,7 @@ const App = {
       const tag = (e.target && e.target.tagName) || '';
       if (e.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
         e.preventDefault();
-        document.getElementById('filter-design')?.focus();
+        (document.getElementById('filter-design') || document.getElementById('filter-order-no'))?.focus();
       }
     });
   },
@@ -580,7 +580,8 @@ const App = {
     if (takerSelect) takerSelect.value = 'All';
     document.getElementById('filter-party').value = 'All';
     document.getElementById('filter-fabric').value = 'All';
-    document.getElementById('filter-design').value = '';
+    const designEl = document.getElementById('filter-design');
+    if (designEl) designEl.value = '';
     const dtSel = document.getElementById('filter-date-type');
     if (dtSel) dtSel.value = 'both';
     this.updateOrderSizeButtons();

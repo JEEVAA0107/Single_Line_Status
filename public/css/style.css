@@ -245,7 +245,7 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
    Compact Header & Hover-Open Dropdown System
    ========================================================= */
 .hdr-compact {
-  min-height: 48px;
+  min-height: 58px;
 }
 
 .dd {
@@ -258,8 +258,8 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  height: 30px;
-  padding: 0 0.6rem;
+  height: 32px;
+  padding: 0 0.65rem;
   border-radius: 0.5rem;
   border: 1px solid #e2e8f0;
   background-color: #f8fafc;
