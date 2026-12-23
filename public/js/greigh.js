@@ -21,6 +21,9 @@ const GreighSection = {
   filters: {},
   optionsLoaded: false,
   suggestTimer: null,
+  spotlightDesign: '',
+  _orderInfoCache: {},
+  _spotlightSeq: 0,
   _loadSeq: 0,
   _regSeq: 0,
   _pendingLoads: 0,
@@ -312,14 +315,17 @@ const GreighSection = {
 
   clearSearch() {
     this.designQuery = '';
+    this.spotlightDesign = '';
     this.trfDeliveryDir = 'ALL';
     const el = document.getElementById('greigh-design-search');
     if (el) el.value = '';
+    this.renderOrderSpotlight();
     this.refreshCurrentView();
   },
 
   resetAllFilters() {
     this.designQuery = '';
+    this.spotlightDesign = '';
     this.activeFlow = 'ALL';
     this.inwSubType = 'ALL';
     this.outSubType = 'ALL';
@@ -496,6 +502,7 @@ const GreighSection = {
 
       this.renderKpis();
       this.renderFlowPills();
+      this.renderOrderSpotlight();
       if (this.viewTab === 'design') {
         this.renderDesignView();
       }
@@ -503,6 +510,9 @@ const GreighSection = {
     } catch (err) {
       if (seq !== this._loadSeq) return;
       console.error('Greigh loadSummary error:', err);
+      this.kpis = {};
+      this.counts = {};
+      this.renderOrderSpotlight();
       const tbody = document.getElementById('greigh-design-tbody');
       if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</td></tr>`;
       const mob = document.getElementById('greigh-mobile-cards');
@@ -735,6 +745,207 @@ const GreighSection = {
     return combined ? `<div class="flex flex-wrap gap-1 mt-1">${combined}</div>` : '';
   },
 
+  pickSpotlightOrder(designNo) {
+    this.spotlightDesign = String(designNo || '');
+    this.renderOrderSpotlight();
+  },
+
+  findDefaultSpotlightOrder() {
+    if (!this.orders || this.orders.length === 0) return null;
+    const q = (this.designQuery || '').trim().toLowerCase();
+    if (this.spotlightDesign) {
+      const chosen = this.orders.find(o => o.designNo === this.spotlightDesign);
+      if (chosen) return chosen;
+    }
+    if (q) {
+      const exact = this.orders.find(o => String(o.orderNo) === q || (o.designNo || '').toLowerCase() === q);
+      if (exact) return exact;
+      const numericOnly = q.replace(/[^\d]/g, '');
+      if (numericOnly) {
+        const numExact = this.orders.find(o => String(o.orderNo) === numericOnly);
+        if (numExact) return numExact;
+      }
+    }
+    return this.orders[0];
+  },
+
+  renderOtdBadge(info) {
+    if (!info || !info.orderStatus) return '';
+    const st = String(info.orderStatus).toUpperCase();
+    if (st === 'EARLY') return `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase">Early${info.orderVarianceDays ? ` (${Math.abs(info.orderVarianceDays)}d)` : ''}</span>`;
+    if (st === 'ON_TIME' || st === 'ON TIME') return `<span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-black uppercase">On Time</span>`;
+    if (st === 'DELAYED') return `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-black uppercase">Delayed${info.orderDelayDays ? ` +${info.orderDelayDays}d` : ''}</span>`;
+    if (st === 'PENDING') {
+      const rem = Number(info.orderDaysRemaining) || 0;
+      const over = info.orderDelayDays > 0;
+      return `<span class="px-2 py-0.5 rounded-md ${over ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-amber-100 text-amber-900 border-amber-200'} border text-[10px] font-black uppercase">${over ? `Overdue +${info.orderDelayDays}d` : `Pending${rem > 0 ? ` (${rem}d left)` : ''}`}</span>`;
+    }
+    return `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-black uppercase">${this.esc(info.orderStatus)}</span>`;
+  },
+
+  buildSpotlightHtml(o, info) {
+    const div = info?.orderCategory || (String(o.designNo || '').toUpperCase().startsWith('MTM') ? 'MTM' : 'DEPL');
+    const divCls = div === 'MTM' ? 'bg-fuchsia-700 text-white' : 'bg-cyan-700 text-white';
+    const orderMtrs = Number(info?.orderQty || o.orderMtrs) || 0;
+    const sizeLbl = info?.orderSize || (orderMtrs > 500 ? 'BULK' : (orderMtrs > 100 ? 'SAMPLE 2' : (orderMtrs > 0 ? 'SAMPLE 1' : '')));
+    const merch = info?.merchandiser || o.merchandiser || '-';
+    const takenBy = info?.orderTakenBy || o.orderTakenBy || '-';
+    const party = info?.partyName || o.partyName || '-';
+    const quality = info?.quality || o.quality || '';
+    const fabricType = info?.fabricType || o.fabricType || 'Grey';
+    const poDate = info?.poDate || o.poDate || '-';
+    const dueDate = info?.partyDeliveryPlan || o.targetDate || '-';
+    const delDate = info?.deliveryActualDate && info.deliveryActualDate !== '-' ? info.deliveryActualDate : '';
+    const delQty = Number(info?.deliveredQty) || 0;
+    const tolTxt = info?.tolerance > 0 && info?.qtyWithTolerance > 0 ? `±${info.tolerance}% (${this.fmtM(info.qtyWithTolerance)}m)` : '';
+    const patternStyle = [info?.pattern, info?.partyStyle].filter(x => x && x !== '-').join(' • ');
+    const stageTxt = info && Number.isFinite(Number(info.completedStagesCount))
+      ? `${info.completedStagesCount} done${info.pendingStagesCount > 0 ? ` • ${info.pendingStagesCount} pending` : ''}${info.delayedStagesCount > 0 ? ` • ${info.delayedStagesCount} delayed` : ''}`
+      : '';
+
+    const balCls = o.greighBalanceMtr > 5 ? 'text-amber-700' : (o.greighBalanceMtr < -5 ? 'text-rose-700' : 'text-emerald-700');
+    const inSrc = (o.inwardSources || []).map(s => `${s.label} ${this.fmtM(s.mtr)}m`).join(' · ');
+    const outSrc = (o.outwardTargets || []).map(s => `${s.label} ${this.fmtM(s.mtr)}m${s.processTypes?.length ? ` (${s.processTypes[0]})` : ''}`).join(' · ');
+    const inParty = (o.inwardSources?.[0]?.parties?.[0]?.name) || '';
+    const outParty = (o.outwardTargets?.[0]?.parties?.[0]?.name) || '';
+    const journeyId = o.orderNo > 0 ? o.orderNo : o.designNo;
+
+    const multiPicker = this.orders.length > 1
+      ? `<div class="px-3 py-1.5 bg-slate-50/90 border-t border-amber-200/70 flex items-center gap-1.5 overflow-x-auto text-[10.5px]">
+          <span class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 shrink-0">${this.orders.length} Matched:</span>
+          ${this.orders.slice(0, 12).map(m => {
+            const act = m.designNo === o.designNo;
+            return `<button type="button" onclick="GreighSection.pickSpotlightOrder('${this.escAttr(m.designNo)}')"
+              class="px-2 py-0.5 rounded-md border font-bold whitespace-nowrap cursor-pointer transition-colors ${act ? 'bg-slate-900 text-white border-slate-900' : 'bg-white hover:bg-amber-50 text-slate-700 border-slate-200'}">
+              ${m.orderNo > 0 ? `#${m.orderNo} • ` : ''}${this.esc(m.designNo)}${m.merchandiser && m.merchandiser !== '-' ? ` (${this.esc(m.merchandiser)})` : ''}
+            </button>`;
+          }).join('')}
+          ${this.orders.length > 12 ? `<span class="text-[10px] text-slate-400 shrink-0">+${this.orders.length - 12} more</span>` : ''}
+        </div>`
+      : '';
+
+    return `
+      <div class="bg-white rounded-xl border border-amber-300 shadow-sm overflow-hidden">
+        <!-- Spotlight Header -->
+        <div class="px-3.5 py-2 bg-gradient-to-r from-amber-50 via-white to-indigo-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded text-[9.5px] font-black uppercase tracking-wider ${divCls}">${this.esc(div)}</span>
+            ${o.orderNo > 0 ? `<span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-black tabular-nums">#${o.orderNo}</span>` : ''}
+            <span class="text-sm sm:text-base font-black text-slate-900 tracking-tight">${this.esc(o.designNo)}</span>
+            ${sizeLbl ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9.5px] font-extrabold uppercase">${this.esc(sizeLbl)}</span>` : ''}
+            ${this.flowBadgeHtml(o)}
+            ${this.renderOtdBadge(info)}
+            ${stageTxt ? `<span class="hidden md:inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9.5px] font-bold">${this.esc(stageTxt)}</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="GreighSection.openDesignModal('${this.escAttr(o.designNo)}')"
+              class="h-7 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer">
+              All DCs (${o.inwDcCount + o.outDcCount})
+            </button>
+            ${o.orderNo > 0 ? `<a href="/order/${encodeURIComponent(journeyId)}" onclick="GreighSection.saveNavState()"
+              class="h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center">
+              Order Journey →
+            </a>` : ''}
+            <button type="button" onclick="GreighSection.clearSearch()"
+              class="h-7 px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold cursor-pointer" title="Clear order search">✕</button>
+          </div>
+        </div>
+
+        <!-- Key Order Details Grid -->
+        <div class="p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
+          <div class="rounded-lg bg-indigo-50/80 border border-indigo-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-indigo-600">Merchandiser</div>
+            <div class="text-[13px] font-black text-indigo-950 truncate mt-0.5" title="${this.esc(merch)}">${this.esc(merch)}</div>
+            <div class="text-[10px] text-indigo-800/80 font-semibold truncate">Order By: <b class="text-indigo-950">${this.esc(takenBy)}</b></div>
+          </div>
+
+          <div class="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500">Buyer / Party</div>
+            <div class="text-xs font-black text-slate-900 truncate mt-0.5" title="${this.esc(party)}">${this.esc(party)}</div>
+            <div class="text-[10px] text-slate-600 font-semibold truncate">${this.esc(fabricType)}${patternStyle ? ` • ${this.esc(patternStyle)}` : ''}</div>
+          </div>
+
+          <div class="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500">Order Qty &amp; Dispatch</div>
+            <div class="text-[13px] font-black text-slate-900 tabular-nums mt-0.5">${this.fmtM(orderMtrs)} m</div>
+            <div class="text-[10px] text-slate-600 truncate" title="${this.esc(tolTxt)}">
+              ${delQty > 0 ? `Dispatched: <b class="text-emerald-800">${this.fmtM(delQty)} m</b>` : (tolTxt || 'Not dispatched yet')}
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500">PO → Due Dates</div>
+            <div class="text-[11px] font-bold text-slate-900 mt-0.5 truncate">PO: ${this.esc(poDate)}</div>
+            <div class="text-[10px] font-semibold ${delDate ? 'text-emerald-800' : 'text-amber-800'} truncate">
+              Due: ${this.esc(dueDate)}${delDate ? ` • Del: ${this.esc(delDate)}` : ''}
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-emerald-50/70 border border-emerald-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700">Greigh Inward &amp; OK</div>
+            <div class="text-[13px] font-black text-emerald-900 tabular-nums mt-0.5">${this.fmtM(o.totalInwardMtr)} m <span class="text-[10px] font-bold text-cyan-800">(${o.inwDcCount} DC)</span></div>
+            <div class="text-[10px] text-emerald-800 truncate" title="${this.esc([inSrc, inParty].filter(Boolean).join(' • '))}">
+              OK: <b>${this.fmtM(o.okMtr)} m</b>${o.lastInwardDate && o.lastInwardDate !== '-' ? ` • ${this.esc(o.lastInwardDate)}` : ''}
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-violet-50/70 border border-violet-200 px-2.5 py-2">
+            <div class="text-[9.5px] font-extrabold uppercase tracking-wider text-violet-700">Outward &amp; Balance</div>
+            <div class="text-[13px] font-black text-indigo-900 tabular-nums mt-0.5">${this.fmtM(o.totalOutwardMtr)} m <span class="text-[10px] font-bold ${balCls}">(Bal ${this.fmtM(o.greighBalanceMtr)})</span></div>
+            <div class="text-[10px] text-violet-800 truncate" title="${this.esc([outSrc, outParty].filter(Boolean).join(' • '))}">
+              ${outParty ? this.esc(outParty) : (o.lastOutwardDate && o.lastOutwardDate !== '-' ? `Last: ${this.esc(o.lastOutwardDate)}` : 'No outward yet')}
+            </div>
+          </div>
+        </div>
+
+        ${(quality || inParty || outParty || (o.designTransfersIn?.length || 0) > 0 || (o.designTransfersOut?.length || 0) > 0) ? `
+          <div class="px-3.5 py-1.5 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-600">
+            ${quality ? `<span><b class="text-slate-800">Quality:</b> ${this.esc(quality)}</span>` : ''}
+            ${inParty ? `<span><b class="text-emerald-800">From:</b> ${this.esc(inParty)}</span>` : ''}
+            ${outParty ? `<span><b class="text-indigo-800">To Mill:</b> ${this.esc(outParty)}</span>` : ''}
+            ${o.outwardTargets?.[0]?.processTypes?.length ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[9.5px]">${this.esc(o.outwardTargets[0].processTypes.join(', '))}</span>` : ''}
+            ${this.renderDesignTransferBadges(o)}
+          </div>
+        ` : ''}
+        ${multiPicker}
+      </div>`;
+  },
+
+  async renderOrderSpotlight() {
+    const el = document.getElementById('greigh-order-spotlight');
+    if (!el) return;
+    const hasSearch = Boolean((this.designQuery || '').trim());
+    if (!hasSearch || !this.orders || this.orders.length === 0) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    const ord = this.findDefaultSpotlightOrder();
+    if (!ord) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    const seq = ++this._spotlightSeq;
+    const cached = ord.orderNo > 0 ? this._orderInfoCache[ord.orderNo] : null;
+    el.classList.remove('hidden');
+    el.innerHTML = this.buildSpotlightHtml(ord, cached || null);
+
+    if (ord.orderNo > 0 && !cached) {
+      try {
+        const res = await fetch(`/api/order/${encodeURIComponent(ord.orderNo)}`);
+        const json = await res.json();
+        if (seq !== this._spotlightSeq) return;
+        if (json.success && json.data) {
+          this._orderInfoCache[ord.orderNo] = json.data;
+          el.innerHTML = this.buildSpotlightHtml(ord, json.data);
+        }
+      } catch {}
+    }
+  },
+
   renderDesignView() {
     const meta = document.getElementById('greigh-result-meta');
     if (meta) meta.textContent = `${this.orders.length} / ${this.totalMatched} designs`;
@@ -761,7 +972,7 @@ const GreighSection = {
                 <span class="font-extrabold text-slate-900">${this.esc(o.designNo)}</span>
                 ${this.flowBadgeHtml(o)}
               </div>
-              <div class="text-[10.5px] text-slate-500 mt-0.5 truncate max-w-[210px]" title="${this.esc(o.partyName)}">
+              <div class="text-[10.5px] text-slate-500 mt-0.5 truncate max-w-[230px]" title="${this.esc(o.partyName)}">
                 ${o.orderNo > 0 ? `#${o.orderNo} • ` : ''}${this.esc(o.partyName)}
               </div>
               <div class="text-[10px] text-slate-400">${this.esc(o.fabricType)}${datesHint ? ` • ${this.esc(datesHint)}` : ''}</div>
@@ -770,6 +981,7 @@ const GreighSection = {
             <td class="px-3 py-2 align-top text-right tabular-nums">
               <div class="font-bold text-slate-800">${this.fmtM(o.orderMtrs)} m</div>
               ${o.poDate && o.poDate !== '-' ? `<div class="text-[10px] text-slate-400">PO: ${this.esc(o.poDate)}</div>` : ''}
+              ${o.targetDate && o.targetDate !== '-' ? `<div class="text-[9.5px] text-amber-700 font-semibold">Due: ${this.esc(o.targetDate)}</div>` : ''}
             </td>
             <td class="px-3 py-2 align-top">
               ${o.totalInwardMtr > 0 ? `<div class="font-extrabold text-emerald-800 mb-1 tabular-nums">${this.fmtM(o.totalInwardMtr)} m <span class="text-[10px] font-semibold text-slate-500">(${o.inwDcCount} DC • ${o.inwPcsCount} pcs)</span></div>` : ''}
@@ -1333,6 +1545,15 @@ const GreighSection = {
 
       if (body) {
         body.innerHTML = `
+          <!-- Order & Merchandiser Info Strip -->
+          <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+            <span><b class="text-indigo-700 uppercase text-[9.5px]">Merchandiser:</b> <b class="text-indigo-950">${this.esc(ord.merchandiser || '-')}</b></span>
+            <span><b class="text-slate-500 uppercase text-[9.5px]">Order By:</b> <b class="text-slate-800">${this.esc(ord.orderTakenBy || '-')}</b></span>
+            ${ord.poDate && ord.poDate !== '-' ? `<span><b class="text-slate-500 uppercase text-[9.5px]">PO Date:</b> <b class="text-slate-800">${this.esc(ord.poDate)}</b></span>` : ''}
+            ${ord.targetDate && ord.targetDate !== '-' ? `<span><b class="text-amber-700 uppercase text-[9.5px]">Due Date:</b> <b class="text-amber-900">${this.esc(ord.targetDate)}</b></span>` : ''}
+            ${ord.quality ? `<span class="truncate max-w-full"><b class="text-slate-500 uppercase text-[9.5px]">Quality:</b> <b class="text-slate-800">${this.esc(ord.quality)}</b></span>` : ''}
+          </div>
+
           <!-- 6 Summary Tiles -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5">

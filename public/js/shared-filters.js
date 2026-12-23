@@ -3,6 +3,7 @@ const SharedFilters = {
     if (explicitScope) return explicitScope;
     if (typeof window === 'undefined' || !window.location) return 'dashboard';
     const path = String(window.location.pathname || '/').toLowerCase();
+    if (path.includes('stock')) return 'stock';
     if (path.includes('dyeing') || path.includes('dying')) return 'dyeing';
     if (path.includes('finished') || path.includes('cloth-pur-inw')) return 'finished';
     if (path.includes('greigh')) return 'greigh';
@@ -24,6 +25,7 @@ const SharedFilters = {
 
   keyForPage(explicitScope) {
     const scope = this.detectPageScope(explicitScope);
+    if (scope === 'stock') return 'otd_filters_stock_v1';
     if (scope === 'dyeing') return 'otd_filters_dyeing_v1';
     if (scope === 'finished') return 'otd_filters_finished_v1';
     if (scope === 'greigh') return 'otd_filters_greigh_v2';

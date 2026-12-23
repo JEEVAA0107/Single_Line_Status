@@ -13,7 +13,9 @@
     { href: '/yarn.html', label: 'Yarn Dept', desc: 'Purchase inward, BOM & dyeing balance', dot: 'bg-violet-600', match: (p) => p.includes('yarn') },
     { href: '/greigh.html', label: 'Greigh Cloth', desc: 'Inward, checking, outward & transfers', dot: 'bg-amber-600', match: (p) => p.includes('greigh') },
     { href: '/dyeing.html', label: 'Dyeing', desc: 'Vendor splits & follow-up status', dot: 'bg-fuchsia-600', match: (p) => p.includes('dyeing') || p.includes('dying') },
-    { href: '/finished.html', label: 'Finished Cloth', desc: 'Inward & transfers traced to sales', dot: 'bg-teal-600', match: (p) => p.includes('finished') || p.includes('cloth-pur-inw') }
+    { href: '/finished.html', label: 'Finished Cloth', desc: 'Inward & transfers traced to sales', dot: 'bg-teal-600', match: (p) => p.includes('finished') || p.includes('cloth-pur-inw') },
+    { href: '/stock.html', label: 'Stock Reports', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') },
+    { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') }
   ];
 
   const CHEV_SVG = '<svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>';
@@ -72,6 +74,7 @@
     if (typeof GreighSection !== 'undefined' && GreighSection.saveNavState && curPath.includes('greigh')) GreighSection.saveNavState();
     if (typeof DyeingDept !== 'undefined' && DyeingDept.saveNavState && (curPath.includes('dyeing') || curPath.includes('dying'))) DyeingDept.saveNavState();
     if (typeof FinishedSection !== 'undefined' && FinishedSection.saveNavState && curPath.includes('finished')) FinishedSection.saveNavState();
+    if (typeof ClothProcessStock !== 'undefined' && ClothProcessStock.saveNavState && curPath.includes('cloth-process')) ClothProcessStock.saveNavState();
     window.location.href = href;
   }
 

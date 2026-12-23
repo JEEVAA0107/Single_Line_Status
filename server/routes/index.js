@@ -18,6 +18,8 @@ const {
   getFinishedClothTransfers
 } = require('../services/finishedClothService');
 const { getDyeingSummary, getDyeingTableInventory } = require('../services/dyeingService');
+const { getStockOverview, getStockReport } = require('../services/stockService');
+const { getClothProcessStock } = require('../services/clothProcessStockService');
 
 const otdRoutes = require('./otdRoutes');
 const departmentRoutes = require('./departmentRoutes');
@@ -205,6 +207,23 @@ async function warmLandingCaches() {
             true
           ),
           () => fetchWithDedupe('dyeingTableInventory', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getDyeingTableInventory(), true),
+          () => fetchWithDedupe('stock:overview', DATA_FRESH_MS, DATA_STALE_MS, () => getStockOverview({ forceRefresh: false }), true).then(stOv => {
+            getOrBuildResponsePayload('resp:stock:overview', stOv.timestamp, () => ({ success: true, cached: true, ...stOv.data }));
+          }),
+          () => {
+            const p = { type: 'inhouse', fromDate: '', toDate: '', greyOnly: true, balanceFilter: 'POSITIVE', godown: 'ALL', orgSh: 'ALL', yarnCount: 'ALL', search: '', sortBy: 'bal_desc', viewMode: 'detail', page: 1, limit: 100, forceRefresh: false };
+            const k = `stock:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getStockReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { partyName: 'ALL', division: 'ALL', balanceFilter: 'POSITIVE', search: '', sortBy: 'bal_desc', viewMode: 'detail', page: 1, limit: 100, forceRefresh: false };
+            const k = `cps:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getClothProcessStock(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
           () => warmPresetBundle(todayParams, { includeBoard: true, includeStages: true }),
           () => fetchWithDedupe(`statusBoard:${buildDashboardKey(d90Params)}:250`, DATA_FRESH_MS, DATA_STALE_MS, () =>
             getOrdersStatusBoard({

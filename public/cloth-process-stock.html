@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloth Processing Stock • Party-Wise Balance | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=3.2">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="cps-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-orange-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Gap-Free Header with Centered View Switcher -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-3 sm:px-4 lg:px-5 py-2 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+      <!-- Left: Back + Brand + Hover Page Switcher -->
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/" onclick="ClothProcessStock.goBack(event)"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-orange-700 whitespace-nowrap">Cloth Process Stock</p>
+        </div>
+        <nav data-dd-page-nav data-accent="amber"></nav>
+      </div>
+
+      <!-- Center: Detail vs Party-Wise Summary Tabs -->
+      <div class="order-3 xl:order-2 w-full xl:w-auto flex justify-center pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+        <div class="inline-flex flex-wrap rounded-lg border border-orange-200 bg-orange-50/70 p-0.5 text-[11px] font-bold gap-0.5" role="tablist">
+          <button type="button" data-cps-view="detail" onclick="ClothProcessStock.setViewMode('detail')"
+            class="px-3 py-1 rounded-md bg-orange-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            Design-Wise Stock
+          </button>
+          <button type="button" data-cps-view="party" onclick="ClothProcessStock.setViewMode('party')"
+            class="px-3 py-1 rounded-md text-orange-950 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            Party-Wise Summary
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Sort + Schema Toggle + CSV + Refresh -->
+      <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
+        <div class="dd" data-dd-select="cps-sort-by">
+          <select id="cps-sort-by" onchange="ClothProcessStock.loadReport(1)" class="sr-only" aria-label="Sort processing stock">
+            <option value="bal_desc" data-short="Balance High" selected>Balance Stock (High → Low)</option>
+            <option value="dely_desc" data-short="Delivered High">Delivered Mtr (High → Low)</option>
+            <option value="inw_desc" data-short="Received High">Finished Recd (High → Low)</option>
+            <option value="shrink_desc" data-short="Shin% High">Shin% (High → Low)</option>
+            <option value="shrink_asc" data-short="Shin% Low">Shin% (Low → High)</option>
+            <option value="bal_asc" data-short="Lowest / Neg">Lowest / Negative First</option>
+            <option value="name_asc" data-short="Party A-Z">Party Name (A → Z)</option>
+            <option value="design_asc" data-short="Design A-Z">Design No (A → Z)</option>
+          </select>
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Sort rows">
+            <span class="dd-prefix hidden sm:inline">Sort:</span>
+            <span data-dd-label>Balance High</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right dd-nav" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Sort Process Stock</div>
+              <div data-dd-menu class="space-y-0.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" onclick="ClothProcessStock.toggleSchema()"
+          class="h-[32px] px-2.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 text-[11px] font-bold cursor-pointer whitespace-nowrap hidden md:inline-flex items-center"
+          title="Show/hide all 8 columns of dbo.Cloth_Process_Stock">
+          Columns (8)
+        </button>
+
+        <button type="button" onclick="ClothProcessStock.exportCsv()"
+          class="h-[32px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap hidden sm:inline-flex items-center">
+          CSV
+        </button>
+
+        <button type="button" onclick="ClothProcessStock.loadReport(1, true)"
+          class="h-[32px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Cloth Processing Stock">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden md:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- Formula & Read-Only Source Banner -->
+    <section class="bg-gradient-to-r from-orange-50 via-white to-amber-50/70 rounded-xl border border-orange-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-1.5 font-bold">
+        <span class="px-2 py-0.5 rounded-full bg-orange-600 text-white">dbo.Cloth_Process_Stock</span>
+        <span class="text-slate-600 font-semibold">Balance (m) =</span>
+        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">(Dely_Mtr + Rdly_mtr)</span>
+        <span class="text-slate-400">−</span>
+        <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">(Inw_mtr + Rinw)</span>
+        <span class="text-slate-400">•</span>
+        <span class="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">Shin% = Balance ÷ Delivered × 100</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="ClothProcessStock.toggleSchema()" class="md:hidden px-2 py-0.5 rounded bg-orange-100 text-orange-900 border border-orange-200 text-[9.5px] font-bold cursor-pointer">8 Columns</button>
+        <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[9.5px] font-extrabold uppercase tracking-wider">Strict Read-Only</span>
+      </div>
+    </section>
+
+    <!-- View Columns Drawer (8 exact columns from INFORMATION_SCHEMA.COLUMNS) -->
+    <section id="cps-schema-panel" class="hidden bg-white rounded-xl border border-orange-200 shadow-2xs p-3">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Columns in <span class="font-mono text-orange-700">Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock</span> (VIEW)</h2>
+        <button type="button" onclick="ClothProcessStock.toggleSchema()" class="text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer">Close ✕</button>
+      </div>
+      <div id="cps-schema-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]"></div>
+    </section>
+
+    <!-- 5 KPI Summary Cards -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <div class="bg-white rounded-xl border border-orange-200 border-t-[3px] border-t-orange-600 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-orange-800">Pending Process Stock</span>
+          <span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200 text-[9.5px] font-bold" id="kpi-cps-pos-rows">0 rows</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-orange-950 tabular-nums" id="kpi-cps-pos-bal">0 m</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-cps-net-bal">Net: 0 m</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500">Positive pending balance (&gt; 0.5 m)</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-indigo-200 border-t-[3px] border-t-indigo-600 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-800">Delivered (Dely_Mtr)</span>
+          <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9.5px] font-bold">Outward</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-indigo-950 tabular-nums" id="kpi-cps-dely">0 m</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-cps-rdly">Re-Process: 0 m</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500">Greigh cloth sent to processors</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-emerald-200 border-t-[3px] border-t-emerald-600 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Finished Recd (Inw_mtr)</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9.5px] font-bold">Inward</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-emerald-950 tabular-nums" id="kpi-cps-inw">0 m</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-cps-pct">0% received back</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500">From dbo.Cloth_Pur_Inw</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-amber-200 border-t-[3px] border-t-amber-600 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Process Return (Rinw)</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[9.5px] font-bold">Returns</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-amber-950 tabular-nums" id="kpi-cps-rinw">0 m</div>
+          <div class="text-[10px] font-semibold text-rose-700 tabular-nums" id="kpi-cps-neg">Neg/Check: 0 rows</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500">Unprocessed cloth returned back</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-slate-900 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Parties &amp; Designs</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9.5px] font-bold" id="kpi-cps-clr">0 cleared</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-slate-900 tabular-nums" id="kpi-cps-parties">0 Parties</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-cps-rows">0 total records</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 truncate" id="kpi-cps-scope">All Processing Parties</div>
+      </div>
+    </section>
+
+    <!-- Charts Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+      <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 flex flex-col">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Processing Status Split</h2>
+          <span class="text-[10px] text-slate-400">Meters</span>
+        </div>
+        <div class="relative flex-1 min-h-[200px] max-h-[220px] flex items-center justify-center">
+          <canvas id="chart-cps-split"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 flex flex-col">
+        <div class="flex items-center justify-between mb-1 gap-2 flex-wrap">
+          <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Top 10 Parties Holding Process Stock (m)</h2>
+          <span class="text-[10px] text-slate-400">Click bar to filter party</span>
+        </div>
+        <div class="relative flex-1 min-h-[200px] max-h-[220px]">
+          <canvas id="chart-cps-parties"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sticky Filter Bar with Searchable Party-Wise Filter -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[58px] lg:z-30">
+      <form onsubmit="ClothProcessStock.onSearch(event)" class="flex flex-wrap items-center gap-1.5">
+        <input id="cps-search" type="text" placeholder="Search Design #, Vendor / Party, Vorder_No..."
+          class="flex-1 min-w-[180px] max-w-xs h-8 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white">
+        <button type="submit" class="h-8 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer">Search</button>
+        <button type="button" onclick="ClothProcessStock.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer">Clear</button>
+
+        <!-- Searchable Party-Wise Filter Dropdown -->
+        <div class="relative" id="cps-party-wrap">
+          <button type="button" id="cps-party-btn" onclick="ClothProcessStock.togglePartyMenu()"
+            class="h-8 px-2.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-950 border border-orange-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer max-w-[270px]"
+            aria-haspopup="listbox" aria-expanded="false" title="Filter stock by processing party / mill">
+            <span class="text-orange-600 font-semibold hidden sm:inline">Party:</span>
+            <span id="cps-party-label" class="truncate">All Parties</span>
+            <span id="cps-party-clear" onclick="event.stopPropagation(); ClothProcessStock.clearParty()"
+              class="hidden w-4 h-4 rounded-full bg-orange-200 hover:bg-orange-700 hover:text-white text-orange-950 items-center justify-center text-[10px] leading-none" title="Clear party filter">×</span>
+            <svg class="w-3 h-3 text-orange-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="cps-party-menu" class="hidden absolute left-0 top-full mt-1 w-80 sm:w-96 bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden">
+            <div class="p-2 border-b border-slate-100 bg-slate-50/90 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span>Filter by Processing Party</span>
+                <span id="cps-party-total-badge" class="text-orange-700">0 parties</span>
+              </div>
+              <input id="cps-party-search" type="text" oninput="ClothProcessStock.filterPartyMenu(this.value)"
+                placeholder="Type party / mill name..."
+                class="w-full h-7 px-2 text-[11px] bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500">
+            </div>
+            <div id="cps-party-list" class="max-h-72 overflow-y-auto divide-y divide-slate-50 text-[11px]" role="listbox"></div>
+          </div>
+        </div>
+
+        <select id="cps-division" onchange="ClothProcessStock.loadReport(1)"
+          class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Division</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="cps-balance" onchange="ClothProcessStock.loadReport(1)"
+          class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="POSITIVE" selected>Pending (&gt; 0.5 m)</option>
+          <option value="ALL">All Rows (incl. Cleared)</option>
+          <option value="CLEARED">Cleared (0 m)</option>
+          <option value="NEGATIVE">Negative / Check (&lt; 0)</option>
+        </select>
+
+        <button type="button" onclick="ClothProcessStock.resetFilters()"
+          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer">Reset</button>
+
+        <div class="ml-auto flex items-center gap-1.5 text-[10px]">
+          <span class="px-2 py-0.5 rounded bg-orange-50 text-orange-900 border border-orange-200 font-bold" id="cps-bal-pill">Pos Bal: 0 m</span>
+          <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold" id="cps-result-meta">0 rows</span>
+        </div>
+      </form>
+      <div id="cps-party-chip" class="hidden pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10.5px]"></div>
+    </section>
+
+    <!-- Pagination Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+        <span id="cps-page-range">Showing 0 – 0 of 0 rows</span>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <label class="inline-flex items-center gap-1">
+          <span class="text-slate-500">Rows/page:</span>
+          <select id="cps-limit" onchange="ClothProcessStock.loadReport(1)"
+            class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1 text-[11px] font-bold">
+        <button type="button" id="cps-btn-prev" onclick="ClothProcessStock.loadReport(ClothProcessStock.page - 1)"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+        <span id="cps-page-ind" class="px-2.5 py-1 rounded-md bg-orange-50 text-orange-950 border border-orange-200 tabular-nums">Page 1 / 1</span>
+        <button type="button" id="cps-btn-next" onclick="ClothProcessStock.loadReport(ClothProcessStock.page + 1)"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+      </div>
+    </section>
+
+    <!-- Mobile Cards -->
+    <section id="cps-mobile-cards" class="lg:hidden space-y-2"></section>
+
+    <!-- Desktop Fixed-Width Table (100% viewport fit) -->
+    <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="w-full overflow-x-hidden">
+        <table class="w-full table-fixed text-left text-[11px] erp-table table-fit">
+          <thead id="cps-thead" class="bg-orange-50/70 border-b border-orange-200 text-[9.5px] uppercase tracking-wider text-orange-950"></thead>
+          <tbody id="cps-tbody" class="divide-y divide-slate-100">
+            <tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Cloth Processing Stock...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+        <span>Click any row to inspect the <b>Cloth Delivery / Finished Inward / Re-Process / Process Return</b> ledger.</span>
+        <span class="font-mono text-[10px] text-slate-400" id="cps-source-note">Source: Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Movement Ledger Modal -->
+  <div id="cps-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) ClothProcessStock.closeModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h2 id="cps-modal-title" class="text-sm sm:text-base font-black text-slate-900 truncate">Cloth Process Stock Ledger</h2>
+          <p id="cps-modal-sub" class="text-xs font-semibold text-slate-500 truncate"></p>
+        </div>
+        <button type="button" onclick="ClothProcessStock.closeModal()"
+          class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="cps-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-3 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Cloth Processing Stock (dbo.Cloth_Process_Stock) • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="cps-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-orange-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=2.4"></script>
+  <script src="/js/components/header-nav.js?v=1.2"></script>
+  <script src="/js/cloth-process-stock.js?v=1.1"></script>
+</body>
+
+</html>

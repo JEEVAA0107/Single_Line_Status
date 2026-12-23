@@ -738,29 +738,55 @@ const DyeingDept = {
       const parts = [];
       if (d.yarn.orders.length > 0) {
         const yVendors = new Set(d.yarn.orders.map(r => r.vendorName).filter(Boolean));
+        const totWrp = d.yarn.orders.reduce((s, r) => s + (Number(r.wrpOrdQty) || 0), 0);
+        const totWft = d.yarn.orders.reduce((s, r) => s + (Number(r.wftOrdQty) || 0), 0);
+        const totOrd = totWrp + totWft;
         parts.push(`
           <div class="rounded-xl border border-fuchsia-200 overflow-hidden">
-            <div class="px-3 py-2 bg-fuchsia-50 font-extrabold text-fuchsia-950 flex items-center justify-between">
+            <div class="px-3 py-2 bg-fuchsia-50 font-extrabold text-fuchsia-950 flex flex-wrap items-center justify-between gap-2">
               <span>Yarn Dyeing Orders (dbo.Dyeing_Order)</span>
-              <span>${yVendors.size} Vendor${yVendors.size > 1 ? 's' : ''} • ${d.yarn.orders.length} line${d.yarn.orders.length > 1 ? 's' : ''}</span>
+              <span class="flex items-center flex-wrap gap-1.5 text-[10.5px]">
+                <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold">Warp: ${this.fmtNum(totWrp, 2)} kg</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">Weft: ${this.fmtNum(totWft, 2)} kg</span>
+                <span>${yVendors.size} Vendor${yVendors.size > 1 ? 's' : ''} • ${d.yarn.orders.length} line${d.yarn.orders.length > 1 ? 's' : ''}</span>
+              </span>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left text-[11px] erp-table">
               <thead><tr>
                 <th class="px-2 py-1.5">Vendor</th><th class="px-2 py-1.5">PO #</th><th class="px-2 py-1.5">PO Date</th><th class="px-2 py-1.5">Target</th>
-                <th class="px-2 py-1.5">Count</th><th class="px-2 py-1.5">Color</th><th class="px-2 py-1.5 text-right">Ord Kg</th><th class="px-2 py-1.5 text-right">Rate</th>
+                <th class="px-2 py-1.5">Count</th><th class="px-2 py-1.5">Color</th>
+                <th class="px-2 py-1.5 text-right text-indigo-800">Warp Kg</th>
+                <th class="px-2 py-1.5 text-right text-amber-800">Weft Kg</th>
+                <th class="px-2 py-1.5 text-right">Ord Kg</th>
+                <th class="px-2 py-1.5 text-right">Rate</th>
               </tr></thead>
               <tbody class="divide-y divide-slate-100">
-                ${d.yarn.orders.map(r => `<tr>
-                  <td class="px-2 py-1.5 font-bold">${this.esc(r.vendorName)}</td>
-                  <td class="px-2 py-1.5 font-mono">${this.esc(r.OrdNo)}</td>
-                  <td class="px-2 py-1.5">${this.esc(r.poDate)}</td>
-                  <td class="px-2 py-1.5">${this.esc(r.targetDate || '-')}</td>
-                  <td class="px-2 py-1.5">${this.esc(r.yarnCount)}</td>
-                  <td class="px-2 py-1.5">${this.esc(r.color)}</td>
-                  <td class="px-2 py-1.5 text-right font-bold tabular-nums">${this.fmtNum((r.wrpOrdQty || 0) + (r.wftOrdQty || 0), 2)}</td>
-                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtNum(r.rate, 2)}</td>
-                </tr>`).join('')}
+                ${d.yarn.orders.map(r => {
+                  const wrp = Number(r.wrpOrdQty) || 0;
+                  const wft = Number(r.wftOrdQty) || 0;
+                  return `<tr>
+                    <td class="px-2 py-1.5 font-bold">${this.esc(r.vendorName)}</td>
+                    <td class="px-2 py-1.5 font-mono">${this.esc(r.OrdNo)}</td>
+                    <td class="px-2 py-1.5">${this.esc(r.poDate)}</td>
+                    <td class="px-2 py-1.5">${this.esc(r.targetDate || '-')}</td>
+                    <td class="px-2 py-1.5">${this.esc(r.yarnCount)}</td>
+                    <td class="px-2 py-1.5 font-semibold">${this.esc(r.color)}</td>
+                    <td class="px-2 py-1.5 text-right font-semibold tabular-nums ${wrp > 0 ? 'text-indigo-800' : 'text-slate-300'}">${wrp > 0 ? this.fmtNum(wrp, 2) : '—'}</td>
+                    <td class="px-2 py-1.5 text-right font-semibold tabular-nums ${wft > 0 ? 'text-amber-800' : 'text-slate-300'}">${wft > 0 ? this.fmtNum(wft, 2) : '—'}</td>
+                    <td class="px-2 py-1.5 text-right font-black tabular-nums text-slate-900">${this.fmtNum(wrp + wft, 2)}</td>
+                    <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtNum(r.rate, 2)}</td>
+                  </tr>`;
+                }).join('')}
               </tbody>
+              <tfoot class="bg-fuchsia-50/70 border-t border-fuchsia-200 font-black text-[11px]">
+                <tr>
+                  <td colspan="6" class="px-2 py-1.5 text-right text-fuchsia-950 uppercase text-[10px]">Total (${d.yarn.orders.length} lines)</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-indigo-900">${this.fmtNum(totWrp, 2)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-amber-900">${this.fmtNum(totWft, 2)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-900">${this.fmtNum(totOrd, 2)}</td>
+                  <td class="px-2 py-1.5"></td>
+                </tr>
+              </tfoot>
             </table></div>
           </div>`);
       }

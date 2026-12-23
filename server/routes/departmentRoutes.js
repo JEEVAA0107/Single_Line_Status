@@ -26,6 +26,15 @@ const {
   getDyeingTableInventory,
   getDyeingTableRows
 } = require('../services/dyeingService');
+const {
+  getStockOverview,
+  getStockReport,
+  getStockMovementDetail
+} = require('../services/stockService');
+const {
+  getClothProcessStock,
+  getClothProcessStockDetail
+} = require('../services/clothProcessStockService');
 const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
 const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
 
@@ -403,6 +412,138 @@ router.get('/dyeing/table/:tableKey', async (req, res) => {
     console.error('Error fetching dyeing table rows:', err);
     const status = /Invalid or unsupported/i.test(err.message) ? 400 : 500;
     res.status(status).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Stock Reports (Strict Read-Only: Inhouse, Dyeing, Warping/Sizing, Weaving) ----
+router.get('/stock/overview', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const fromDate = String(req.query.fromDate || '').trim();
+    const toDate = String(req.query.toDate || '').trim();
+    const rawYc = String(req.query.yarnCount || '').trim();
+    const yarnCount = rawYc.toUpperCase() === 'ALL' ? '' : rawYc;
+    const cacheKey = (fromDate || toDate || yarnCount)
+      ? `stock:overview:${fromDate}:${toDate}:${yarnCount.toLowerCase()}`
+      : 'stock:overview';
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getStockOverview({ fromDate, toDate, yarnCount, forceRefresh: force }),
+      force
+    );
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching stock overview:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/stock/report/:type', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      type: String(req.params.type || 'inhouse').toLowerCase(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      greyOnly: String(req.query.greyOnly ?? '1') !== '0',
+      balanceFilter: String(req.query.balanceFilter || 'POSITIVE').toUpperCase(),
+      godown: String(req.query.godown || 'ALL'),
+      orgSh: String(req.query.orgSh || 'ALL'),
+      yarnCount: String(req.query.yarnCount || 'ALL').trim() || 'ALL',
+      search: String(req.query.search || '').trim(),
+      sortBy: String(req.query.sortBy || 'bal_desc'),
+      viewMode: String(req.query.viewMode || 'detail'),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      forceRefresh: force
+    };
+    const cacheKey = `stock:rep:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStockReport(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching stock report:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/stock/detail', async (req, res) => {
+  try {
+    const type = String(req.query.type || 'inhouse').toLowerCase();
+    const key = String(req.query.key || '').trim();
+    const yarnCount = String(req.query.yarnCount || '').trim();
+    const godown = String(req.query.godown || '').trim();
+    if (!key) {
+      return res.status(400).json({ success: false, error: 'key (lotNo or ordNo) is required.' });
+    }
+    const cacheKey = `stock:dtl:${type}:${key}:${yarnCount}:${godown}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStockMovementDetail({ type, key, yarnCount, godown }), req.query.refresh === '1');
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching stock movement detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Cloth Processing Stock (dbo.Cloth_Process_Stock • Strict Read-Only) ----
+router.get('/cloth-process-stock', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      partyName: String(req.query.partyName || 'ALL').trim() || 'ALL',
+      division: String(req.query.division || 'ALL').trim().toUpperCase() || 'ALL',
+      balanceFilter: String(req.query.balanceFilter || 'POSITIVE').trim().toUpperCase() || 'POSITIVE',
+      search: String(req.query.search || '').trim(),
+      sortBy: String(req.query.sortBy || 'bal_desc').trim(),
+      viewMode: String(req.query.viewMode || 'detail').trim().toLowerCase() === 'party' ? 'party' : 'detail',
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      forceRefresh: force
+    };
+    const cacheKey = `cps:rep:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getClothProcessStock(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching cloth process stock:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/cloth-process-stock/detail', async (req, res) => {
+  try {
+    const vendorName = String(req.query.vendorName || '').trim();
+    const designNo = String(req.query.designNo || '').trim();
+    if (!vendorName || !designNo) {
+      return res.status(400).json({ success: false, error: 'vendorName and designNo are required.' });
+    }
+    const cacheKey = `cps:dtl:${vendorName.toLowerCase()}:${designNo.toLowerCase()}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getClothProcessStockDetail({ vendorName, designNo }),
+      req.query.refresh === '1'
+    );
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching cloth process stock detail:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

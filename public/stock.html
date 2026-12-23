@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Reports • Inhouse, Dyeing, Warping &amp; Weaving | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css?v=3.2">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="stk-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-cyan-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Gap-Free Header with Centered 4 Stock Report Tabs -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-3 sm:px-4 lg:px-5 py-2 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+      <!-- Left: Back + Brand + Hover Page Switcher -->
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/" onclick="StockReports.goBack(event)"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-cyan-700 whitespace-nowrap">Stock Reports</p>
+        </div>
+        <nav data-dd-page-nav data-accent="indigo"></nav>
+      </div>
+
+      <!-- Center: 4 Stock Report Switcher Tabs -->
+      <div class="order-3 xl:order-2 w-full xl:w-auto flex justify-center pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+        <div class="inline-flex flex-wrap rounded-lg border border-cyan-200 bg-cyan-50/70 p-0.5 text-[11px] font-bold gap-0.5" role="tablist">
+          <button type="button" data-stk-tab="inhouse" onclick="StockReports.switchTab('inhouse')"
+            class="px-2.5 py-1 rounded-md bg-cyan-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            1. Inhouse Godown
+          </button>
+          <button type="button" data-stk-tab="dyeing" onclick="StockReports.switchTab('dyeing')"
+            class="px-2.5 py-1 rounded-md text-cyan-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            2. At Dyeing
+          </button>
+          <button type="button" data-stk-tab="warping" onclick="StockReports.switchTab('warping')"
+            class="px-2.5 py-1 rounded-md text-cyan-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            3. At Warping / Sizing
+          </button>
+          <button type="button" data-stk-tab="weaving" onclick="StockReports.switchTab('weaving')"
+            class="px-2.5 py-1 rounded-md text-cyan-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            4. At Weaving
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Period + Sort Hover Dropdowns + CSV + Refresh -->
+      <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
+        <!-- Period Hover Dropdown (All Records / Month / Last Month / 90d / Year) -->
+        <div class="dd" id="stk-period-dd">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by month or date range">
+            <span class="dd-prefix hidden sm:inline">Period:</span>
+            <span id="stk-period-label">All Records</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right" role="menu">
+            <div class="dd-card space-y-0.5">
+              <div class="dd-section-label">Stock Date Range</div>
+              <button type="button" data-stk-preset="all" onclick="StockReports.applyPreset('all')" class="dd-item bg-indigo-600 text-white font-semibold"><span>All Records</span><span class="text-[10px] opacity-85">Full history</span></button>
+              <button type="button" data-stk-preset="month" onclick="StockReports.applyPreset('month')" class="dd-item"><span>This Month</span><span class="text-[10px] opacity-70">Month-to-date</span></button>
+              <button type="button" data-stk-preset="last_month" onclick="StockReports.applyPreset('last_month')" class="dd-item"><span>Last Month</span><span class="text-[10px] opacity-70">Previous month</span></button>
+              <button type="button" data-stk-preset="90d" onclick="StockReports.applyPreset('90d')" class="dd-item"><span>Last 90 Days</span><span class="text-[10px] opacity-70">Rolling quarter</span></button>
+              <button type="button" data-stk-preset="year" onclick="StockReports.applyPreset('year')" class="dd-item"><span>This Year</span><span class="text-[10px] opacity-70">Year-to-date</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dd" data-dd-select="stk-sort-by">
+          <select id="stk-sort-by" onchange="StockReports.onFilterChange(1)" class="sr-only" aria-label="Sort stock">
+            <option value="bal_desc" data-short="Balance High" selected>Balance Stock (High → Low)</option>
+            <option value="val_desc" data-short="Value High">Stock Value ₹ (High → Low)</option>
+            <option value="in_desc" data-short="In/Del High">Issued / Inward Kg (High → Low)</option>
+            <option value="age_desc" data-short="Oldest Stock">Oldest Stock First (Aging)</option>
+            <option value="date_desc" data-short="Latest Activity">Latest Activity First</option>
+            <option value="bal_asc" data-short="Lowest / Neg">Lowest / Negative First</option>
+            <option value="name_asc" data-short="Party A-Z">Party / Mill (A → Z)</option>
+          </select>
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Sort stock rows">
+            <span class="dd-prefix hidden sm:inline">Sort:</span>
+            <span data-dd-label>Balance High</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right dd-nav" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Sort Stock Rows</div>
+              <div data-dd-menu class="space-y-0.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" onclick="StockReports.exportCsv()"
+          class="h-[32px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap hidden sm:inline-flex items-center">
+          CSV
+        </button>
+
+        <button type="button" onclick="StockReports.refreshAll()"
+          class="h-[32px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh all stock reports">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden md:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- Visual Yarn Stock Pipeline Flow Banner -->
+    <section class="bg-gradient-to-r from-cyan-50 via-white to-indigo-50/70 rounded-xl border border-cyan-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-1.5 font-bold">
+        <span class="px-2 py-0.5 rounded-full bg-cyan-700 text-white">1. Inhouse Godown</span>
+        <span class="text-slate-400">− Issued →</span>
+        <span class="px-2 py-0.5 rounded-full bg-fuchsia-700 text-white">2. Dyeing</span>
+        <span class="text-slate-400">+</span>
+        <span class="px-2 py-0.5 rounded-full bg-amber-600 text-white">3. Warping / Sizing</span>
+        <span class="text-slate-400">+</span>
+        <span class="px-2 py-0.5 rounded-full bg-emerald-700 text-white">4. Weaving</span>
+        <span class="text-slate-400">→ Reduced automatically as dyed yarn / warp beam / fabric arrives back</span>
+      </div>
+      <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[9.5px] font-extrabold uppercase tracking-wider shrink-0">Strict Read-Only</span>
+    </section>
+
+    <!-- 5 Clickable Stock Pipeline KPI Cards -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <!-- Total Grey Pipeline -->
+      <div class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-slate-900 p-3 shadow-2xs flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Grey Pipeline</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9.5px] font-bold">4 Stages</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-slate-900 tabular-nums" id="kpi-stk-total-kg">0 kg</div>
+          <div class="text-[10px] font-bold text-indigo-700 tabular-nums" id="kpi-stk-total-val">Est. Value: ₹0</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 font-semibold truncate" id="kpi-stk-date-range">All Records • Positive grey stock</div>
+      </div>
+
+      <!-- 1. Inhouse Godown -->
+      <div id="stk-card-inhouse" onclick="StockReports.switchTab('inhouse')"
+        class="bg-white rounded-xl border border-cyan-200 border-t-[3px] border-t-cyan-600 p-3 shadow-2xs cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-800">1. Inhouse Stock</span>
+          <span class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200 text-[9.5px] font-bold" id="kpi-inh-cnt">0 lots</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-cyan-900 tabular-nums" id="kpi-inh-kg">0 kg</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-inh-val">₹0</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 truncate" id="kpi-inh-sub">Pur − Issued</div>
+      </div>
+
+      <!-- 2. Grey Yarn at Dyeing -->
+      <div id="stk-card-dyeing" onclick="StockReports.switchTab('dyeing')"
+        class="bg-white rounded-xl border border-fuchsia-200 border-t-[3px] border-t-fuchsia-600 p-3 shadow-2xs cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-fuchsia-800">2. At Dyeing</span>
+          <span class="px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 text-[9.5px] font-bold" id="kpi-dye-cnt">0 ord</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-fuchsia-900 tabular-nums" id="kpi-dye-kg">0 kg</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-dye-val">₹0</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 truncate" id="kpi-dye-sub">Del − Taken − Ret</div>
+      </div>
+
+      <!-- 3. Grey Yarn at Warping/Sizing -->
+      <div id="stk-card-warping" onclick="StockReports.switchTab('warping')"
+        class="bg-white rounded-xl border border-amber-200 border-t-[3px] border-t-amber-600 p-3 shadow-2xs cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">3. At Warping</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-bold" id="kpi-wrp-cnt">0 ord</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-amber-900 tabular-nums" id="kpi-wrp-kg">0 kg</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-wrp-val">₹0</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 truncate" id="kpi-wrp-sub">Del − Beam − Ret</div>
+      </div>
+
+      <!-- 4. Grey Yarn at Weaving -->
+      <div id="stk-card-weaving" onclick="StockReports.switchTab('weaving')"
+        class="bg-white rounded-xl border border-emerald-200 border-t-[3px] border-t-emerald-600 p-3 shadow-2xs cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">4. At Weaving</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[9.5px] font-bold" id="kpi-wev-cnt">0 ord</span>
+        </div>
+        <div class="mt-1">
+          <div class="text-lg sm:text-xl font-black text-emerald-900 tabular-nums" id="kpi-wev-kg">0 kg</div>
+          <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-wev-val">₹0</div>
+        </div>
+        <div class="mt-1 text-[9.5px] text-slate-500 truncate" id="kpi-wev-sub">Del − Fabric − Ret</div>
+      </div>
+    </section>
+
+    <!-- Visual Charts Row (Doughnut Distribution + Top 10 Holders Bar) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+      <div class="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 flex flex-col">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Stock Split by Stage</h2>
+          <span class="text-[10px] text-slate-400">Click slice to switch tab</span>
+        </div>
+        <div class="relative flex-1 min-h-[200px] max-h-[220px] flex items-center justify-center">
+          <canvas id="chart-stk-stage"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 flex flex-col">
+        <div class="flex items-center justify-between mb-1 gap-2 flex-wrap">
+          <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide" id="chart-stk-top-title">Top 10 Holding Stock</h2>
+          <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[10px] font-bold">
+            <button type="button" id="stk-chart-party-btn" onclick="StockReports.setChartGroup('party')"
+              class="px-2 py-0.5 rounded bg-white text-indigo-700 shadow-2xs cursor-pointer">By Mill / Vendor</button>
+            <button type="button" id="stk-chart-count-btn" onclick="StockReports.setChartGroup('count')"
+              class="px-2 py-0.5 rounded text-slate-600 cursor-pointer">By Yarn Count</button>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[200px] max-h-[220px]">
+          <canvas id="chart-stk-top"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sticky Filter Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[58px] lg:z-30">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <button type="button" id="stk-view-detail" onclick="StockReports.setViewMode('detail')"
+            class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold cursor-pointer">Lot / Order Detail</button>
+          <button type="button" id="stk-view-vendor" onclick="StockReports.setViewMode('vendor')"
+            class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold cursor-pointer">Mill / Vendor Summary</button>
+          <button type="button" id="stk-view-count" onclick="StockReports.setViewMode('count')"
+            class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold cursor-pointer">Count Summary</button>
+          <button type="button" id="stk-view-monthly" onclick="StockReports.setViewMode('monthly')"
+            class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 font-bold cursor-pointer">Month-Wise</button>
+          <button type="button" id="stk-grey-toggle" onclick="StockReports.toggleGreyOnly()"
+            class="hidden px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer" title="Toggle Grey Yarn Only vs Grey + Dyed Yarn">Grey Yarn Only ✓</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+          <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold" id="stk-formula-note">—</span>
+          <span class="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200 font-bold" id="stk-filtered-bal">Bal: 0 kg</span>
+          <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold" id="stk-result-meta">0 rows</span>
+        </div>
+      </div>
+
+      <form onsubmit="StockReports.onSearch(event)" class="flex flex-wrap items-center gap-1.5">
+        <input id="stk-search" type="text" placeholder="Search Vendor, Mill, Lot #, Order #, Design #..."
+          class="flex-1 min-w-[180px] max-w-xs h-8 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:bg-white">
+        <button type="submit" class="h-8 px-3 rounded-lg bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold cursor-pointer">Search</button>
+        <button type="button" onclick="StockReports.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer">Clear</button>
+
+        <!-- Searchable Yarn Count Filter (All Counts across 4 stages) -->
+        <div class="relative" id="stk-count-wrap">
+          <button type="button" id="stk-count-btn" onclick="StockReports.toggleCountMenu()"
+            class="h-8 px-2.5 rounded-lg bg-indigo-50/80 hover:bg-indigo-100/80 text-indigo-900 border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer max-w-[230px]"
+            aria-haspopup="listbox" aria-expanded="false" title="Filter all stages &amp; table by a specific yarn count">
+            <span class="text-indigo-500 font-semibold hidden sm:inline">Count:</span>
+            <span id="stk-count-label" class="truncate">All Counts</span>
+            <span id="stk-count-clear" onclick="event.stopPropagation(); StockReports.clearCount()"
+              class="hidden w-4 h-4 rounded-full bg-indigo-200 hover:bg-indigo-600 hover:text-white text-indigo-900 items-center justify-center text-[10px] leading-none" title="Clear count filter">×</span>
+            <svg class="w-3 h-3 text-indigo-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="stk-count-menu" class="hidden absolute left-0 top-full mt-1 w-72 sm:w-80 bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden">
+            <div class="p-2 border-b border-slate-100 bg-slate-50/90 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                <span>Select Yarn Count</span>
+                <span id="stk-count-total-badge" class="text-indigo-700">0 counts</span>
+              </div>
+              <input id="stk-count-search" type="text" oninput="StockReports.filterCountMenu(this.value)"
+                placeholder="Type count e.g. 40S, 41S, 2/60, Oe..."
+                class="w-full h-7 px-2 text-[11px] bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div id="stk-count-list" class="max-h-72 overflow-y-auto divide-y divide-slate-50 text-[11px]" role="listbox"></div>
+          </div>
+        </div>
+
+        <select id="stk-godown" onchange="StockReports.onFilterChange(1)"
+          class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Godowns</option>
+        </select>
+
+        <select id="stk-org" onchange="StockReports.onFilterChange(1)"
+          class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Division</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="stk-balance" onchange="StockReports.onFilterChange(1)"
+          class="h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="POSITIVE" selected>In Stock (&gt; 0 kg)</option>
+          <option value="ALL">All Rows (incl. Cleared)</option>
+          <option value="CLEARED">Cleared (0 kg)</option>
+          <option value="NEGATIVE">Negative / Check (&lt; 0)</option>
+        </select>
+
+        <div class="flex items-center gap-1 bg-cyan-50/70 border border-cyan-200 rounded-lg px-2 h-8" title="Pick a single month">
+          <span class="text-[10px] font-extrabold text-cyan-900 uppercase">Month:</span>
+          <input id="stk-month" type="month" onchange="StockReports.onMonthPick(this.value)"
+            class="text-[11px] font-bold text-cyan-950 bg-transparent focus:outline-none cursor-pointer">
+        </div>
+
+        <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2 h-8">
+          <input id="stk-from" type="date" onchange="StockReports.onDateRangeChange()"
+            class="text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none">
+          <span class="text-[10px] text-slate-400">–</span>
+          <input id="stk-to" type="date" onchange="StockReports.onDateRangeChange()"
+            class="text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none">
+        </div>
+
+        <button type="button" onclick="StockReports.resetFilters()"
+          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer">Reset</button>
+      </form>
+      <div id="stk-count-chip" class="hidden pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10.5px]"></div>
+    </section>
+
+    <!-- Pagination Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+        <span id="stk-page-range">Showing 0 – 0 of 0 rows</span>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <label class="inline-flex items-center gap-1">
+          <span class="text-slate-500">Rows/page:</span>
+          <select id="stk-limit" onchange="StockReports.onFilterChange(1)"
+            class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1 text-[11px] font-bold">
+        <button type="button" id="stk-btn-prev" onclick="StockReports.loadReport(StockReports.page - 1)"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+        <span id="stk-page-ind" class="px-2.5 py-1 rounded-md bg-cyan-50 text-cyan-900 border border-cyan-200 tabular-nums">Page 1 / 1</span>
+        <button type="button" id="stk-btn-next" onclick="StockReports.loadReport(StockReports.page + 1)"
+          class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+      </div>
+    </section>
+
+    <!-- Mobile Cards -->
+    <section id="stk-mobile-cards" class="lg:hidden space-y-2"></section>
+
+    <!-- Desktop Fixed-Width Table (100% viewport fit, zero overflow) -->
+    <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="w-full overflow-x-hidden">
+        <table class="w-full table-fixed text-left text-[11px] erp-table table-fit">
+          <thead id="stk-thead" class="bg-cyan-50/70 border-b border-cyan-200 text-[9.5px] uppercase tracking-wider text-cyan-950"></thead>
+          <tbody id="stk-tbody" class="divide-y divide-slate-100">
+            <tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">Loading stock report...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+        <span>Click any row to inspect the full <b>In (+) / Reduced (−) / Returned (−)</b> movement ledger proving how stock changed.</span>
+        <span id="stk-source-note" class="font-mono text-[10px] text-slate-400"></span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Stock Movement Ledger Modal -->
+  <div id="stk-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) StockReports.closeModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h2 id="stk-modal-title" class="text-sm sm:text-base font-black text-slate-900 truncate">Stock Movement Ledger</h2>
+          <p id="stk-modal-sub" class="text-xs font-semibold text-slate-500 truncate"></p>
+        </div>
+        <button type="button" onclick="StockReports.closeModal()"
+          class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="stk-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-3 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Stock Reports • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="stk-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-cyan-700 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/shared-filters.js?v=2.4"></script>
+  <script src="/js/components/header-nav.js?v=1.2"></script>
+  <script src="/js/stock.js?v=1.2"></script>
+</body>
+
+</html>
