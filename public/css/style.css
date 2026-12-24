@@ -203,25 +203,13 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
   justify-content: space-between;
 }
 
-/* Active Ring Highlights for KPI Cards */
-.kpi-active-emerald {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #10b981, 0 10px 20px -3px rgba(16, 185, 129, 0.25) !important;
-}
-
-.kpi-active-sky {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #0284c7, 0 10px 20px -3px rgba(2, 132, 199, 0.25) !important;
-}
-
-.kpi-active-red {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #ef4444, 0 10px 20px -3px rgba(239, 68, 68, 0.25) !important;
-}
-
-.kpi-active-amber {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #f59e0b, 0 10px 20px -3px rgba(245, 158, 11, 0.25) !important;
-}
-
+/* Active KPI Card Elevation (no harsh colored outline ring) */
+.kpi-active-emerald,
+.kpi-active-sky,
+.kpi-active-red,
+.kpi-active-amber,
 .kpi-active-indigo {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #6366f1, 0 10px 20px -3px rgba(99, 102, 241, 0.25) !important;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.14) !important;
 }
 
 /* N/A Stage Badge */
@@ -545,4 +533,82 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
 .dd-item.bg-white.text-indigo-700 {
   background-color: #eef2ff;
   color: #3730a3;
+}
+
+/* Nested "Reports" hover flyout submenu */
+.dd-sub {
+  position: relative;
+}
+
+.dd-sub-chev {
+  width: 13px;
+  height: 13px;
+  opacity: 0.65;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.dd-sub:hover > .dd-sub-trigger,
+.dd-sub:focus-within > .dd-sub-trigger,
+.dd-sub.is-sub-open > .dd-sub-trigger {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.dd-sub-trigger.is-active {
+  background-color: #eef2ff;
+  color: #3730a3;
+  font-weight: 700;
+}
+
+.dd-sub-panel {
+  display: none;
+  padding: 0.2rem 0 0.15rem 1.25rem;
+}
+
+.dd-sub.is-sub-open > .dd-sub-panel {
+  display: block;
+}
+
+@media (min-width: 640px) {
+  .dd-sub-panel {
+    display: block;
+    position: absolute;
+    left: 100%;
+    top: -6px;
+    padding: 0 0 0 8px; /* seamless hover bridge */
+    min-width: 268px;
+    z-index: 70;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-4px);
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+  }
+
+  .dd-sub:hover > .dd-sub-panel,
+  .dd-sub:focus-within > .dd-sub-panel,
+  .dd-sub.is-sub-open > .dd-sub-panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(0);
+  }
+
+  .dd-sub:hover > .dd-sub-trigger .dd-sub-chev,
+  .dd-sub.is-sub-open > .dd-sub-trigger .dd-sub-chev {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 639px) {
+  .dd-sub.is-sub-open > .dd-sub-trigger .dd-sub-chev {
+    transform: rotate(90deg);
+  }
+  .dd-sub-panel > .dd-card {
+    box-shadow: none;
+    border-color: #e2e8f0;
+    background: #f8fafc;
+  }
 }

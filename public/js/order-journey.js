@@ -250,9 +250,9 @@ const OrderPage = {
         : (Number(s.planQty) > 0 ? Number(s.planQty) : (Number(raw.orderQty) || 0));
       const fallbackAct = Number(s.actualQty) || 0;
       const fallbackPct = fallbackTarget > 0 ? Math.min(100, Math.floor((fallbackAct / fallbackTarget) * 100)) : (s.actualDateRaw ? 100 : 0);
-      const milestones = (Array.isArray(s.milestones) && s.milestones.length === 4)
+      const milestones = (Array.isArray(s.milestones) && s.milestones.length === 2)
         ? s.milestones.map(m => ({ ...m, unit: m.unit || dcUnit }))
-        : [25, 50, 75, 100].map(pct => {
+        : [50, 100].map(pct => {
             if (s.isNotApplicable) return { pct, dayOffset: 0, dueDate: '-', unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'NA' };
             if (s.isBypassed) return { pct, dayOffset: 0, dueDate: '-', unit: dcUnit, expectedQty: 0, actualQtyAtPoint: 0, actualPctAtPoint: 0, status: 'SKIPPED' };
             const expectedQty = fallbackTarget > 0 ? Number(((fallbackTarget * pct) / 100).toFixed(2)) : 0;
@@ -756,7 +756,7 @@ const OrderPage = {
           deltaTag = `<span class="text-[10px] font-bold text-sky-600">0d</span>`;
         }
       } else if (isActive) {
-        cardRing = stg.status === 'OVERDUE' ? 'border-rose-400 bg-rose-50/40 ring-2 ring-rose-200' : 'border-indigo-400 bg-indigo-50/40 ring-2 ring-indigo-200';
+        cardRing = stg.status === 'OVERDUE' ? 'border-rose-300 bg-rose-50/40 shadow-sm' : 'border-slate-300 bg-slate-50/70 shadow-sm';
         deltaTag = stg.status === 'OVERDUE'
           ? `<span class="text-[10px] font-extrabold text-rose-600">+${stg.overdueDays}d</span>`
           : `<span class="text-[10px] font-extrabold text-indigo-600">${stg.daysRemaining}d left</span>`;
@@ -765,7 +765,7 @@ const OrderPage = {
         deltaTag = `<span class="text-[10px] font-extrabold text-rose-600">+${stg.overdueDays}d</span>`;
       }
 
-      if (isFocused) cardRing += ' ring-2 ring-slate-900';
+      if (isFocused) cardRing += ' shadow-md bg-slate-50';
 
       const actQ = Number(stg.actualQty) || 0;
       const plnQ = stg.planQty != null ? Number(stg.planQty) : null;
@@ -961,8 +961,8 @@ const OrderPage = {
       const isActive = activeStage && activeStage.stageId === stg.stageId;
       const isFocused = this.focusedStageId === stg.stageId;
       const activeRing = isFocused
-        ? 'ring-2 ring-slate-900 ring-offset-1 shadow-md border-slate-900'
-        : (isActive ? 'ring-2 ring-indigo-500 ring-offset-1 shadow-sm border-indigo-400 bg-indigo-50/70' : '');
+        ? 'shadow-md border-slate-400 bg-slate-50'
+        : (isActive ? 'shadow-sm border-slate-300 bg-slate-50/70' : '');
 
       let shortStat = 'Queued';
       if (stg.isNotApplicable) shortStat = 'N/A';
@@ -986,8 +986,8 @@ const OrderPage = {
             <span class="text-slate-500 font-medium">${stg.isNotApplicable ? '-' : `${stg.stagePlanDays}d`}</span>
             <span class="font-extrabold ${isActive && !stg.stageIsExcess ? 'text-indigo-700' : (stg.stageExcessDays > 0 ? 'text-red-600' : (stg.stageEarlyDays > 0 ? 'text-emerald-700' : 'text-slate-500'))}">${shortStat}</span>
           </div>
-          ${(!stg.isNotApplicable && !stg.isBypassed && stg.milestones && stg.milestones.length === 4) ? `
-            <div class="grid grid-cols-4 gap-0.5 w-full mt-1 pt-1 border-t border-slate-200/70">
+          ${(!stg.isNotApplicable && !stg.isBypassed && stg.milestones && stg.milestones.length === 2) ? `
+            <div class="grid grid-cols-2 gap-1 w-full mt-1 pt-1 border-t border-slate-200/70">
               ${stg.milestones.map(m => {
                 const barC = m.status === 'GREEN' ? 'bg-emerald-500' : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
                 const txtC = m.status === 'GREEN' ? 'text-emerald-700' : (m.status === 'RED' ? 'text-rose-700' : 'text-slate-400');
@@ -1008,7 +1008,7 @@ const OrderPage = {
       `;
     }).join('');
 
-    // Selected milestone compact 1-line detail strip (when user taps any 25/50/75/100%)
+    // Selected milestone compact 1-line detail strip (when user taps 50/100%)
     let selectedMilestoneStrip = '';
     if (this.selectedMilestone) {
       const selStg = order.stages.find(s => s.stageId === this.selectedMilestone.stageId);
@@ -1041,7 +1041,7 @@ const OrderPage = {
         const isActive = activeStage && activeStage.stageId === stg.stageId;
         const isFocused = this.focusedStageId === stg.stageId;
         const rowHighlight = isFocused
-          ? 'bg-indigo-50/90 ring-2 ring-inset ring-indigo-500'
+          ? 'bg-slate-100/80'
           : ((stg.isNotApplicable || stg.isBypassed) ? 'bg-slate-50/70 text-slate-400' : (isActive ? 'bg-amber-50/40' : 'hover:bg-slate-50/80'));
 
         let qtyHtml = '<span class="text-slate-400 text-[11px]">—</span>';
@@ -1135,7 +1135,7 @@ const OrderPage = {
         }
         const unitLbl = stg.dcUnit || ((stg.stageId === 'greige_yarn' || stg.stageId === 'dyed_yarn') ? 'kg' : 'm');
         return `
-          <div class="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5 text-xs ${this.focusedStageId === stg.stageId ? 'ring-2 ring-indigo-500' : ''}">
+          <div class="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5 text-xs ${this.focusedStageId === stg.stageId ? 'bg-slate-50 shadow-sm' : ''}">
             <div class="flex items-center justify-between gap-2">
               <span class="font-extrabold text-slate-900">${idx + 1}. ${stg.shortName}</span>
               <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.status}</span>
@@ -1230,7 +1230,7 @@ const OrderPage = {
           : 0;
 
         return `
-          <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-2 sm:gap-3 py-2.5 sm:py-2 border-b border-slate-100 transition-colors ${this.focusedStageId === stg.stageId ? 'bg-indigo-50/90 ring-2 ring-indigo-500 rounded px-2' : 'hover:bg-slate-50/60'}">
+          <div id="journey-stage-${stg.stageId}" class="grid grid-cols-12 items-center gap-2 sm:gap-3 py-2.5 sm:py-2 border-b border-slate-100 transition-colors ${this.focusedStageId === stg.stageId ? 'bg-slate-100/80 rounded px-2' : 'hover:bg-slate-50/60'}">
             <div class="col-span-12 sm:col-span-3 flex sm:block items-center justify-between gap-2">
               <div class="text-xs font-bold text-slate-800 truncate">${stg.shortName}</div>
               <div class="text-[10px] text-slate-400">Plan: ${stg.planDate} (${stg.stagePlanDays}d step)</div>
@@ -1303,7 +1303,7 @@ const OrderPage = {
         }
 
         return `
-          <div id="journey-stage-${stg.stageId}" class="border ${this.focusedStageId === stg.stageId ? 'border-indigo-600 ring-2 ring-indigo-500' : 'border-slate-300'} rounded-lg bg-white flex flex-col justify-between text-center overflow-hidden">
+          <div id="journey-stage-${stg.stageId}" class="border ${this.focusedStageId === stg.stageId ? 'border-slate-400 shadow-sm' : 'border-slate-300'} rounded-lg bg-white flex flex-col justify-between text-center overflow-hidden">
             <div class="bg-slate-200/90 py-1.5 px-1 border-b border-slate-300 text-[10px] font-black text-slate-800 uppercase truncate" title="${stg.stageName}">${stg.shortName}</div>
             <div class="grid grid-cols-2 bg-slate-100 border-b border-slate-200 text-[8.5px] font-bold text-slate-600">
               <div class="py-0.5 border-r border-slate-200">PLAN</div>
@@ -1549,12 +1549,12 @@ const OrderPage = {
       <!-- 3. Summary Cards -->
       ${storyBannerHtml}
 
-      <!-- 4. Compact 8-Stage Horizontal Strip (with 25/50/75/100% DC Pace Line) -->
+      <!-- 4. Compact 8-Stage Horizontal Strip (with 50/100% DC Pace Line) -->
       <div class="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 mb-3 shadow-2xs">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-            <span class="text-xs font-bold text-slate-800">8 Stages • 25 / 50 / 75 / 100%</span>
+            <span class="text-xs font-bold text-slate-800">8 Stages • 50 / 100%</span>
           </div>
           <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold">
             <span class="flex items-center gap-1 text-emerald-700"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>DC OK</span>

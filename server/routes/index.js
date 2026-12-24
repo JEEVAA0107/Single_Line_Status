@@ -20,6 +20,8 @@ const {
 const { getDyeingSummary, getDyeingTableInventory } = require('../services/dyeingService');
 const { getStockOverview, getStockReport } = require('../services/stockService');
 const { getClothProcessStock } = require('../services/clothProcessStockService');
+const { getGreyStockReport } = require('../services/greyStockService');
+const { getDyedColorStock } = require('../services/dyedColorStockService');
 
 const otdRoutes = require('./otdRoutes');
 const departmentRoutes = require('./departmentRoutes');
@@ -221,6 +223,20 @@ async function warmLandingCaches() {
             const p = { partyName: 'ALL', division: 'ALL', balanceFilter: 'POSITIVE', search: '', sortBy: 'bal_desc', viewMode: 'detail', page: 1, limit: 100, forceRefresh: false };
             const k = `cps:rep:${JSON.stringify(p)}`;
             return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getClothProcessStock(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { stockMode: 'grey', viewMode: 'detail', greyBucket: 'ALL', partyName: 'ALL', merchandiser: 'ALL', fabricType: 'ALL', division: 'ALL', fromDate: '', toDate: '', search: '', sortBy: 'grey_desc', page: 1, limit: 100, forceRefresh: false };
+            const k = `greyStock:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreyStockReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { viewMode: 'color', color: 'ALL', yarnCount: 'ALL', division: 'ALL', balanceFilter: 'POSITIVE', fromDate: '', toDate: '', search: '', sortBy: 'bal_desc', page: 1, limit: 100, forceRefresh: false };
+            const k = `dcs:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getDyedColorStock(p), false).then(r => {
               getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
             });
           },

@@ -117,12 +117,7 @@ const StockReports = {
     ['inhouse', 'dyeing', 'warping', 'weaving'].forEach(t => {
       const card = document.getElementById(`stk-card-${t}`);
       if (!card) return;
-      card.classList.toggle('ring-2', t === this.activeTab);
-      card.classList.toggle('ring-offset-1', t === this.activeTab);
-      card.classList.toggle('ring-cyan-500', t === this.activeTab && t === 'inhouse');
-      card.classList.toggle('ring-fuchsia-500', t === this.activeTab && t === 'dyeing');
-      card.classList.toggle('ring-amber-500', t === this.activeTab && t === 'warping');
-      card.classList.toggle('ring-emerald-500', t === this.activeTab && t === 'weaving');
+      card.classList.toggle('shadow-md', t === this.activeTab);
     });
 
     const gdnSel = document.getElementById('stk-godown');

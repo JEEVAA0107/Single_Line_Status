@@ -35,6 +35,8 @@ const {
   getClothProcessStock,
   getClothProcessStockDetail
 } = require('../services/clothProcessStockService');
+const { getGreyStockReport } = require('../services/greyStockService');
+const { getDyedColorStock, getDyedColorStockDetail } = require('../services/dyedColorStockService');
 const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
 const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
 
@@ -543,6 +545,90 @@ router.get('/cloth-process-stock/detail', async (req, res) => {
     res.json({ success: true, cached: result.cached, data: result.data });
   } catch (err) {
     console.error('Error fetching cloth process stock detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Grey Stock Report (dbo.Stock_Report_IBPO • Grey + Finished • Strict Read-Only) ----
+router.get('/grey-stock', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      stockMode: String(req.query.stockMode || 'grey').toLowerCase(),
+      viewMode: String(req.query.viewMode || 'detail').toLowerCase(),
+      greyBucket: String(req.query.greyBucket || 'ALL').toUpperCase(),
+      partyName: String(req.query.partyName || 'ALL').trim() || 'ALL',
+      merchandiser: String(req.query.merchandiser || 'ALL').trim() || 'ALL',
+      fabricType: String(req.query.fabricType || 'ALL').trim() || 'ALL',
+      division: String(req.query.division || 'ALL').toUpperCase() || 'ALL',
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      search: String(req.query.search || '').trim(),
+      sortBy: String(req.query.sortBy || 'grey_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      forceRefresh: force
+    };
+    const cacheKey = `greyStock:rep:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getGreyStockReport(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching grey stock report:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Color-Wise Dyed Yarn Inhouse Stock (DyedYarn_Stock_ColorWise.rpt • Strict Read-Only) ----
+router.get('/dyed-color-stock', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      viewMode: String(req.query.viewMode || 'color').toLowerCase(),
+      color: String(req.query.color || 'ALL').trim() || 'ALL',
+      yarnCount: String(req.query.yarnCount || 'ALL').trim() || 'ALL',
+      division: String(req.query.division || 'ALL').toUpperCase() || 'ALL',
+      balanceFilter: String(req.query.balanceFilter || 'POSITIVE').toUpperCase() || 'POSITIVE',
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      search: String(req.query.search || '').trim(),
+      sortBy: String(req.query.sortBy || 'bal_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      forceRefresh: force
+    };
+    const cacheKey = `dcs:rep:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyedColorStock(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching dyed color stock:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyed-color-stock/detail', async (req, res) => {
+  try {
+    const params = {
+      orgSh: String(req.query.orgSh || '').trim(),
+      yarnCount: String(req.query.yarnCount || '').trim(),
+      ptyLotNo: String(req.query.ptyLotNo || '').trim(),
+      color: String(req.query.color || '').trim(),
+      designNo: String(req.query.designNo || '').trim()
+    };
+    const cacheKey = `dcs:dtl:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyedColorStockDetail(params), req.query.refresh === '1');
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching dyed color stock detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

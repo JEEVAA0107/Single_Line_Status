@@ -285,11 +285,11 @@ const DyeingDept = {
     const u = this.unitShort();
     const total = Math.max(1, Number(kpis.totalDesigns) || 0);
     const palette = {
-      1: { filter: '1', bar: 'bg-slate-400', card: 'border-slate-200 bg-slate-50/60', active: 'ring-2 ring-slate-800 border-slate-800 bg-slate-100', text: 'text-slate-800', badge: 'bg-slate-200 text-slate-800' },
-      2: { filter: '2', bar: 'bg-amber-400', card: 'border-amber-200 bg-amber-50/50', active: 'ring-2 ring-amber-600 border-amber-600 bg-amber-100/80', text: 'text-amber-900', badge: 'bg-amber-200 text-amber-950' },
-      3: { filter: '3', bar: 'bg-orange-500', card: 'border-orange-200 bg-orange-50/50', active: 'ring-2 ring-orange-600 border-orange-600 bg-orange-100/80', text: 'text-orange-900', badge: 'bg-orange-200 text-orange-950' },
-      4: { filter: '4', bar: 'bg-rose-500', card: 'border-rose-200 bg-rose-50/50', active: 'ring-2 ring-rose-600 border-rose-600 bg-rose-100/80', text: 'text-rose-900', badge: 'bg-rose-200 text-rose-950' },
-      5: { filter: '5PLUS', bar: 'bg-fuchsia-600', card: 'border-fuchsia-200 bg-fuchsia-50/60', active: 'ring-2 ring-fuchsia-700 border-fuchsia-700 bg-fuchsia-100/80', text: 'text-fuchsia-950', badge: 'bg-fuchsia-200 text-fuchsia-950' }
+      1: { filter: '1', bar: 'bg-slate-400', card: 'border-slate-200 bg-slate-50/60', active: 'border-slate-400 bg-slate-100 shadow-sm', text: 'text-slate-800', badge: 'bg-slate-200 text-slate-800' },
+      2: { filter: '2', bar: 'bg-amber-400', card: 'border-amber-200 bg-amber-50/50', active: 'border-amber-300 bg-amber-100/80 shadow-sm', text: 'text-amber-900', badge: 'bg-amber-200 text-amber-950' },
+      3: { filter: '3', bar: 'bg-orange-500', card: 'border-orange-200 bg-orange-50/50', active: 'border-orange-300 bg-orange-100/80 shadow-sm', text: 'text-orange-900', badge: 'bg-orange-200 text-orange-950' },
+      4: { filter: '4', bar: 'bg-rose-500', card: 'border-rose-200 bg-rose-50/50', active: 'border-rose-300 bg-rose-100/80 shadow-sm', text: 'text-rose-900', badge: 'bg-rose-200 text-rose-950' },
+      5: { filter: '5PLUS', bar: 'bg-fuchsia-600', card: 'border-fuchsia-200 bg-fuchsia-50/60', active: 'border-fuchsia-300 bg-fuchsia-100/80 shadow-sm', text: 'text-fuchsia-950', badge: 'bg-fuchsia-200 text-fuchsia-950' }
     };
 
     const barEl = document.getElementById('dye-split-bar');

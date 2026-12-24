@@ -556,11 +556,11 @@ const StatusBoard = {
         bottomTxt = `${s.stageActualDays ?? s.stagePlanDays}d`;
       }
     } else if (isCurrent && s.status === 'OVERDUE') {
-      cardCls = 'border-2 border-rose-600 bg-rose-50 text-rose-950 ring-2 ring-rose-200';
+      cardCls = 'border border-rose-400 bg-rose-50 text-rose-950 shadow-xs';
       topTag = '<span class="px-1 rounded bg-rose-600 text-white text-[7.5px] font-extrabold leading-tight">NOW</span>';
       bottomTxt = `${s.stagePlanDays}d +${s.overdueDays}`;
     } else if (isCurrent) {
-      cardCls = 'border-2 border-indigo-600 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-200';
+      cardCls = 'border border-indigo-400 bg-indigo-50 text-indigo-950 shadow-xs';
       topTag = '<span class="px-1 rounded bg-indigo-600 text-white text-[7.5px] font-extrabold leading-tight">NOW</span>';
       bottomTxt = `${s.stagePlanDays}d`;
     } else if (s.status === 'OVERDUE') {
@@ -569,9 +569,9 @@ const StatusBoard = {
       bottomTxt = `${s.stagePlanDays}d +${s.overdueDays}`;
     }
 
-    const msList = (Array.isArray(s.milestones) && s.milestones.length === 4)
+    const msList = (Array.isArray(s.milestones) && s.milestones.length === 2)
       ? s.milestones
-      : [25, 50, 75, 100].map(pct => {
+      : [50, 100].map(pct => {
           const isMet = hasAct && !(s.stageExcessDays > 0);
           const mStatus = isMet ? 'GREEN' : (s.status === 'OVERDUE' ? 'RED' : 'PENDING');
           return {
@@ -583,8 +583,8 @@ const StatusBoard = {
             status: mStatus
           };
         });
-    const miniLineHtml = msList.length === 4
-      ? `<div class="grid grid-cols-4 gap-0.5 w-full mt-0.5">
+    const miniLineHtml = msList.length === 2
+      ? `<div class="grid grid-cols-2 gap-1 w-full mt-0.5">
            ${msList.map(m => {
              const barC = m.status === 'GREEN' ? 'bg-emerald-500' : (m.status === 'RED' ? 'bg-rose-500' : 'bg-slate-200');
              const txtC = m.status === 'GREEN' ? 'text-emerald-700' : (m.status === 'RED' ? 'text-rose-700' : 'text-slate-400');
@@ -597,7 +597,7 @@ const StatusBoard = {
       : '';
 
     const unitLbl = s.dcUnit || ((s.stageId === 'greige_yarn' || s.stageId === 'dyed_yarn') ? 'kg' : 'm');
-    const msTip = msList.length === 4
+    const msTip = msList.length === 2
       ? ' | ' + msList.map(m => `${m.pct}% (${m.dayOffset}d): ${Number(m.actualQtyAtPoint || 0).toLocaleString()}/${Number(m.expectedQty || 0).toLocaleString()} ${m.unit || unitLbl} (${m.actualPctAtPoint}%) [${m.status}]`).join(' • ')
       : '';
     const tip = `${s.shortName} | Plan: ${s.planDate} (${s.stagePlanDays}d) | Actual: ${hasAct ? s.actualDate : 'Pending'}${s.stageActualDays != null ? ` (${s.stageActualDays}d)` : ''} | ${s.status}${msTip} (Click to inspect stage)`;

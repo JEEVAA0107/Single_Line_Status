@@ -1386,10 +1386,10 @@ async function fetchStageDcTimelineForDesigns(designNos) {
   return dcByDesign;
 }
 
-const MILESTONE_PCTS = [25, 50, 75, 100];
+const MILESTONE_PCTS = [50, 100];
 
 /**
- * Evaluate 25% / 50% / 75% / 100% time & DC checkpoints for each stage of an order
+ * Evaluate 50% / 100% time & DC checkpoints for each stage of an order
  */
 function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) {
   if (!order || !Array.isArray(order.stages)) return order;
@@ -1451,7 +1451,7 @@ function attachStageMilestones(order, dcStageMap = null, asOfDate = new Date()) 
       }
 
       const actualQtyAtPoint = Number(cumQty.toFixed(2));
-      // Floor percentage so 1249/5000 never rounds up to 25% — green only when exact split qty reached
+      // Floor percentage so 2499/5000 never rounds up to 50% — green only when exact split qty reached
       const actualPctAtPoint = effectiveTargetQty > 0
         ? Math.min(100, Math.floor((cumQty / effectiveTargetQty) * 100))
         : (stageActMs !== null && dueDtMs !== null && stageActMs <= dueDtMs ? 100 : 0);

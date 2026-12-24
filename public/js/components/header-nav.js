@@ -10,13 +10,21 @@
   const PAGES = [
     { href: '/', label: 'Overview', desc: 'Delivery KPIs, trends & stage delays', dot: 'bg-indigo-600', match: (p) => p === '/' || p === '/index.html' },
     { href: '/orders-status.html', label: 'Order Board', desc: 'Single-line tracking sorted by days', dot: 'bg-emerald-600', match: (p) => p.includes('orders-status') || p.includes('orders-timeline') },
-    { href: '/yarn.html', label: 'Yarn Dept', desc: 'Purchase inward, BOM & dyeing balance', dot: 'bg-violet-600', match: (p) => p.includes('yarn') },
+    { href: '/yarn.html', label: 'Yarn Dept', desc: 'Purchase inward, BOM & dyeing balance', dot: 'bg-violet-600', match: (p) => p.includes('yarn') && !p.includes('dyed-yarn-stock') },
     { href: '/greigh.html', label: 'Greigh Cloth', desc: 'Inward, checking, outward & transfers', dot: 'bg-amber-600', match: (p) => p.includes('greigh') },
-    { href: '/dyeing.html', label: 'Dyeing', desc: 'Vendor splits & follow-up status', dot: 'bg-fuchsia-600', match: (p) => p.includes('dyeing') || p.includes('dying') },
-    { href: '/finished.html', label: 'Finished Cloth', desc: 'Inward & transfers traced to sales', dot: 'bg-teal-600', match: (p) => p.includes('finished') || p.includes('cloth-pur-inw') },
-    { href: '/stock.html', label: 'Stock Reports', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') },
-    { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') }
+    { href: '/dyeing.html', label: 'Dyeing', desc: 'Vendor splits & follow-up status', dot: 'bg-fuchsia-600', match: (p) => (p.includes('dyeing') || p.includes('dying')) && !p.includes('dyed-color') },
+    { href: '/finished.html', label: 'Finished Cloth', desc: 'Inward & transfers traced to sales', dot: 'bg-teal-600', match: (p) => p.includes('finished') || p.includes('cloth-pur-inw') }
   ];
+
+  const REPORT_PAGES = [
+    { href: '/stock.html', label: 'Stock Reports', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') && !p.includes('grey-stock') && !p.includes('final-stock') && !p.includes('dyed-color') && !p.includes('dyed-yarn-stock') && !p.includes('color-stock') },
+    { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') },
+    { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey stock (Gry report)', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
+    { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished stock (Final report)', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
+    { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') }
+  ];
+
+  const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';
 
   const CHEV_SVG = '<svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>';
 
@@ -80,15 +88,9 @@
 
   function renderPageNavs() {
     const path = (window.location.pathname || '/').toLowerCase();
-    document.querySelectorAll('[data-dd-page-nav]').forEach(host => {
-      const accent = host.getAttribute('data-accent') || 'indigo';
-      const activePage = PAGES.find(p => p.match(path)) || null;
-      const btnLabel = activePage ? activePage.label : 'Go to Page';
-      const btnClass = `dd-btn dd-btn-${accent}`;
-
-      const itemsHtml = PAGES.map(p => {
-        const isCurrent = activePage && activePage.href === p.href;
-        return `
+    const renderLink = (p, activePage) => {
+      const isCurrent = activePage && activePage.href === p.href;
+      return `
           <a href="${p.href}" class="dd-item dd-page-link ${isCurrent ? 'is-active' : ''}" data-nav-href="${p.href}">
             <div class="flex items-start gap-2.5 min-w-0">
               <span class="w-2 h-2 rounded-full ${p.dot} mt-1.5 shrink-0"></span>
@@ -99,7 +101,38 @@
             </div>
             ${isCurrent ? '<span class="text-[10px] font-extrabold text-indigo-600 shrink-0">●</span>' : ''}
           </a>`;
-      }).join('');
+    };
+
+    document.querySelectorAll('[data-dd-page-nav]').forEach(host => {
+      const accent = host.getAttribute('data-accent') || 'indigo';
+      const activeReport = REPORT_PAGES.find(p => p.match(path)) || null;
+      const activeTop = PAGES.find(p => p.match(path)) || null;
+      const activePage = activeReport || activeTop;
+      const btnLabel = activePage ? activePage.label : 'Go to Page';
+      const btnClass = `dd-btn dd-btn-${accent}`;
+
+      const itemsHtml = PAGES.map(p => renderLink(p, activePage)).join('');
+      const reportItemsHtml = REPORT_PAGES.map(p => renderLink(p, activePage)).join('');
+
+      const reportsGroupHtml = `
+        <div class="mt-1 pt-1 border-t border-slate-100 dd-sub" data-dd-sub="reports">
+          <button type="button" class="dd-item dd-sub-trigger ${activeReport ? 'is-active' : ''}" data-dd-sub-toggle aria-haspopup="menu">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-rose-600 mt-1.5 shrink-0"></span>
+              <span class="min-w-0">
+                <span class="block leading-tight">Reports</span>
+                <span class="dd-item-sub">${REPORT_PAGES.length} Stock &amp; IBPO reports</span>
+              </span>
+            </div>
+            ${RIGHT_CHEV_SVG}
+          </button>
+          <div class="dd-sub-panel" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Reports</div>
+              ${reportItemsHtml}
+            </div>
+          </div>
+        </div>`;
 
       host.classList.add('dd');
       host.setAttribute('aria-label', 'Page navigation');
@@ -115,8 +148,16 @@
           <div class="dd-card">
             <div class="dd-section-label">Switch Page</div>
             ${itemsHtml}
+            ${reportsGroupHtml}
           </div>
         </div>`;
+
+      host.querySelectorAll('[data-dd-sub-toggle]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          btn.closest('.dd-sub')?.classList.toggle('is-sub-open');
+        });
+      });
 
       host.querySelectorAll('.dd-page-link').forEach(a => {
         a.addEventListener('mouseenter', () => prefetchPage(a.getAttribute('data-nav-href')));

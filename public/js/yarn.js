@@ -401,8 +401,8 @@ const YarnDept = {
     Object.entries(map).forEach(([id, active]) => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.classList.toggle('ring-2', active);
-      el.classList.toggle('ring-indigo-600', active);
+      el.classList.toggle('shadow-md', active);
+      el.classList.toggle('bg-slate-50/70', active);
     });
   },
 

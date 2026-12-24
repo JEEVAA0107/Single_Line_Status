@@ -1283,19 +1283,19 @@ const App = {
    */
   updateKPICardActiveState() {
     const cards = [
-      { id: 'kpi-card-total', status: 'ALL', ringClasses: ['ring-3', 'ring-indigo-500', 'shadow-md', 'scale-[1.02]'] },
-      { id: 'kpi-card-early', status: 'EARLY', ringClasses: ['ring-3', 'ring-emerald-500', 'shadow-md', 'scale-[1.02]'] },
-      { id: 'kpi-card-ontime', status: 'ON TIME', ringClasses: ['ring-3', 'ring-sky-500', 'shadow-md', 'scale-[1.02]'] },
-      { id: 'kpi-card-delayed', status: 'DELAYED', ringClasses: ['ring-3', 'ring-red-500', 'shadow-md', 'scale-[1.02]'] },
-      { id: 'kpi-card-pending', status: 'PENDING', ringClasses: ['ring-3', 'ring-amber-500', 'shadow-md', 'scale-[1.02]'] },
-      { id: 'kpi-card-rate', status: 'ON_TIME_OR_EARLY', ringClasses: ['ring-3', 'ring-purple-500', 'shadow-md', 'scale-[1.02]'] }
+      { id: 'kpi-card-total', status: 'ALL', ringClasses: ['shadow-md', 'bg-slate-50/70'] },
+      { id: 'kpi-card-early', status: 'EARLY', ringClasses: ['shadow-md'] },
+      { id: 'kpi-card-ontime', status: 'ON TIME', ringClasses: ['shadow-md'] },
+      { id: 'kpi-card-delayed', status: 'DELAYED', ringClasses: ['shadow-md'] },
+      { id: 'kpi-card-pending', status: 'PENDING', ringClasses: ['shadow-md'] },
+      { id: 'kpi-card-rate', status: 'ON_TIME_OR_EARLY', ringClasses: ['shadow-md'] }
     ];
 
     const allRingClasses = [
       'ring-2', 'ring-3', 'ring-offset-2',
       'ring-indigo-500', 'ring-emerald-500', 'ring-sky-500',
       'ring-red-500', 'ring-amber-500', 'ring-purple-500', 'ring-emerald-400',
-      'shadow-md', 'scale-[1.02]'
+      'shadow-md', 'scale-[1.02]', 'bg-slate-50/70'
     ];
 
     cards.forEach(c => {
@@ -1898,7 +1898,7 @@ const App = {
       const hasOverdue = dueList.some(x => x.st === 'OVERDUE');
 
       const cls = isSelected
-        ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-200'
+        ? 'border-slate-400 bg-slate-100/80 shadow-xs'
         : (isToday ? 'border-indigo-300 bg-sky-50/40 hover:bg-slate-50' : 'border-slate-200/80 bg-white hover:bg-slate-50');
 
       const badges = [];
