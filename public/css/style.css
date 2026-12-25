@@ -747,7 +747,7 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
   transform: translateY(-50%);
   width: 13.5px;
   height: 13.5px;
-  color: #64748b;
+  color: #4f46e5;
   pointer-events: none;
 }
 
@@ -756,24 +756,58 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
   height: 32px;
   padding: 0 0.55rem 0 1.7rem;
   font-size: 11.5px;
-  font-weight: 500;
-  color: #0f172a;
-  background-color: #f8fafc;
-  border: 1px solid #cbd5e1;
+  font-weight: 600;
+  color: #1e1b4b;
+  background-color: #eef2ff;
+  border: 2px solid #4f46e5;
   border-radius: 0.5rem;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14), 0 1px 2px rgba(79, 70, 229, 0.18);
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .hdr-design-input::placeholder {
-  color: #94a3b8;
-  font-weight: 400;
+  color: #4338ca;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.hdr-design-input:hover {
+  background-color: #e0e7ff;
+  border-color: #4338ca;
 }
 
 .hdr-design-input:focus {
   outline: none;
   background-color: #ffffff;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+  border-color: #4338ca;
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.24);
+}
+
+/* Match exact highlight on Overview page's Order # header input (#filter-order-no) only */
+#filter-order-no {
+  font-weight: 600;
+  color: #1e1b4b;
+  background-color: #eef2ff;
+  border: 2px solid #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14), 0 1px 2px rgba(79, 70, 229, 0.18);
+}
+
+#filter-order-no::placeholder {
+  color: #4338ca;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+#filter-order-no:hover {
+  background-color: #e0e7ff;
+  border-color: #4338ca;
+}
+
+#filter-order-no:focus {
+  outline: none;
+  background-color: #ffffff;
+  border-color: #4338ca;
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.24);
 }
 
 .hdr-design-btn {
