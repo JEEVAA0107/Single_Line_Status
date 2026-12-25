@@ -1,4 +1,8 @@
 const { executeReadOnlyQuery } = require('../config/db');
+const { fetchWithDedupe } = require('../utils/cache');
+
+const SHARED_FRESH_MS = 2 * 60 * 1000;
+const SHARED_STALE_MS = 20 * 60 * 1000;
 
 function round2(v) {
   const n = Number(v);
@@ -66,23 +70,10 @@ function buildOrderDateWhere(col, fromDate, toDate, params, prefix = 'd') {
 }
 
 /**
- * Helper: load BuyOrd_Posting metadata for a list of DesignNos (buyer name, delivery date, order_by, order_mtr, fabric_type)
+ * Helper: load all BuyOrd_Posting metadata once and cache via SWR (avoids non-sargable chunked IN scans)
  */
-async function fetchBuyerMetaByDesigns(designNos) {
-  const map = new Map();
-  const clean = Array.from(new Set((designNos || []).map(cleanStr).filter(Boolean)));
-  if (clean.length === 0) return map;
-
-  const CHUNK = 500;
-  for (let i = 0; i < clean.length; i += CHUNK) {
-    const slice = clean.slice(i, i + CHUNK);
-    const params = {};
-    const ph = slice.map((d, idx) => {
-      const k = `dn${idx}`;
-      params[k] = d;
-      return `@${k}`;
-    }).join(',');
-
+async function fetchBuyerMetaAll(forceRefresh = false) {
+  const result = await fetchWithDedupe('dyeing:buyerMetaAll', SHARED_FRESH_MS, SHARED_STALE_MS, async () => {
     const rows = await executeReadOnlyQuery(`
       SELECT
         LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
@@ -95,10 +86,11 @@ async function fetchBuyerMetaByDesigns(designNos) {
         CONVERT(varchar(10), MIN(refdt), 120) AS buyerOrdDate,
         CONVERT(varchar(10), MAX(DelyDate), 120) AS buyerDueDate
       FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
-      WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) IN (${ph})
+      WHERE NULLIF(LTRIM(RTRIM(ISNULL(Designno, ''))), '') IS NOT NULL
       GROUP BY LTRIM(RTRIM(ISNULL(Designno, '')))
-    `, params);
+    `);
 
+    const map = new Map();
     for (const r of rows) {
       const key = cleanStr(r.designNo);
       if (key) {
@@ -114,14 +106,205 @@ async function fetchBuyerMetaByDesigns(designNos) {
         });
       }
     }
+    return map;
+  }, forceRefresh);
+  return result.data;
+}
+
+function groupAggByPo(rows) {
+  const map = new Map();
+  for (const r of rows) {
+    const poKey = cleanStr(r.poNo).toUpperCase();
+    if (!poKey) continue;
+    const entry = {
+      ...r,
+      designKey: cleanStr(r.designNo).toUpperCase(),
+      orgKey: cleanStr(r.orgSh).toUpperCase()
+    };
+    const arr = map.get(poKey);
+    if (arr) arr.push(entry);
+    else map.set(poKey, [entry]);
   }
   return map;
 }
 
 /**
+ * Resolve movement/bill aggregates for a PO without breaking:
+ *  - cross-year carry-over POs (year_id intentionally excluded)
+ *  - single-design ERP org-typo bills (designKey matches)
+ *  - single-design prefix-renamed designs (orgKey matches)
+ * While strictly blocking:
+ *  - multi-design PO bleed (e.g. DECDO26-27/3897 -> exact designKey match)
+ *  - cross-company + cross-design PO collisions (e.g. MTYDO26-27/1, MTCDO24-25/107, DECDO24-25/149)
+ */
+function resolvePoAgg(map, poNo, designNo, orgSh, multiDesignPoSet, sumFields, dateFields = []) {
+  const poKey = cleanStr(poNo).toUpperCase();
+  if (!poKey) return null;
+  const candidates = map.get(poKey);
+  if (!candidates || candidates.length === 0) return null;
+
+  const dKey = cleanStr(designNo).toUpperCase();
+  const oKey = cleanStr(orgSh).toUpperCase();
+  const isMulti = Boolean(multiDesignPoSet && multiDesignPoSet.has(poKey));
+
+  let matched;
+  if (isMulti) {
+    matched = candidates.filter(c => c.designKey === dKey);
+  } else {
+    matched = candidates.filter(c => {
+      if (c.orgKey && oKey && c.orgKey !== oKey && c.designKey && dKey && c.designKey !== dKey) {
+        return false;
+      }
+      return true;
+    });
+  }
+  if (matched.length === 0) return null;
+
+  const out = {};
+  for (const f of sumFields) out[f] = 0;
+  for (const f of dateFields) out[f] = null;
+  for (const c of matched) {
+    for (const f of sumFields) out[f] += Number(c[f]) || 0;
+    for (const f of dateFields) {
+      if (c[f] && (!out[f] || c[f] > out[f])) out[f] = c[f];
+    }
+  }
+  return out;
+}
+
+/**
+ * Helper: load Yarn Dyeing movement/bill aggregates in parallel (avoids SQL Server CTE nested-loop timeouts)
+ */
+async function fetchYarnAggMaps(forceRefresh = false) {
+  const result = await fetchWithDedupe('dyeing:yarnAggs:v2', SHARED_FRESH_MS, SHARED_STALE_MS, async () => {
+    const [delRows, rcvRows, retRows, billRows, multiRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(y.OrdNo)) AS poNo,
+          LTRIM(RTRIM(ISNULL(y.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(y.Org_sh, ''))) AS orgSh,
+          SUM(ISNULL(y.qty, 0)) AS sentKg,
+          COUNT(DISTINCT y.Dcno) AS sentDcs,
+          CONVERT(varchar(10), MAX(y.Dcdt), 120) AS lastSentDate
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery y
+        WHERE y.Delivery_Type = 'Dyeing'
+        GROUP BY LTRIM(RTRIM(y.OrdNo)), LTRIM(RTRIM(ISNULL(y.DesignNo, ''))), LTRIM(RTRIM(ISNULL(y.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(r.OrdNo)) AS poNo,
+          LTRIM(RTRIM(ISNULL(r.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(r.Org_sh, ''))) AS orgSh,
+          SUM(ISNULL(r.qty, 0)) AS rcvDyedKg,
+          SUM(ISNULL(r.OrdQty, 0)) AS rcvGreyKg,
+          SUM(ISNULL(r.ShortQty, 0)) AS shortKg,
+          COUNT(DISTINCT r.Dcno) AS rcvDcs,
+          CONVERT(varchar(10), MAX(r.Dcdt), 120) AS lastRcvDate
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Received r
+        WHERE r.Received_Type = 'Dyeing'
+        GROUP BY LTRIM(RTRIM(r.OrdNo)), LTRIM(RTRIM(ISNULL(r.DesignNo, ''))), LTRIM(RTRIM(ISNULL(r.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(i.Pono)) AS poNo,
+          LTRIM(RTRIM(ISNULL(i.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(i.Org_sh, ''))) AS orgSh,
+          SUM(ISNULL(i.Qty, 0)) AS retKg,
+          COUNT(DISTINCT i.refno) AS retDcs
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard i
+        WHERE i.rec_Type = 'Dyeing'
+        GROUP BY LTRIM(RTRIM(i.Pono)), LTRIM(RTRIM(ISNULL(i.DesignNo, ''))), LTRIM(RTRIM(ISNULL(i.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(b.OrdNo)) AS poNo,
+          LTRIM(RTRIM(ISNULL(b.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(b.Org_sh, ''))) AS orgSh,
+          COUNT(DISTINCT b.BillNo) AS billCount,
+          SUM(ISNULL(b.Amt, 0)) AS billAmt
+        FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill b
+        GROUP BY LTRIM(RTRIM(b.OrdNo)), LTRIM(RTRIM(ISNULL(b.DesignNo, ''))), LTRIM(RTRIM(ISNULL(b.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo
+        FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
+        WHERE LTRIM(RTRIM(ISNULL(OrdNo, ''))) <> ''
+        GROUP BY LTRIM(RTRIM(ISNULL(OrdNo, '')))
+        HAVING COUNT(DISTINCT LTRIM(RTRIM(ISNULL(DesignNo, '')))) > 1
+      `)
+    ]);
+    return {
+      delMap: groupAggByPo(delRows),
+      rcvMap: groupAggByPo(rcvRows),
+      retMap: groupAggByPo(retRows),
+      billMap: groupAggByPo(billRows),
+      multiDesignPoSet: new Set(multiRows.map(m => cleanStr(m.poNo).toUpperCase()).filter(Boolean))
+    };
+  }, forceRefresh);
+  return result.data;
+}
+
+/**
+ * Helper: load Cloth Dyeing movement/bill aggregates in parallel (avoids SQL Server CTE nested-loop timeouts)
+ */
+async function fetchClothAggMaps(forceRefresh = false) {
+  const result = await fetchWithDedupe('dyeing:clothAggs:v2', SHARED_FRESH_MS, SHARED_STALE_MS, async () => {
+    const [delRows, rcvRows, billRows, multiRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(cd.V_Order)) AS poNo,
+          LTRIM(RTRIM(ISNULL(cd.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(cd.Org_sh, ''))) AS orgSh,
+          SUM(ISNULL(cd.Mtr, 0)) AS sentMtr,
+          COUNT(DISTINCT cd.Dcno) AS sentDcs,
+          CONVERT(varchar(10), MAX(cd.Dcdt), 120) AS lastSentDate
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery cd
+        GROUP BY LTRIM(RTRIM(cd.V_Order)), LTRIM(RTRIM(ISNULL(cd.DesignNo, ''))), LTRIM(RTRIM(ISNULL(cd.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(pi.V_order)) AS poNo,
+          LTRIM(RTRIM(ISNULL(pi.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(pi.Org_sh, ''))) AS orgSh,
+          SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN 0 ELSE ISNULL(pi.TMtr, 0) END) AS rcvMtr,
+          SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN ISNULL(pi.TMtr, 0) ELSE 0 END) AS retMtr,
+          COUNT(DISTINCT pi.refno) AS rcvDcs,
+          CONVERT(varchar(10), MAX(pi.Inwdt), 120) AS lastRcvDate
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw pi
+        GROUP BY LTRIM(RTRIM(pi.V_order)), LTRIM(RTRIM(ISNULL(pi.DesignNo, ''))), LTRIM(RTRIM(ISNULL(pi.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(wb.OrdNo)) AS poNo,
+          LTRIM(RTRIM(ISNULL(wb.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(wb.Org_sh, ''))) AS orgSh,
+          COUNT(DISTINCT wb.BillNo) AS billCount,
+          SUM(ISNULL(wb.Amt, 0)) AS billAmt
+        FROM Dinesh_Weaving_ERP.dbo.Washing_Bill wb
+        GROUP BY LTRIM(RTRIM(wb.OrdNo)), LTRIM(RTRIM(ISNULL(wb.DesignNo, ''))), LTRIM(RTRIM(ISNULL(wb.Org_sh, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT LTRIM(RTRIM(ISNULL(pono, ''))) AS poNo
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
+        WHERE LTRIM(RTRIM(ISNULL(pono, ''))) <> ''
+        GROUP BY LTRIM(RTRIM(ISNULL(pono, '')))
+        HAVING COUNT(DISTINCT LTRIM(RTRIM(ISNULL(Designno, '')))) > 1
+      `)
+    ]);
+    return {
+      delMap: groupAggByPo(delRows),
+      rcvMap: groupAggByPo(rcvRows),
+      billMap: groupAggByPo(billRows),
+      multiDesignPoSet: new Set(multiRows.map(m => cleanStr(m.poNo).toUpperCase()).filter(Boolean))
+    };
+  }, forceRefresh);
+  return result.data;
+}
+
+/**
  * Core aggregator for Yarn Dyeing (dbo.Dyeing_Order + Yarn_Delivery + Yarn_Received + Yarn_InWard + Dyeing_Bill)
  */
-async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL' } = {}) {
+async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL', forceRefresh = false } = {}) {
   const t0 = Date.now();
   const params = {};
   const conds = [
@@ -135,8 +318,8 @@ async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory 
   }
   const whereSql = conds.join(' AND ');
 
-  const rows = await executeReadOnlyQuery(`
-    WITH OrdBase AS (
+  const [baseRows, aggs, buyerMetaMap] = await Promise.all([
+    executeReadOnlyQuery(`
       SELECT
         LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) AS designNo,
         LTRIM(RTRIM(ISNULL(d.OrdNo, ''))) AS poNo,
@@ -164,93 +347,35 @@ async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory 
         LTRIM(RTRIM(ISNULL(d.Merchandiser, ''))),
         LTRIM(RTRIM(ISNULL(d.buyername, ''))),
         LTRIM(RTRIM(ISNULL(d.Org_sh, '')))
-    ),
-    ScopedOrdNos AS (
-      SELECT DISTINCT poNo FROM OrdBase WHERE poNo <> ''
-    ),
-    Del AS (
-      SELECT
-        LTRIM(RTRIM(y.OrdNo)) AS poNo,
-        SUM(ISNULL(y.qty, 0)) AS sentKg,
-        COUNT(DISTINCT y.Dcno) AS sentDcs,
-        CONVERT(varchar(10), MAX(y.Dcdt), 120) AS lastSentDate
-      FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery y
-      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(y.OrdNo))
-      WHERE y.Delivery_Type = 'Dyeing'
-      GROUP BY LTRIM(RTRIM(y.OrdNo))
-    ),
-    Rcv AS (
-      SELECT
-        LTRIM(RTRIM(r.OrdNo)) AS poNo,
-        SUM(ISNULL(r.qty, 0)) AS rcvDyedKg,
-        SUM(ISNULL(r.OrdQty, 0)) AS rcvGreyKg,
-        SUM(ISNULL(r.ShortQty, 0)) AS shortKg,
-        COUNT(DISTINCT r.Dcno) AS rcvDcs,
-        CONVERT(varchar(10), MAX(r.Dcdt), 120) AS lastRcvDate
-      FROM Dinesh_Weaving_ERP.dbo.Yarn_Received r
-      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(r.OrdNo))
-      WHERE r.Received_Type = 'Dyeing'
-      GROUP BY LTRIM(RTRIM(r.OrdNo))
-    ),
-    Ret AS (
-      SELECT
-        LTRIM(RTRIM(i.Pono)) AS poNo,
-        SUM(ISNULL(i.Qty, 0)) AS retKg,
-        COUNT(DISTINCT i.refno) AS retDcs
-      FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard i
-      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(i.Pono))
-      WHERE i.rec_Type = 'Dyeing'
-      GROUP BY LTRIM(RTRIM(i.Pono))
-    ),
-    Bills AS (
-      SELECT
-        LTRIM(RTRIM(b.OrdNo)) AS poNo,
-        COUNT(DISTINCT b.BillNo) AS billCount,
-        SUM(ISNULL(b.Amt, 0)) AS billAmt
-      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill b
-      INNER JOIN ScopedOrdNos s ON s.poNo = LTRIM(RTRIM(b.OrdNo))
-      GROUP BY LTRIM(RTRIM(b.OrdNo))
-    )
-    SELECT
-      o.designNo,
-      o.poNo,
-      o.vendorName,
-      o.merchandiser,
-      o.buyerName,
-      o.orgSh,
-      o.poDate,
-      o.targetDate,
-      o.lineCount,
-      o.colorCount,
-      o.countCount,
-      o.ordKg,
-      o.baseKg,
-      o.maxTole,
-      o.sampleColor1,
-      o.sampleColor2,
-      o.sampleCount,
-      ISNULL(dl.sentKg, 0) AS sentKg,
-      ISNULL(dl.sentDcs, 0) AS sentDcs,
-      dl.lastSentDate,
-      ISNULL(rc.rcvDyedKg, 0) AS rcvDyedKg,
-      ISNULL(rc.rcvGreyKg, 0) AS rcvGreyKg,
-      ISNULL(rc.shortKg, 0) AS shortKg,
-      ISNULL(rc.rcvDcs, 0) AS rcvDcs,
-      rc.lastRcvDate,
-      ISNULL(rt.retKg, 0) AS retKg,
-      ISNULL(rt.retDcs, 0) AS retDcs,
-      ISNULL(bl.billCount, 0) AS billCount,
-      ISNULL(bl.billAmt, 0) AS billAmt
-    FROM OrdBase o
-    LEFT JOIN Del dl ON dl.poNo = o.poNo
-    LEFT JOIN Rcv rc ON rc.poNo = o.poNo
-    LEFT JOIN Ret rt ON rt.poNo = o.poNo
-    LEFT JOIN Bills bl ON bl.poNo = o.poNo
-    ORDER BY o.poDate DESC, o.designNo, o.poNo
-  `, params);
+      ORDER BY poDate DESC, designNo, poNo
+    `, params),
+    fetchYarnAggMaps(forceRefresh),
+    fetchBuyerMetaAll(forceRefresh)
+  ]);
+
+  const rows = baseRows.map(o => {
+    const dl = resolvePoAgg(aggs.delMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['sentKg', 'sentDcs'], ['lastSentDate']);
+    const rc = resolvePoAgg(aggs.rcvMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['rcvDyedKg', 'rcvGreyKg', 'shortKg', 'rcvDcs'], ['lastRcvDate']);
+    const rt = resolvePoAgg(aggs.retMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['retKg', 'retDcs']);
+    const bl = resolvePoAgg(aggs.billMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['billCount', 'billAmt']);
+    return {
+      ...o,
+      sentKg: dl ? dl.sentKg : 0,
+      sentDcs: dl ? dl.sentDcs : 0,
+      lastSentDate: dl ? dl.lastSentDate : null,
+      rcvDyedKg: rc ? rc.rcvDyedKg : 0,
+      rcvGreyKg: rc ? rc.rcvGreyKg : 0,
+      shortKg: rc ? rc.shortKg : 0,
+      rcvDcs: rc ? rc.rcvDcs : 0,
+      lastRcvDate: rc ? rc.lastRcvDate : null,
+      retKg: rt ? rt.retKg : 0,
+      retDcs: rt ? rt.retDcs : 0,
+      billCount: bl ? bl.billCount : 0,
+      billAmt: bl ? bl.billAmt : 0
+    };
+  });
 
   const today = todayIso();
-  const buyerMetaMap = await fetchBuyerMetaByDesigns(rows.map(r => r.designNo));
 
   // Aggregate into DesignNo -> Vendors[] -> POs[]
   const designMap = new Map();
@@ -411,7 +536,7 @@ async function getYarnDyeingSummary({ fromDate = '', toDate = '', orderCategory 
 /**
  * Core aggregator for Cloth Dyeing / Processing (dbo.Cloth_DyeingOrder + Cloth_Delivery + Cloth_Pur_Inw + Washing_Bill)
  */
-async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL', clothStage = 'ALL' } = {}) {
+async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory = 'ALL', clothStage = 'ALL', forceRefresh = false } = {}) {
   const t0 = Date.now();
   const params = {};
   const conds = [
@@ -429,8 +554,8 @@ async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory
   }
   const whereSql = conds.join(' AND ');
 
-  const rows = await executeReadOnlyQuery(`
-    WITH OrdBase AS (
+  const [baseRows, aggs, buyerMetaMap] = await Promise.all([
+    executeReadOnlyQuery(`
       SELECT
         LTRIM(RTRIM(ISNULL(c.Designno, ''))) AS designNo,
         LTRIM(RTRIM(ISNULL(c.pono, ''))) AS poNo,
@@ -454,70 +579,31 @@ async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory
         LTRIM(RTRIM(ISNULL(c.remark4, ''))),
         LTRIM(RTRIM(ISNULL(c.Color, ''))),
         LTRIM(RTRIM(ISNULL(c.Org_sh, '')))
-    ),
-    ScopedPos AS (
-      SELECT DISTINCT poNo FROM OrdBase WHERE poNo <> ''
-    ),
-    Del AS (
-      SELECT
-        LTRIM(RTRIM(cd.V_Order)) AS poNo,
-        SUM(ISNULL(cd.Mtr, 0)) AS sentMtr,
-        COUNT(DISTINCT cd.Dcno) AS sentDcs,
-        CONVERT(varchar(10), MAX(cd.Dcdt), 120) AS lastSentDate
-      FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery cd
-      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(cd.V_Order))
-      GROUP BY LTRIM(RTRIM(cd.V_Order))
-    ),
-    Rcv AS (
-      SELECT
-        LTRIM(RTRIM(pi.V_order)) AS poNo,
-        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN 0 ELSE ISNULL(pi.TMtr, 0) END) AS rcvMtr,
-        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(pi.Inw_type, ''))) = 'Process Return' THEN ISNULL(pi.TMtr, 0) ELSE 0 END) AS retMtr,
-        COUNT(DISTINCT pi.refno) AS rcvDcs,
-        CONVERT(varchar(10), MAX(pi.Inwdt), 120) AS lastRcvDate
-      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw pi
-      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(pi.V_order))
-      GROUP BY LTRIM(RTRIM(pi.V_order))
-    ),
-    Bills AS (
-      SELECT
-        LTRIM(RTRIM(wb.OrdNo)) AS poNo,
-        COUNT(DISTINCT wb.BillNo) AS billCount,
-        SUM(ISNULL(wb.Amt, 0)) AS billAmt
-      FROM Dinesh_Weaving_ERP.dbo.Washing_Bill wb
-      INNER JOIN ScopedPos s ON s.poNo = LTRIM(RTRIM(wb.OrdNo))
-      GROUP BY LTRIM(RTRIM(wb.OrdNo))
-    )
-    SELECT
-      o.designNo,
-      o.poNo,
-      o.vendorName,
-      o.reqName,
-      o.procType,
-      o.stageName,
-      o.colorName,
-      o.orgSh,
-      o.poDate,
-      o.lineCount,
-      o.ordMtr,
-      ISNULL(dl.sentMtr, 0) AS sentMtr,
-      ISNULL(dl.sentDcs, 0) AS sentDcs,
-      dl.lastSentDate,
-      ISNULL(rc.rcvMtr, 0) AS rcvMtr,
-      ISNULL(rc.retMtr, 0) AS retMtr,
-      ISNULL(rc.rcvDcs, 0) AS rcvDcs,
-      rc.lastRcvDate,
-      ISNULL(bl.billCount, 0) AS billCount,
-      ISNULL(bl.billAmt, 0) AS billAmt
-    FROM OrdBase o
-    LEFT JOIN Del dl ON dl.poNo = o.poNo
-    LEFT JOIN Rcv rc ON rc.poNo = o.poNo
-    LEFT JOIN Bills bl ON bl.poNo = o.poNo
-    ORDER BY o.poDate DESC, o.designNo, o.poNo
-  `, params);
+      ORDER BY poDate DESC, designNo, poNo
+    `, params),
+    fetchClothAggMaps(forceRefresh),
+    fetchBuyerMetaAll(forceRefresh)
+  ]);
+
+  const rows = baseRows.map(o => {
+    const dl = resolvePoAgg(aggs.delMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['sentMtr', 'sentDcs'], ['lastSentDate']);
+    const rc = resolvePoAgg(aggs.rcvMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['rcvMtr', 'retMtr', 'rcvDcs'], ['lastRcvDate']);
+    const bl = resolvePoAgg(aggs.billMap, o.poNo, o.designNo, o.orgSh, aggs.multiDesignPoSet, ['billCount', 'billAmt']);
+    return {
+      ...o,
+      sentMtr: dl ? dl.sentMtr : 0,
+      sentDcs: dl ? dl.sentDcs : 0,
+      lastSentDate: dl ? dl.lastSentDate : null,
+      rcvMtr: rc ? rc.rcvMtr : 0,
+      retMtr: rc ? rc.retMtr : 0,
+      rcvDcs: rc ? rc.rcvDcs : 0,
+      lastRcvDate: rc ? rc.lastRcvDate : null,
+      billCount: bl ? bl.billCount : 0,
+      billAmt: bl ? bl.billAmt : 0
+    };
+  });
 
   const today = todayIso();
-  const buyerMetaMap = await fetchBuyerMetaByDesigns(rows.map(r => r.designNo));
 
   // Deduplicate PO-level sent/rcv/bill metrics when one PO has multiple OrdTyp/Color lines
   const poAggSeen = new Set();
@@ -529,6 +615,7 @@ async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory
     const designNo = cleanStr(r.designNo);
     const vendorName = cleanStr(r.vendorName) || 'Unknown Vendor';
     const poNo = cleanStr(r.poNo);
+    const poKey = poNo.toUpperCase();
     const poDate = r.poDate || '';
     const stageName = (cleanStr(r.stageName) && cleanStr(r.stageName) !== '-') ? cleanStr(r.stageName) : 'Unspecified';
     const procType = cleanStr(r.procType) || '-';
@@ -540,8 +627,9 @@ async function getClothDyeingSummary({ fromDate = '', toDate = '', orderCategory
     const buyerDueDate = bm.buyerDueDate || '';
 
     const ordQty = round2(r.ordMtr);
-    const isFirstForPo = !poNo || !poAggSeen.has(poNo);
-    if (poNo) poAggSeen.add(poNo);
+    const poDesignKey = poKey ? `${poKey}|${designNo.toUpperCase()}` : '';
+    const isFirstForPo = !poDesignKey || !poAggSeen.has(poDesignKey);
+    if (poDesignKey) poAggSeen.add(poDesignKey);
 
     const sentQty = isFirstForPo ? round2(r.sentMtr) : 0;
     const rcvQty = isFirstForPo ? round2(r.rcvMtr) : 0;

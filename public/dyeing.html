@@ -6,23 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dyeing Follow-Up &amp; Vendor Split Tracker | Dinesh Exports Pvt Ltd</title>
   <link rel="icon" type="image/png" href="/images/logo.png">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-    rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=3.4">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="/css/style.css?v=3.6">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -32,8 +20,8 @@
 
   <!-- Gap-Free Compact Header -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2 shrink-0">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
+      <div class="hdr-left">
         <a href="/" onclick="DyeingDept.goBack(event)"
           class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
           title="Back to Overview" aria-label="Back">
@@ -49,25 +37,37 @@
         <nav data-dd-page-nav data-accent="fuchsia"></nav>
       </div>
 
-      <!-- Center: Mode Switcher Tabs (fills header middle & saves an entire row) -->
-      <div class="order-3 xl:order-2 w-full xl:w-auto flex justify-center pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
-        <div class="inline-flex flex-wrap rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 p-0.5 text-[11px] font-bold gap-0.5">
+      <!-- Fixed Design No Search Slot (same spot on all 12 sub-pages) -->
+      <div class="hdr-design-slot">
+        <form onsubmit="DyeingDept.onSearchSubmit(event)" class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="dye-search" type="text" placeholder="Design No / PO / Vendor / Buyer..." class="hdr-design-input">
+          </div>
+          <button type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="DyeingDept.clearSearch()" class="hdr-design-clear">Clear</button>
+        </form>
+      </div>
+
+      <!-- Inline Mode Switcher Tabs (same header row at >=1400px) -->
+      <div class="hdr-tabs-slot">
+        <div class="inline-flex rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 p-0.5 text-[10.5px] font-bold gap-0.5">
           <button type="button" id="dye-mode-yarn" onclick="DyeingDept.setMode('yarn')"
-            class="px-2.5 py-1 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            class="px-2 py-1 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
             Yarn Dyeing
           </button>
           <button type="button" id="dye-mode-cloth" onclick="DyeingDept.setMode('cloth')"
-            class="px-2.5 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
             Cloth Dyeing
           </button>
           <button type="button" id="dye-mode-tables" onclick="DyeingDept.setMode('tables')"
-            class="px-2.5 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
             DB Tables <span id="dye-tbl-count-pill" class="ml-0.5 px-1 rounded bg-white/80 text-fuchsia-800 text-[9.5px]">DB</span>
           </button>
         </div>
       </div>
 
-      <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
+      <div class="hdr-right">
         <!-- Sort Hover Dropdown -->
         <div id="dye-sort-wrap" class="dd" data-dd-select="dye-sort-by">
           <select id="dye-sort-by" onchange="DyeingDept.onSortChange()" class="sr-only" aria-label="Sort dyeing orders">
@@ -245,7 +245,7 @@
       </section>
 
       <!-- Sticky Filter Bar & Sub-View Tabs -->
-      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[58px] lg:z-30">
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 sticky-below-tabs">
         <!-- View Tabs -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
           <div class="inline-flex flex-wrap gap-1 text-[11px] font-bold">
@@ -263,18 +263,8 @@
           </div>
         </div>
 
-        <!-- Search + Filters Row -->
-        <form onsubmit="DyeingDept.onSearchSubmit(event)"
-          class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
-          <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[210px] lg:max-w-[300px] flex items-center gap-1.5">
-            <input id="dye-search" type="text" placeholder="Design, PO #, Vendor, Buyer, Merch..."
-              class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:bg-white">
-            <button type="submit"
-              class="h-8 px-3 rounded-lg bg-fuchsia-700 hover:bg-fuchsia-800 text-white text-xs font-bold cursor-pointer shrink-0">Go</button>
-            <button type="button" onclick="DyeingDept.clearSearch()"
-              class="h-8 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer shrink-0">Clear</button>
-          </div>
-
+        <!-- Filters Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
           <select id="dye-filter-cat" onchange="DyeingDept.onServerFilterChange()"
             class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
             <option value="ALL">All Stream</option>
@@ -312,7 +302,7 @@
             class="col-span-2 sm:col-span-2 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
             Reset
           </button>
-        </form>
+        </div>
 
         <!-- Status Pills Row -->
         <div id="dye-status-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
@@ -528,8 +518,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.4"></script>
-  <script src="/js/components/header-nav.js?v=1.7"></script>
-  <script src="/js/dyeing.js?v=1.4"></script>
+  <script src="/js/components/header-nav.js?v=1.8"></script>
+  <script src="/js/dyeing.js?v=1.5"></script>
 </body>
 
 </html>

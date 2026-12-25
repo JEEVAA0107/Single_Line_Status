@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OCR Profit &amp; Loss • BuyerOrder_AllExpAbs | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
+  <script src="/vendor/chart.umd.min.js?v=4.4.1"></script>
+  <link rel="stylesheet" href="/css/style.css?v=3.7">
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="ocr-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Gap-Free Sticky Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
+      <!-- Left: Back + Brand + Hover Page Switcher -->
+      <div class="hdr-left">
+        <a href="/" onclick="OcrPnl.goBack(event)"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-indigo-700 whitespace-nowrap">OCR Profit &amp; Loss</p>
+        </div>
+        <nav data-dd-page-nav data-accent="indigo"></nav>
+      </div>
+
+      <!-- Fixed Design No Search Slot (same spot on all 12 sub-pages) -->
+      <div class="hdr-design-slot">
+        <form onsubmit="OcrPnl.onSearch(event)" class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="ocr-search" list="ocr-design-datalist" type="text" placeholder="Design No / Order # / Buyer..." class="hdr-design-input">
+            <datalist id="ocr-design-datalist"></datalist>
+          </div>
+          <button type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="OcrPnl.clearSelection()" class="hdr-design-clear">Clear</button>
+        </form>
+      </div>
+
+      <!-- Inline View Tabs (same header row at >=1400px, wraps cleanly below on narrower screens) -->
+      <div class="hdr-tabs-slot">
+        <div class="inline-flex items-center bg-indigo-50/80 border border-indigo-200 rounded-lg p-0.5 text-[11px] font-bold">
+          <button type="button" data-ocr-view="orders" onclick="OcrPnl.setViewMode('orders')"
+            class="px-2 py-1 rounded-md bg-indigo-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">Orders P&amp;L</button>
+          <button type="button" data-ocr-view="buyer" onclick="OcrPnl.setViewMode('buyer')"
+            class="px-2 py-1 rounded-md text-indigo-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">Buyer P&amp;L</button>
+          <button type="button" data-ocr-view="merch" onclick="OcrPnl.setViewMode('merch')"
+            class="px-2 py-1 rounded-md text-indigo-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">Merch P&amp;L</button>
+          <button type="button" data-ocr-view="monthly" onclick="OcrPnl.setViewMode('monthly')"
+            class="px-2 py-1 rounded-md text-indigo-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">Monthly Trend</button>
+        </div>
+      </div>
+
+      <!-- Right: Per-Mtr Basis + Formula Info + CSV + Refresh -->
+      <div class="hdr-right">
+        <div class="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 text-[10.5px] font-bold" title="Per-meter cost calculation basis">
+          <button type="button" id="ocr-basis-des" onclick="OcrPnl.setBasis('des')"
+            class="px-2 py-1 rounded-md bg-white text-indigo-700 shadow-2xs cursor-pointer whitespace-nowrap">₹ / Desp M</button>
+          <button type="button" id="ocr-basis-ord" onclick="OcrPnl.setBasis('ord')"
+            class="px-2 py-1 rounded-md text-slate-600 cursor-pointer whitespace-nowrap">₹ / Ord M</button>
+        </div>
+        <button type="button" onclick="OcrPnl.toggleInfo()"
+          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer whitespace-nowrap">Formula</button>
+        <button type="button" onclick="OcrPnl.exportCsv()"
+          class="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap">CSV</button>
+        <button type="button" onclick="OcrPnl.refreshAll()"
+          class="h-8 px-3 rounded-lg bg-slate-900 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-3 space-y-3 flex-1">
+
+    <!-- Formula & Source Drawer -->
+    <section id="ocr-info-panel" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-black text-indigo-950">Source: Dinesh_Weaving_ERP.dbo.BuyOrd_AllExpAmtAbs (BuyerOrder_AllExpAbs.rpt) • Drill-Down: dbo.BuyOrd_AllExpDetails</span>
+        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-[10px]">STRICT READ-ONLY</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <div class="bg-white rounded-lg border border-indigo-100 p-2">
+          <div class="font-bold text-slate-900">Gross Expense (Expen)</div>
+          <div class="text-slate-600 mt-0.5">Grey Yarn + Cloth Purchase + Sizing + Weaving (Vendor + DL Bulk) + Washing/Process + Dyeing + Other Expenses</div>
+        </div>
+        <div class="bg-white rounded-lg border border-indigo-100 p-2">
+          <div class="font-bold text-slate-900">Net Spend &amp; Profit / Loss</div>
+          <div class="text-slate-600 mt-0.5">Net Spend = Expen − Yarn Return − Debit Note. Profit / Loss = Sales Value (Des_Value) − Net Spend.</div>
+        </div>
+        <div class="bg-white rounded-lg border border-indigo-100 p-2">
+          <div class="font-bold text-slate-900">Note on Running Orders</div>
+          <div class="text-slate-600 mt-0.5">Orders with 0 dispatched mtrs show spend as negative P&amp;L in ERP until invoiced. Use <b>Profit</b> / <b>True Loss</b> pills for realized P&amp;L.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Info Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[11px]">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-bold">BuyerOrder_AllExpAbs.rpt</span>
+        <span id="ocr-scope-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-700 text-white font-bold">
+          <span id="ocr-scope-label">Selected</span>
+          <button type="button" onclick="OcrPnl.clearSelection()" class="hover:opacity-80 cursor-pointer font-black" title="Clear selection and show overall">×</button>
+        </span>
+        <span class="text-slate-500">Order-wise spend <b>per meter</b>, sales realization &amp; Profit / Loss (all 16 ERP heads + Cloth Transfers &amp; Sales Charges)</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="ocr-meta-time" class="text-[10.5px] font-semibold text-slate-500 tabular-nums">—</span>
+        <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">STRICT READ-ONLY</span>
+      </div>
+    </div>
+
+    <!-- KPI Cards (5) -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-indigo-600 p-3 shadow-2xs">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Sales Value (Revenue)</span>
+          <span id="kpi-ocr-des-cnt" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-bold tabular-nums">0 ord</span>
+        </div>
+        <div id="kpi-ocr-sales" class="mt-1 text-xl font-black text-indigo-950 tabular-nums">₹0</div>
+        <div id="kpi-ocr-sales-sub" class="text-[10.5px] text-slate-500 tabular-nums mt-0.5">Avg ₹0 /m • Ord: ₹0</div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-amber-500 p-3 shadow-2xs">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Net Spend (Expen)</span>
+          <span id="kpi-ocr-cost-mtr" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-bold tabular-nums">₹0 /m</span>
+        </div>
+        <div id="kpi-ocr-spend" class="mt-1 text-xl font-black text-amber-900 tabular-nums">₹0</div>
+        <div id="kpi-ocr-spend-sub" class="text-[10.5px] text-slate-500 tabular-nums mt-0.5">Gross: ₹0 • Ret/DN: ₹0</div>
+      </div>
+
+      <div id="kpi-ocr-pnl-card" class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-emerald-600 p-3 shadow-2xs">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Net Profit / Loss</span>
+          <span id="kpi-ocr-margin" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[10px] font-bold tabular-nums">0%</span>
+        </div>
+        <div id="kpi-ocr-pnl" class="mt-1 text-xl font-black text-slate-900 tabular-nums">₹0</div>
+        <div id="kpi-ocr-pnl-sub" class="text-[10.5px] text-slate-500 tabular-nums mt-0.5">₹0 /m • Realized: ₹0</div>
+      </div>
+
+      <button type="button" onclick="OcrPnl.setResultFilter('PROFIT')"
+        class="text-left bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-emerald-500 p-3 shadow-2xs hover:shadow-sm cursor-pointer transition-shadow">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Profitable Orders</span>
+          <span id="kpi-ocr-profit-cnt" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-bold tabular-nums">0</span>
+        </div>
+        <div id="kpi-ocr-profit-amt" class="mt-1 text-xl font-black text-emerald-700 tabular-nums">₹0</div>
+        <div id="kpi-ocr-profit-sub" class="text-[10.5px] text-slate-500 tabular-nums mt-0.5">Click to filter profit orders</div>
+      </button>
+
+      <button type="button" onclick="OcrPnl.setResultFilter('LOSS_REALIZED')"
+        class="col-span-2 lg:col-span-1 text-left bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-rose-500 p-3 shadow-2xs hover:shadow-sm cursor-pointer transition-shadow">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">True Loss (Dispatched)</span>
+          <span id="kpi-ocr-loss-cnt" class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 text-[10px] font-bold tabular-nums">0</span>
+        </div>
+        <div id="kpi-ocr-loss-amt" class="mt-1 text-xl font-black text-rose-700 tabular-nums">₹0</div>
+        <div id="kpi-ocr-loss-sub" class="text-[10.5px] text-slate-500 tabular-nums mt-0.5">Pending sales: 0 ord</div>
+      </button>
+    </section>
+
+    <!-- Charts Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h2 class="text-[11px] font-black uppercase tracking-wider text-slate-700">Expense Breakdown</h2>
+          <span id="ocr-exp-total-badge" class="text-[10px] font-bold text-slate-500 tabular-nums">Gross ₹0</span>
+        </div>
+        <div class="relative h-48">
+          <canvas id="ocr-exp-chart"></canvas>
+        </div>
+        <div id="ocr-exp-legend" class="mt-2 grid grid-cols-2 gap-1 text-[10px]"></div>
+      </div>
+
+      <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 id="ocr-bar-title" class="text-[11px] font-black uppercase tracking-wider text-slate-700">Profit vs Loss Comparison • By Buyer</h2>
+          <div class="flex items-center bg-slate-100 border border-slate-200 rounded-md p-0.5 text-[10.5px] font-bold">
+            <button type="button" data-ocr-chart="buyers" onclick="OcrPnl.setChartGroup('buyers')"
+              class="px-2 py-0.5 rounded bg-white text-indigo-700 shadow-2xs cursor-pointer">By Buyer</button>
+            <button type="button" data-ocr-chart="merch" onclick="OcrPnl.setChartGroup('merch')"
+              class="px-2 py-0.5 rounded text-slate-600 cursor-pointer">By Merch</button>
+            <button type="button" data-ocr-chart="divisions" onclick="OcrPnl.setChartGroup('divisions')"
+              class="px-2 py-0.5 rounded text-slate-600 cursor-pointer">By Div</button>
+            <button type="button" data-ocr-chart="monthly" onclick="OcrPnl.setChartGroup('monthly')"
+              class="px-2 py-0.5 rounded text-slate-600 cursor-pointer">Monthly</button>
+          </div>
+        </div>
+        <div class="relative h-60 flex-1">
+          <canvas id="ocr-pnl-chart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rich Multi-Filter Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs space-y-2">
+      <form onsubmit="OcrPnl.onSearch(event)" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-1.5 items-center">
+        <select id="ocr-filter-result" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">All Results</option>
+          <option value="ACTIVE">Active (Sales or Spend)</option>
+          <option value="DISPATCHED">Dispatched (&gt; 0 m)</option>
+          <option value="PROFIT">Profit (&gt; ₹0)</option>
+          <option value="HIGH_MARGIN">High Margin (≥ 20%)</option>
+          <option value="LOSS_REALIZED">True Loss (Dispatched &amp; &lt; 0)</option>
+          <option value="HEAVY_LOSS">Heavy Loss (≤ −10%)</option>
+          <option value="LOSS_ALL">All Negative (&lt; ₹0)</option>
+          <option value="PENDING_SALES">Pending Sales (0 Desp, Has Spend)</option>
+          <option value="TRF_IN">Grey Transfer In (From Other Design)</option>
+          <option value="TRF_OUT">Grey Transfer Out (To Other Design)</option>
+          <option value="HAS_TRF">Has Any Grey Transfer</option>
+          <option value="ZERO">Zero Activity</option>
+        </select>
+
+        <select id="ocr-filter-status" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Status</option>
+          <option value="Running">Running</option>
+          <option value="Completed">Completed</option>
+        </select>
+
+        <select id="ocr-filter-div" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Div</option>
+        </select>
+
+        <select id="ocr-filter-market" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Markets</option>
+          <option value="Export">Export</option>
+          <option value="Domestic">Domestic</option>
+        </select>
+
+        <select id="ocr-filter-year" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Years</option>
+        </select>
+
+        <select id="ocr-filter-ordtype" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Ord Types</option>
+        </select>
+
+        <select id="ocr-filter-fabric" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Fabrics</option>
+        </select>
+
+        <select id="ocr-filter-buyer" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-3">
+          <option value="ALL">All Buyers</option>
+        </select>
+
+        <select id="ocr-filter-merch" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">All Merchandisers</option>
+        </select>
+
+        <select id="ocr-preset" onchange="OcrPnl.applyPreset(this.value)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="all">All Dates</option>
+          <option value="year">This Year</option>
+          <option value="90d">Last 90 Days</option>
+          <option value="month">This Month</option>
+        </select>
+
+        <div class="col-span-2 flex items-center gap-1 h-8 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="ocr-from-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400">–</span>
+          <input id="ocr-to-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <input id="ocr-min-spend" type="number" min="0" step="10000" placeholder="Min Spend ₹" onchange="OcrPnl.loadReport(1)"
+          class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+
+        <select id="ocr-sort" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 font-semibold cursor-pointer lg:col-span-2">
+          <option value="loss_asc">Sort: Worst Loss First</option>
+          <option value="profit_desc">Sort: Top Profit First</option>
+          <option value="spend_desc">Sort: Highest Spend ₹</option>
+          <option value="sales_desc">Sort: Highest Sales ₹</option>
+          <option value="cost_mtr_desc">Sort: Highest Spend / m</option>
+          <option value="margin_asc">Sort: Lowest Margin %</option>
+          <option value="margin_desc">Sort: Highest Margin %</option>
+          <option value="date_desc">Sort: Latest Order Date</option>
+          <option value="design_asc">Sort: Design No A–Z</option>
+        </select>
+
+        <button type="button" onclick="OcrPnl.resetFilters()"
+          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold border border-slate-200 cursor-pointer">Reset</button>
+      </form>
+
+      <!-- Result Pills -->
+      <div id="ocr-result-pills" class="flex flex-wrap items-center gap-1.5 text-[10.5px]"></div>
+    </section>
+
+    <!-- Data Table + Pagination -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="px-3 py-2 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2">
+          <span id="ocr-showing-info" class="font-bold text-slate-700">Loading OCR Profit &amp; Loss...</span>
+          <label class="text-slate-500 flex items-center gap-1">
+            <span>Rows:</span>
+            <select id="ocr-limit" onchange="OcrPnl.loadReport(1)" class="h-6 text-[10.5px] bg-white border border-slate-200 rounded px-1.5 cursor-pointer">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="ocr-prev-btn" onclick="OcrPnl.prevPage()" class="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer disabled:opacity-40">&lt; Prev</button>
+          <span id="ocr-page-info" class="font-bold text-slate-700 px-1 tabular-nums">Page 1 / 1</span>
+          <button type="button" id="ocr-next-btn" onclick="OcrPnl.nextPage()" class="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer disabled:opacity-40">Next &gt;</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="ocr-tbl text-left erp-table">
+          <colgroup id="ocr-colgroup">
+            <col style="width:15.5%"><col style="width:9.5%"><col style="width:8.5%"><col style="width:7%">
+            <col style="width:6.2%"><col style="width:6%"><col style="width:6.5%"><col style="width:7%">
+            <col style="width:6%"><col style="width:7.3%"><col style="width:6.7%"><col style="width:7.8%"><col style="width:6%">
+          </colgroup>
+          <thead id="ocr-thead" class="bg-indigo-50/70 border-b border-indigo-200 text-indigo-950"></thead>
+          <tbody id="ocr-tbody" class="divide-y divide-slate-100">
+            <tr><td colspan="13" class="px-4 py-10 text-center text-slate-400">Loading OCR Profit &amp; Loss data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Order OCR Costing & Voucher Detail Modal -->
+  <div id="ocr-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) OcrPnl.closeModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h2 id="ocr-modal-title" class="text-sm sm:text-base font-black text-slate-900">Order OCR Profit &amp; Loss Detail</h2>
+          <p id="ocr-modal-sub" class="text-[11px] font-semibold text-slate-500 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="ocr-modal-journey-link" href="/"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold whitespace-nowrap">Order Journey →</a>
+          <button type="button" onclick="OcrPnl.closeModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="ocr-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">OCR Profit &amp; Loss (BuyerOrder_AllExpAbs.rpt) • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="ocr-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg cursor-pointer">↑ Top</button>
+
+  <script src="/js/components/header-nav.js?v=1.8"></script>
+  <script src="/js/ocr-pnl.js?v=1.9"></script>
+</body>
+
+</html>

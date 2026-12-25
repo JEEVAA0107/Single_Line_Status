@@ -10,18 +10,24 @@ const {
   getOrdersStatusBoard,
   filterAndSortStatusBoard
 } = require('../services/otdService');
-const { getYarnDepartmentSummary } = require('../services/yarnService');
-const { getGreighSectionSummary } = require('../services/greighService');
+const { getYarnDepartmentSummary, filterAndSortYarnOrders, getStorePurchaseInwardDcs } = require('../services/yarnService');
+const {
+  getGreighSectionSummary,
+  filterAndSortGreighOrders,
+  getGreighClothRegisters,
+  getGreighClothTransfers
+} = require('../services/greighService');
 const {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
   getFinishedClothTransfers
 } = require('../services/finishedClothService');
-const { getDyeingSummary, getDyeingTableInventory } = require('../services/dyeingService');
+const { getDyeingSummary, filterAndSortDyeingSummary, getDyeingTableInventory } = require('../services/dyeingService');
 const { getStockOverview, getStockReport } = require('../services/stockService');
 const { getClothProcessStock } = require('../services/clothProcessStockService');
 const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock } = require('../services/dyedColorStockService');
+const { getOcrPnlReport } = require('../services/ocrPnlService');
 
 const otdRoutes = require('./otdRoutes');
 const departmentRoutes = require('./departmentRoutes');
@@ -155,15 +161,27 @@ async function warmLandingCaches() {
             DATA_STALE_MS,
             () => getYarnDepartmentSummary({ filters: monthParams, dateScope: 'orders', forceRefresh: false }),
             true
-          ),
+          ).then(r => {
+            const viewOpts = { yarnFilter: 'ALL', sortBy: 'activity_desc', limit: 300 };
+            getOrBuildResponsePayload(`resp:yarn:${buildDashboardKey(monthParams)}:orders:ALL:activity_desc:300`, r.timestamp, () => ({
+              success: true, cached: true, dateScope: 'orders', ...filterAndSortYarnOrders(r.data, viewOpts)
+            }));
+          }),
           () => fetchWithDedupe(
             `greigh:${buildDashboardKey(monthParams)}:movement`,
             DATA_FRESH_MS,
             DATA_STALE_MS,
             () => getGreighSectionSummary({ filters: monthParams, dateScope: 'movement', forceRefresh: false }),
             true
-          ),
-          () => fetchWithDedupe('finishedFiltersAll', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFinishedInwardFilterOptions(), true),
+          ).then(r => {
+            const viewOpts = { greighFilter: 'ALL', sortBy: 'activity_desc', limit: 300 };
+            getOrBuildResponsePayload(`resp:greigh:${buildDashboardKey(monthParams)}:movement:ALL:activity_desc:300`, r.timestamp, () => ({
+              success: true, cached: true, dateScope: 'movement', ...filterAndSortGreighOrders(r.data, viewOpts)
+            }));
+          }),
+          () => fetchWithDedupe('finishedFiltersAll', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFinishedInwardFilterOptions(), true).then(r => {
+            getOrBuildResponsePayload('resp:finishedFiltersAll', r.timestamp, () => ({ success: true, cached: true, data: r.data }));
+          }),
           () => {
             const defaultFinParams = {
               fromDate: '',
@@ -178,7 +196,10 @@ async function warmLandingCaches() {
               page: 1,
               limit: 100
             };
-            return fetchWithDedupe(`finishedInw:${JSON.stringify(defaultFinParams)}`, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedInwardData(defaultFinParams), true);
+            const k = `finishedInw:${JSON.stringify(defaultFinParams)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedInwardData(defaultFinParams), true).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
           },
           () => {
             const defaultTrfParams = {
@@ -192,23 +213,35 @@ async function warmLandingCaches() {
               page: 1,
               limit: 100
             };
-            return fetchWithDedupe(`finishedTrf:${JSON.stringify(defaultTrfParams)}`, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedClothTransfers(defaultTrfParams), true);
+            const k = `finishedTrf:${JSON.stringify(defaultTrfParams)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedClothTransfers(defaultTrfParams), true).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
           },
-          () => fetchWithDedupe(
-            `dyeing:yarn:${monthStartStr}:${todayStr}:ALL:ALL`,
-            DATA_FRESH_MS,
-            DATA_STALE_MS,
-            () => getDyeingSummary({ mode: 'yarn', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL' }),
-            true
-          ),
-          () => fetchWithDedupe(
-            `dyeing:cloth:${monthStartStr}:${todayStr}:ALL:ALL`,
-            DATA_FRESH_MS,
-            DATA_STALE_MS,
-            () => getDyeingSummary({ mode: 'cloth', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL', clothStage: 'ALL' }),
-            true
-          ),
-          () => fetchWithDedupe('dyeingTableInventory', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getDyeingTableInventory(), true),
+          () => {
+            const ck = `dyeing:yarn:${monthStartStr}:${todayStr}:ALL:ALL`;
+            return fetchWithDedupe(ck, DATA_FRESH_MS, DATA_STALE_MS, () => getDyeingSummary({ mode: 'yarn', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL' }), true).then(r => {
+              const vo = { splitFilter: 'ALL', statusFilter: 'ALL', vendorName: 'All', merchandiser: 'All', designQuery: '', sortBy: 'split_desc', limit: '5000' };
+              getOrBuildResponsePayload(`resp:${ck}:${JSON.stringify(vo)}`, r.timestamp, () => ({ success: true, cached: true, ...filterAndSortDyeingSummary(r.data, vo) }));
+            });
+          },
+          () => {
+            const ck = `dyeing:cloth:${monthStartStr}:${todayStr}:ALL:ALL`;
+            return fetchWithDedupe(ck, DATA_FRESH_MS, DATA_STALE_MS, () => getDyeingSummary({ mode: 'cloth', fromDate: monthStartStr, toDate: todayStr, orderCategory: 'ALL', clothStage: 'ALL' }), true).then(r => {
+              const vo = { splitFilter: 'ALL', statusFilter: 'ALL', vendorName: 'All', merchandiser: 'All', designQuery: '', sortBy: 'split_desc', limit: '5000' };
+              getOrBuildResponsePayload(`resp:${ck}:${JSON.stringify(vo)}`, r.timestamp, () => ({ success: true, cached: true, ...filterAndSortDyeingSummary(r.data, vo) }));
+            });
+          },
+          () => fetchWithDedupe('dyeingTableInventory', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getDyeingTableInventory(), true).then(r => {
+            getOrBuildResponsePayload('resp:dyeingTableInventory', r.timestamp, () => ({ success: true, cached: true, data: r.data }));
+          }),
+          () => {
+            const p = { viewMode: 'orders', resultFilter: 'ALL', ostStatus: 'ALL', division: 'ALL', buyer: 'ALL', merchandiser: 'ALL', countryType: 'ALL', orderType: 'ALL', fabricType: 'ALL', yearId: 'ALL', fromDate: '', toDate: '', minSpend: 0, search: '', sortBy: 'loss_asc', page: 1, limit: 100, forceRefresh: false };
+            const k = `ocrPnl:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrPnlReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
           () => fetchWithDedupe('stock:overview', DATA_FRESH_MS, DATA_STALE_MS, () => getStockOverview({ forceRefresh: false }), true).then(stOv => {
             getOrBuildResponsePayload('resp:stock:overview', stOv.timestamp, () => ({ success: true, cached: true, ...stOv.data }));
           }),
@@ -234,6 +267,13 @@ async function warmLandingCaches() {
             });
           },
           () => {
+            const p = { stockMode: 'finished', viewMode: 'detail', greyBucket: 'ALL', partyName: 'ALL', merchandiser: 'ALL', fabricType: 'ALL', division: 'ALL', fromDate: '', toDate: '', search: '', sortBy: 'grey_desc', page: 1, limit: 100, forceRefresh: false };
+            const k = `greyStock:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreyStockReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
             const p = { viewMode: 'color', color: 'ALL', yarnCount: 'ALL', division: 'ALL', balanceFilter: 'POSITIVE', fromDate: '', toDate: '', search: '', sortBy: 'bal_desc', page: 1, limit: 100, forceRefresh: false };
             const k = `dcs:rep:${JSON.stringify(p)}`;
             return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getDyedColorStock(p), false).then(r => {
@@ -241,22 +281,85 @@ async function warmLandingCaches() {
             });
           },
           () => warmPresetBundle(todayParams, { includeBoard: true, includeStages: true }),
-          () => fetchWithDedupe(`statusBoard:${buildDashboardKey(d90Params)}:250`, DATA_FRESH_MS, DATA_STALE_MS, () =>
-            getOrdersStatusBoard({
-              filters: d90Params,
-              designQuery: '',
-              status: 'ALL',
-              sortByDays: 'overdue_desc',
-              limit: 250,
-              forceRefresh: true
-            }), true),
-          () => warmPresetBundle(yearParams, { includeBoard: false, includeStages: true })
+          () => warmPresetBundle(d90Params, { includeBoard: true, includeStages: true }),
+          () => warmPresetBundle(yearParams, { includeBoard: false, includeStages: true }),
+          () => {
+            const k = `yarnPurchaseInward:${monthStartStr}:${todayStr}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getStorePurchaseInwardDcs(monthStartStr, todayStr), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, data: r.data }));
+            });
+          },
+          () => {
+            const p = { direction: 'inward', fromDate: monthStartStr, toDate: todayStr, designQuery: '', partyName: '', subType: 'ALL', orderCategory: 'ALL', limit: 500 };
+            const k = `greighReg:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreighClothRegisters(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { direction: 'outward', fromDate: monthStartStr, toDate: todayStr, designQuery: '', partyName: '', subType: 'ALL', orderCategory: 'ALL', limit: 500 };
+            const k = `greighReg:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreighClothRegisters(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { fromDate: monthStartStr, toDate: todayStr, designQuery: '', subType: 'ALL', orderCategory: 'ALL', limit: 500 };
+            const k = `greighTrf:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreighClothTransfers(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { viewMode: 'buyer', resultFilter: 'ALL', ostStatus: 'ALL', division: 'ALL', buyer: 'ALL', merchandiser: 'ALL', countryType: 'ALL', orderType: 'ALL', fabricType: 'ALL', yearId: 'ALL', fromDate: '', toDate: '', minSpend: 0, search: '', sortBy: 'loss_asc', page: 1, limit: 100, forceRefresh: false };
+            const k = `ocrPnl:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrPnlReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { viewMode: 'merch', resultFilter: 'ALL', ostStatus: 'ALL', division: 'ALL', buyer: 'ALL', merchandiser: 'ALL', countryType: 'ALL', orderType: 'ALL', fabricType: 'ALL', yearId: 'ALL', fromDate: '', toDate: '', minSpend: 0, search: '', sortBy: 'loss_asc', page: 1, limit: 100, forceRefresh: false };
+            const k = `ocrPnl:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrPnlReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const p = { viewMode: 'monthly', resultFilter: 'ALL', ostStatus: 'ALL', division: 'ALL', buyer: 'ALL', merchandiser: 'ALL', countryType: 'ALL', orderType: 'ALL', fabricType: 'ALL', yearId: 'ALL', fromDate: '', toDate: '', minSpend: 0, search: '', sortBy: 'loss_asc', page: 1, limit: 100, forceRefresh: false };
+            const k = `ocrPnl:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrPnlReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          },
+          () => {
+            const jobsStock = ['dyeing', 'warping', 'weaving'].map(type => {
+              const p = { type, fromDate: '', toDate: '', greyOnly: true, balanceFilter: 'POSITIVE', godown: 'ALL', orgSh: 'ALL', yarnCount: 'ALL', search: '', sortBy: 'bal_desc', viewMode: 'detail', page: 1, limit: 100, forceRefresh: false };
+              const k = `stock:rep:${JSON.stringify(p)}`;
+              return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getStockReport(p), false).then(r => {
+                getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+              });
+            });
+            return Promise.all(jobsStock);
+          },
+          () => {
+            const p = { stockMode: 'all', viewMode: 'detail', greyBucket: 'ALL', partyName: 'ALL', merchandiser: 'ALL', fabricType: 'ALL', division: 'ALL', fromDate: '', toDate: '', search: '', sortBy: 'grey_desc', page: 1, limit: 100, forceRefresh: false };
+            const k = `greyStock:rep:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, DATA_FRESH_MS, DATA_STALE_MS, () => getGreyStockReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          }
         ];
 
-        for (const runJob of jobs) {
-          await runJob();
-          await yieldTick();
-        }
+        // Bounded concurrency (3 at a time) warms all 13 pages much faster without saturating SQL Server
+        let idx = 0;
+        const workers = Array.from({ length: 3 }, async () => {
+          while (idx < jobs.length) {
+            const runJob = jobs[idx++];
+            try { await runJob(); } catch (e) { console.error('[Warm Job Error]:', e.message); }
+            await yieldTick();
+          }
+        });
+        await Promise.all(workers);
       } catch (err) {
         console.error('[Secondary Warm Error]:', err.message);
       }

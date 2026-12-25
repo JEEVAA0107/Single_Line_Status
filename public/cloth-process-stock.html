@@ -6,22 +6,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cloth Processing Stock • Party-Wise Balance | Dinesh Exports Pvt Ltd</title>
   <link rel="icon" type="image/png" href="/images/logo.png">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
+  <script src="/vendor/chart.umd.min.js?v=4.4.1"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-    rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=3.4">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="/css/style.css?v=3.6">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -31,9 +21,9 @@
 
   <!-- Gap-Free Header with Centered View Switcher -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-3 sm:px-4 lg:px-5 py-2 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
       <!-- Left: Back + Brand + Hover Page Switcher -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="hdr-left">
         <a href="/" onclick="ClothProcessStock.goBack(event)"
           class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
           title="Back to Overview" aria-label="Back">
@@ -49,22 +39,34 @@
         <nav data-dd-page-nav data-accent="amber"></nav>
       </div>
 
-      <!-- Center: Detail vs Party-Wise Summary Tabs -->
-      <div class="order-3 xl:order-2 w-full xl:w-auto flex justify-center pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
-        <div class="inline-flex flex-wrap rounded-lg border border-orange-200 bg-orange-50/70 p-0.5 text-[11px] font-bold gap-0.5" role="tablist">
+      <!-- Fixed Design No Search Slot (same spot on all 12 sub-pages) -->
+      <div class="hdr-design-slot">
+        <form onsubmit="ClothProcessStock.onSearch(event)" class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="cps-search" type="text" placeholder="Design No / Vendor / Vorder_No..." class="hdr-design-input">
+          </div>
+          <button type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="ClothProcessStock.clearSearch()" class="hdr-design-clear">Clear</button>
+        </form>
+      </div>
+
+      <!-- Inline View Tabs (same header row at >=1400px) -->
+      <div class="hdr-tabs-slot">
+        <div class="inline-flex rounded-lg border border-orange-200 bg-orange-50/70 p-0.5 text-[10.5px] font-bold gap-0.5" role="tablist">
           <button type="button" data-cps-view="detail" onclick="ClothProcessStock.setViewMode('detail')"
-            class="px-3 py-1 rounded-md bg-orange-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            class="px-2.5 py-1 rounded-md bg-orange-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
             Design-Wise Stock
           </button>
           <button type="button" data-cps-view="party" onclick="ClothProcessStock.setViewMode('party')"
-            class="px-3 py-1 rounded-md text-orange-950 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            class="px-2.5 py-1 rounded-md text-orange-950 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
             Party-Wise Summary
           </button>
         </div>
       </div>
 
       <!-- Right: Sort + Schema Toggle + CSV + Refresh -->
-      <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
+      <div class="hdr-right">
         <div class="dd" data-dd-select="cps-sort-by">
           <select id="cps-sort-by" onchange="ClothProcessStock.loadReport(1)" class="sr-only" aria-label="Sort processing stock">
             <option value="bal_desc" data-short="Balance High" selected>Balance Stock (High → Low)</option>
@@ -228,13 +230,8 @@
     </section>
 
     <!-- Sticky Filter Bar with Searchable Party-Wise Filter -->
-    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 lg:sticky lg:top-[58px] lg:z-30">
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 sticky-below-tabs">
       <form onsubmit="ClothProcessStock.onSearch(event)" class="flex flex-wrap items-center gap-1.5">
-        <input id="cps-search" type="text" placeholder="Search Design #, Vendor / Party, Vorder_No..."
-          class="flex-1 min-w-[180px] max-w-xs h-8 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white">
-        <button type="submit" class="h-8 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer">Search</button>
-        <button type="button" onclick="ClothProcessStock.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer">Clear</button>
-
         <!-- Searchable Party-Wise Filter Dropdown -->
         <div class="relative" id="cps-party-wrap">
           <button type="button" id="cps-party-btn" onclick="ClothProcessStock.togglePartyMenu()"
@@ -360,7 +357,7 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.4"></script>
-  <script src="/js/components/header-nav.js?v=1.7"></script>
+  <script src="/js/components/header-nav.js?v=1.8"></script>
   <script src="/js/cloth-process-stock.js?v=1.1"></script>
 </body>
 

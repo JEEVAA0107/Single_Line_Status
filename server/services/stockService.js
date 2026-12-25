@@ -1031,22 +1031,32 @@ async function getStockReport({
  * Movement Ledger Drill-Down proving HOW stock arrived (+), got issued/consumed (-), and reduced!
  * STRICTLY READ-ONLY
  */
-async function getStockMovementDetail({ type = 'inhouse', key = '', yarnCount = '', godown = '' } = {}) {
+async function getStockMovementDetail({ type = 'inhouse', key = '', yarnCount = '', godown = '', orgSh = '' } = {}) {
   const safeType = ['inhouse', 'dyeing', 'warping', 'weaving'].includes(type) ? type : 'inhouse';
   const k = cleanStr(key);
   const yc = cleanStr(yarnCount);
+  const org = cleanStr(orgSh).toUpperCase();
   if (!k) return null;
 
   if (safeType === 'inhouse') {
     const conds = ["LTRIM(RTRIM(ISNULL(our_Lotno, ''))) = @lot"];
     const params = { lot: k };
+    const destConds = ["LTRIM(RTRIM(ISNULL(ourLotid, ''))) = @lot", "our_Lotno = '-'"];
+    const destParams = { lot: k };
     if (yc && yc !== '-') { conds.push("LTRIM(RTRIM(ISNULL(ycnt, ''))) = @yc"); params.yc = yc; }
     if (godown && godown !== '-') { conds.push("LTRIM(RTRIM(ISNULL(Gdn_Name, ''))) = @gd"); params.gd = godown; }
+    if (org && org !== 'ALL' && org !== '-') {
+      conds.push("UPPER(LTRIM(RTRIM(ISNULL(Org_sh, '')))) = @org");
+      params.org = org;
+      destConds.push("UPPER(LTRIM(RTRIM(ISNULL(Org_sh, '')))) = @org");
+      destParams.org = org;
+    }
 
     const [txns, dests] = await Promise.all([
       executeReadOnlyQuery(`
         SELECT TOP 200
           Ytype AS dir,
+          LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
           CONVERT(varchar(10), Idat, 120) AS dt,
           LTRIM(RTRIM(ISNULL(Gdn_Name, '-'))) AS godown,
           LTRIM(RTRIM(ISNULL(ycnt, '-'))) AS yarnCount,
@@ -1060,6 +1070,7 @@ async function getStockMovementDetail({ type = 'inhouse', key = '', yarnCount = 
       `, params),
       executeReadOnlyQuery(`
         SELECT TOP 100
+          LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
           CONVERT(varchar(10), dcdt, 120) AS dt,
           LTRIM(RTRIM(ISNULL(Dly_Dcno, ''))) AS dcNo,
           LTRIM(RTRIM(ISNULL(Delivery_Type, '-'))) AS procType,
@@ -1068,12 +1079,11 @@ async function getStockMovementDetail({ type = 'inhouse', key = '', yarnCount = 
           LTRIM(RTRIM(ISNULL(DesignNo, '-'))) AS designNo,
           ROUND(ISNULL(qty, 0), 2) AS qtyKg
         FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
-        WHERE LTRIM(RTRIM(ISNULL(ourLotid, ''))) = @lot
-          AND our_Lotno = '-'
+        WHERE ${destConds.join(' AND ')}
         ORDER BY dcdt ASC
-      `, { lot: k })
+      `, destParams)
     ]);
-    return { type: safeType, key: k, yarnCount: yc, txns, destinations: dests };
+    return { type: safeType, key: k, yarnCount: yc, orgSh: org || 'ALL', txns, destinations: dests };
   }
 
   if (safeType === 'dyeing') {

@@ -203,20 +203,33 @@ router.get('/orders', async (req, res) => {
       sortDir = 'desc'
     } = req.query;
 
+    const force = req.query.refresh === '1';
     const filters = {
       ...extractFilterParams(req.query),
       sortBy,
       sortDir
     };
-    const result = await getFilteredOrders({
-      filters,
-      status,
-      search,
-      page: parseInt(page, 10) || 1,
-      limit: limit === 'all' ? 'all' : (parseInt(limit, 10) || 100)
-    });
-
-    res.json(result);
+    const parsedPage = parseInt(page, 10) || 1;
+    const parsedLimit = limit === 'all' ? 'all' : (parseInt(limit, 10) || 100);
+    const cacheKey = `ordersList:${buildDashboardKey(filters)}:${String(status).toUpperCase()}:${String(search).toLowerCase()}:${sortBy}:${sortDir}:${parsedPage}:${parsedLimit}`;
+    const result = await fetchWithDedupe(
+      cacheKey,
+      DATA_FRESH_MS,
+      DATA_STALE_MS,
+      () => getFilteredOrders({
+        filters,
+        status,
+        search,
+        page: parsedPage,
+        limit: parsedLimit
+      }),
+      force
+    );
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      ...result.data,
+      cached: true
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching filtered orders:', err);
     res.status(500).json({ success: false, error: err.message });

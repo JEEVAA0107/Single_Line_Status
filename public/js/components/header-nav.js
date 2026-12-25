@@ -21,7 +21,8 @@
     { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') },
     { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey stock (Gry report)', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
     { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished stock (Final report)', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
-    { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') }
+    { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
+    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L (AllExpAbs)', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') }
   ];
 
   const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';

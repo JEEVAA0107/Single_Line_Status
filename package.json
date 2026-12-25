@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",
+    "build:css": "npx tailwindcss@3.4.17 -c tailwind.config.js -i scripts/tailwind-input.css -o public/css/tailwind.min.css --minify",
     "check": "powershell -NoProfile -Command \"Get-ChildItem -Path 'server','public/js' -Filter '*.js' -Recurse | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit 1 } }; Write-Host 'Syntax check passed.'\""
   },
   "keywords": [],

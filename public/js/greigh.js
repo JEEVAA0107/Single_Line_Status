@@ -1059,7 +1059,7 @@ const GreighSection = {
 
     if (!this.registerRows || this.registerRows.length === 0) {
       const empty = 'No Cloth Reports Inward entries found for this filter.';
-      if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
     }
@@ -1103,6 +1103,7 @@ const GreighSection = {
             <td class="px-2.5 py-2 text-right tabular-nums font-semibold">${r.pcs}</td>
             <td class="px-2.5 py-2 text-right tabular-nums text-slate-500">${r.ordMtr > 0 ? this.fmtM(r.ordMtr) : '—'}</td>
             <td class="px-2.5 py-2 text-right tabular-nums font-extrabold text-emerald-800">${this.fmtM(r.inwMtr)} m</td>
+            <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.renderInwRate(r)}</td>
             <td class="px-2.5 py-2 max-w-[170px]">
               ${r.remarks ? `<div class="truncate text-slate-700" title="${this.esc(r.remarks)}">${this.esc(r.remarks)}</div>` : ''}
               ${r.userName ? `<div class="text-[10px] text-slate-400">${this.esc(r.userName)}</div>` : ''}
@@ -1127,6 +1128,7 @@ const GreighSection = {
           <div class="text-[10px] text-slate-400 flex flex-wrap gap-2">
             <span>DC: ${this.esc(r.partyDcNo)}</span>
             <span>Lot: ${this.esc(r.lotNo)}</span>
+            ${r.inwType === 'Purchase' && Number(r.rate) > 0 ? `<span class="font-bold text-sky-800">Rate: ₹${Number(r.rate).toLocaleString('en-IN', { maximumFractionDigits: 2 })}/m${r.rateSource === 'PO' ? ' (PO)' : ''}</span>` : ''}
             <span>${this.esc(r.fabricName)}</span>
           </div>
         </div>
@@ -1663,12 +1665,13 @@ const GreighSection = {
                     <th class="px-2.5 py-1.5">Spec</th>
                     <th class="px-2.5 py-1.5 text-right">Pcs</th>
                     <th class="px-2.5 py-1.5 text-right">Inw Mtr</th>
+                    <th class="px-2.5 py-1.5 text-right">Rate</th>
                     <th class="px-2.5 py-1.5">Remarks</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${(d.inwardDcs || []).length === 0
-                    ? '<tr><td colspan="10" class="px-3 py-4 text-center text-slate-400">No Inward DCs recorded.</td></tr>'
+                    ? '<tr><td colspan="11" class="px-3 py-4 text-center text-slate-400">No Inward DCs recorded.</td></tr>'
                     : d.inwardDcs.map(r => `
                       <tr class="hover:bg-slate-50">
                         <td class="px-2.5 py-1.5 font-bold">#${this.esc(r.refno)}</td>
@@ -1680,6 +1683,7 @@ const GreighSection = {
                         <td class="px-2.5 py-1.5 text-slate-500">${r.reed || '-'}/${r.pick || '-'}/${r.width || '-'}"</td>
                         <td class="px-2.5 py-1.5 text-right tabular-nums">${r.pcs}</td>
                         <td class="px-2.5 py-1.5 text-right font-bold text-emerald-800 tabular-nums">${this.fmtM(r.inwMtr)} m</td>
+                        <td class="px-2.5 py-1.5 text-right tabular-nums whitespace-nowrap">${this.renderInwRate(r)}</td>
                         <td class="px-2.5 py-1.5 text-slate-500 max-w-[160px] truncate" title="${this.esc(r.remarks)}">${this.esc(r.remarks || '-')}</td>
                       </tr>
                     `).join('')}
@@ -1815,6 +1819,16 @@ const GreighSection = {
 
   closeDetailModal() {
     document.getElementById('greigh-detail-modal')?.classList.add('hidden');
+  },
+
+  renderInwRate(r) {
+    if (String(r?.inwType || '').toLowerCase() !== 'purchase') return '<span class="text-slate-300">—</span>';
+    const rate = Number(r?.rate) || 0;
+    if (rate <= 0) return '<span class="text-slate-400 text-[10px]">N/A</span>';
+    const srcBadge = r.rateSource === 'PO'
+      ? ` <span class="ml-0.5 px-1 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">PO</span>`
+      : '';
+    return `<span class="font-bold text-sky-900">₹${rate.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>${srcBadge}`;
   },
 
   fmtM(v) {

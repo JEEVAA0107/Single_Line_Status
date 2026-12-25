@@ -939,7 +939,7 @@ const StockReports = {
     modal.classList.remove('hidden');
 
     try {
-      const qs = new URLSearchParams({ type: this.activeTab, key, yarnCount: r.yarnCount || '', godown: r.godown || '' });
+      const qs = new URLSearchParams({ type: this.activeTab, key, yarnCount: r.yarnCount || '', godown: r.godown || '', orgSh: r.orgSh || '' });
       const res = await fetch(`/api/stock/detail?${qs.toString()}`);
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Failed to load ledger');

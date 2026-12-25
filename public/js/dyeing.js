@@ -230,6 +230,10 @@ const DyeingDept = {
       const errHtml = `<div class="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center text-rose-800 text-xs font-semibold">Failed to load dyeing data: ${this.esc(err.message)}</div>`;
       document.getElementById('dye-orders-mobile').innerHTML = errHtml;
       document.getElementById('dye-orders-tbody').innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
+      const statusPills = document.getElementById('dye-status-pills');
+      if (statusPills) statusPills.innerHTML = `<span class="px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Failed to refresh status counts</span>`;
+      const shownInfo = document.getElementById('dye-orders-shown-info');
+      if (shownInfo) shownInfo.textContent = 'Request failed — click Refresh to retry';
     } finally {
       if (seq === this.fetchSeq) this.setLoading(false);
     }

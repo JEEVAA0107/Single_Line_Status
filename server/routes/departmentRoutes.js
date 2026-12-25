@@ -37,6 +37,7 @@ const {
 } = require('../services/clothProcessStockService');
 const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock, getDyedColorStockDetail } = require('../services/dyedColorStockService');
+const { getOcrPnlReport, getOcrOrderDetail } = require('../services/ocrPnlService');
 const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
 const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
 
@@ -105,7 +106,12 @@ router.get('/yarn/purchase-inward', async (req, res) => {
     const toDate = req.query.toDate || '';
     const cacheKey = `yarnPurchaseInward:${fromDate}:${toDate}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStorePurchaseInwardDcs(fromDate, toDate), force);
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching purchase inward DCs:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -288,12 +294,18 @@ router.get('/finished/transfers', async (req, res) => {
       page: Number(req.query.page || 1),
       limit: Number(req.query.limit || 100)
     };
-    const cacheKey = `finishedTrf:${JSON.stringify(params)}`;
-    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedClothTransfers(params), force);
-    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+    const isBareSummaryProbe = params.limit === 1 && params.page === 1 && !params.fromDate && !params.toDate
+      && !params.designQuery && params.dcType === 'ALL' && params.salesStatus === 'ALL'
+      && params.orderCategory === 'ALL' && params.sortBy === 'date_desc';
+    const effectiveParams = isBareSummaryProbe ? { ...params, limit: 100 } : params;
+    const cacheKey = `finishedTrf:${JSON.stringify(effectiveParams)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedClothTransfers(effectiveParams), force);
+    const respKey = isBareSummaryProbe ? `resp:${cacheKey}:lim1` : `resp:${cacheKey}`;
+    const entry = getOrBuildResponsePayload(respKey, result.timestamp, () => ({
       success: true,
       cached: true,
-      ...result.data
+      ...result.data,
+      rows: isBareSummaryProbe ? (result.data.rows || []).slice(0, 1) : result.data.rows
     }));
     res.sendCachedJson(entry);
   } catch (err) {
@@ -335,7 +347,7 @@ router.get('/dyeing/summary', async (req, res) => {
       cacheKey,
       DATA_FRESH_MS,
       DATA_STALE_MS,
-      () => getDyeingSummary({ mode, fromDate, toDate, orderCategory, clothStage }),
+      () => getDyeingSummary({ mode, fromDate, toDate, orderCategory, clothStage, forceRefresh: force }),
       force
     );
 
@@ -486,11 +498,12 @@ router.get('/stock/detail', async (req, res) => {
     const key = String(req.query.key || '').trim();
     const yarnCount = String(req.query.yarnCount || '').trim();
     const godown = String(req.query.godown || '').trim();
+    const orgSh = String(req.query.orgSh || '').trim().toUpperCase();
     if (!key) {
       return res.status(400).json({ success: false, error: 'key (lotNo or ordNo) is required.' });
     }
-    const cacheKey = `stock:dtl:${type}:${key}:${yarnCount}:${godown}`;
-    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStockMovementDetail({ type, key, yarnCount, godown }), req.query.refresh === '1');
+    const cacheKey = `stock:dtl:${type}:${key}:${yarnCount}:${godown}:${orgSh}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStockMovementDetail({ type, key, yarnCount, godown, orgSh }), req.query.refresh === '1');
     res.json({ success: true, cached: result.cached, data: result.data });
   } catch (err) {
     console.error('Error fetching stock movement detail:', err);
@@ -629,6 +642,58 @@ router.get('/dyed-color-stock/detail', async (req, res) => {
     res.json({ success: true, cached: result.cached, data: result.data });
   } catch (err) {
     console.error('Error fetching dyed color stock detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- OCR Profit & Loss (BuyerOrder_AllExpAbs.rpt • Strict Read-Only) ----
+router.get('/ocr-pnl', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      viewMode: String(req.query.viewMode || 'orders').toLowerCase(),
+      resultFilter: String(req.query.resultFilter || 'ALL').toUpperCase(),
+      ostStatus: String(req.query.ostStatus || 'ALL').trim(),
+      division: String(req.query.division || 'ALL').trim(),
+      buyer: String(req.query.buyer || 'ALL').trim(),
+      merchandiser: String(req.query.merchandiser || 'ALL').trim(),
+      countryType: String(req.query.countryType || 'ALL').trim(),
+      orderType: String(req.query.orderType || 'ALL').trim(),
+      fabricType: String(req.query.fabricType || 'ALL').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      minSpend: Number(req.query.minSpend || 0),
+      search: String(req.query.search || '').trim(),
+      sortBy: String(req.query.sortBy || 'loss_asc').trim(),
+      page: Number(req.query.page || 1),
+      limit: req.query.limit === 'all' ? 'all' : Number(req.query.limit || 100),
+      forceRefresh: force
+    };
+    const cacheKey = `ocrPnl:rep:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrPnlReport(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching OCR P&L:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/ocr-pnl/detail/:designNo', async (req, res) => {
+  try {
+    const designNo = String(req.params.designNo || '').trim();
+    if (!designNo) return res.status(400).json({ success: false, error: 'Design No is required.' });
+    const force = req.query.refresh === '1';
+    const data = await getOcrOrderDetail(designNo, force);
+    if (!data) return res.status(404).json({ success: false, error: `No OCR P&L records found for ${designNo}.` });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching OCR P&L detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

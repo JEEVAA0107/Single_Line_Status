@@ -51,7 +51,8 @@ const FinishedTransfers = {
 
   async prefetchCount() {
     try {
-      const res = await fetch('/api/finished/transfers?page=1&limit=1');
+      // Reuse the pre-warmed page=1&limit=100 cache entry instead of triggering a cold limit=1 SQL scan
+      const res = await fetch('/api/finished/transfers?page=1&limit=100');
       const json = await res.json();
       if (json.success && json.summary) {
         const pill = document.getElementById('fin-trf-count-pill');

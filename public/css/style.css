@@ -612,3 +612,305 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
     background: #f8fafc;
   }
 }
+
+/* =========================================================
+   Unified Fixed Header Design-No Search Slot (All 12 Sub-Pages)
+   Exact same X/Y position & width at >=1280px across every page.
+   Tabs sit inline on the SAME row at >=1400px (zero wasted row / gap).
+   ========================================================= */
+.hdr-row-fixed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.hdr-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.hdr-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  order: 2;
+}
+
+.hdr-design-slot {
+  order: 3;
+  width: 100%;
+  padding-top: 0.35rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.hdr-tabs-slot {
+  order: 4;
+  width: 100%;
+  padding-top: 0.3rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hdr-tabs-slot::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  .hdr-row-fixed {
+    display: grid;
+    grid-template-columns: 344px 290px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.6rem;
+    row-gap: 0.3rem;
+  }
+  .hdr-left {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: 100%;
+    overflow: visible;
+  }
+  .hdr-design-slot {
+    order: 2;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+    width: 290px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .hdr-right {
+    order: 4;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .hdr-tabs-slot {
+    order: 3;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    width: 100%;
+    padding-top: 0.3rem;
+    border-top: 1px solid #e2e8f0;
+  }
+}
+
+@media (min-width: 1400px) {
+  .hdr-row-fixed {
+    grid-template-columns: 344px 290px minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .hdr-tabs-slot {
+    grid-column: 3;
+    grid-row: 1;
+    width: auto;
+    max-width: 100%;
+    padding-top: 0;
+    border-top: 0;
+    justify-self: center;
+  }
+  .hdr-right {
+    grid-column: 4;
+    grid-row: 1;
+    justify-self: end;
+  }
+}
+
+.hdr-design-form {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  margin: 0;
+}
+
+.hdr-design-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hdr-design-icon {
+  position: absolute;
+  left: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13.5px;
+  height: 13.5px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.hdr-design-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 0.55rem 0 1.7rem;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #0f172a;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.hdr-design-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.hdr-design-input:focus {
+  outline: none;
+  background-color: #ffffff;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.hdr-design-btn {
+  height: 32px;
+  padding: 0 0.6rem;
+  border-radius: 0.5rem;
+  background-color: #4f46e5;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease;
+}
+
+.hdr-design-btn:hover {
+  background-color: #4338ca;
+}
+
+.hdr-design-clear {
+  height: 32px;
+  padding: 0 0.45rem;
+  border-radius: 0.5rem;
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease;
+}
+
+.hdr-design-clear:hover {
+  background-color: #e2e8f0;
+}
+
+@media (min-width: 1024px) {
+  .sticky-below-tabs {
+    position: sticky;
+    top: 98px;
+    z-index: 30;
+  }
+}
+
+@media (min-width: 1400px) {
+  .sticky-below-tabs {
+    top: 58px;
+  }
+}
+
+/* =========================================================
+   Compact High-Readability OCR Table & Instant Hover Tooltip
+   ========================================================= */
+.ocr-tbl {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.28;
+}
+
+.ocr-tbl thead th {
+  padding: 0.42rem 0.35rem;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.025em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocr-tbl tbody td {
+  padding: 0.38rem 0.35rem;
+  vertical-align: top;
+  overflow: hidden;
+}
+
+.ocr-tbl .ocr-main {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ocr-tbl .ocr-sub {
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.ocr-trunc {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocr-pill-trunc {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+[data-tip] {
+  cursor: help;
+}
+
+tr[onclick] [data-tip] {
+  cursor: pointer;
+}
+
+#ocr-float-tip {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.5rem;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.38;
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.38);
+  pointer-events: none;
+  word-break: break-word;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.08s ease;
+}
+
+#ocr-float-tip.is-visible {
+  opacity: 1;
+  visibility: visible;
+}

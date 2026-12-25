@@ -5,22 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Single-Line Order Status & Timeline Board | Dinesh Exports Pvt Ltd</title>
   <link rel="icon" type="image/png" href="/images/logo.png">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=3.4">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          }
-        }
-      }
-    }
-  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="/css/style.css?v=3.6">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
 
@@ -29,8 +18,8 @@
 
   <!-- Gap-Free Compact Header -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2 shrink-0">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
+      <div class="hdr-left">
         <a href="/" onclick="StatusBoard.goDashboard(event)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0" title="Back to Overview" aria-label="Back">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path></svg>
         </a>
@@ -42,23 +31,22 @@
         <nav data-dd-page-nav data-accent="indigo"></nav>
       </div>
 
-      <!-- Center: Inline Order / Design Search (fills header middle cleanly) -->
-      <div class="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 max-w-lg lg:mx-auto flex items-center gap-1.5 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-        <div class="relative flex-1 min-w-0">
-          <input id="design-search-input" form="design-search-form" list="design-datalist" type="text"
-            placeholder="Search Design or Order # (e.g. 12615, 12596)..."
-            class="w-full h-[30px] pl-2.5 pr-3 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
-          <datalist id="design-datalist"></datalist>
+      <!-- Fixed Design No Search Slot (same spot on all 12 sub-pages) -->
+      <div class="hdr-design-slot">
+        <div class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="design-search-input" form="design-search-form" list="design-datalist" type="text"
+              placeholder="Design No / Order # (e.g. 12615)..."
+              class="hdr-design-input">
+            <datalist id="design-datalist"></datalist>
+          </div>
+          <button id="btn-search-designs" form="design-search-form" type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="StatusBoard.clearSearch()" class="hdr-design-clear">Clear</button>
         </div>
-        <button id="btn-search-designs" form="design-search-form" type="submit" class="h-[30px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0">
-          Search
-        </button>
-        <button type="button" onclick="StatusBoard.clearSearch()" class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer shrink-0">
-          Clear
-        </button>
       </div>
 
-      <div class="order-2 lg:order-3 flex items-center gap-1.5 shrink-0">
+      <div class="hdr-right">
         <!-- Sort Hover Dropdown -->
         <div class="dd" data-dd-select="sort-by-days">
           <select id="sort-by-days" onchange="StatusBoard.onSortChange()" class="sr-only" aria-label="Sort orders">
@@ -219,7 +207,7 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.4"></script>
-  <script src="/js/components/header-nav.js?v=1.7"></script>
+  <script src="/js/components/header-nav.js?v=1.8"></script>
   <script src="/js/orders-status.js?v=3.2"></script>
 </body>
 </html>

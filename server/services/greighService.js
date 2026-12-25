@@ -870,6 +870,7 @@ async function getGreighClothRegisters({
   const rows = await executeReadOnlyQuery(`
     SELECT TOP ${maxRows}
       refno,
+      LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
       CONVERT(varchar(10), Inwdt, 120) AS inwDate,
       LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))) AS inwType,
       LTRIM(RTRIM(ISNULL(V_order, ''))) AS vOrder,
@@ -891,7 +892,7 @@ async function getGreighClothRegisters({
       MAX(LTRIM(RTRIM(ISNULL(UserName, '')))) AS userName
     FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
     WHERE ${conds.join(' AND ')}
-    GROUP BY refno, CONVERT(varchar(10), Inwdt, 120), Inwdt,
+    GROUP BY refno, LTRIM(RTRIM(ISNULL(year_id, ''))), CONVERT(varchar(10), Inwdt, 120), Inwdt,
              LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))), LTRIM(RTRIM(ISNULL(V_order, ''))),
              LTRIM(RTRIM(ISNULL(yname, ''))), LTRIM(RTRIM(ISNULL(DCNo, ''))),
              CONVERT(varchar(10), Dcdt, 120), LTRIM(RTRIM(ISNULL(Lotno, ''))),
@@ -901,6 +902,7 @@ async function getGreighClothRegisters({
 
   const mapped = rows.map(r => ({
     refno: r.refno,
+    yearId: r.yearId || '',
     inwDate: r.inwDate,
     inwType: r.inwType,
     inwLabel: inwTypeLabel(r.inwType),
@@ -932,6 +934,7 @@ async function getGreighClothRegisters({
     const dcPh = dcNums.map((n, i) => { dcParams[`tdc${i}`] = n; return `@tdc${i}`; }).join(', ');
     const srcMatches = await executeReadOnlyQuery(`
       SELECT DISTINCT
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
         Dcno,
         LTRIM(RTRIM(DesignNo)) AS toDesign,
         LTRIM(RTRIM(ISNULL(inward_Designno, ''))) AS fromDesign
@@ -940,15 +943,18 @@ async function getGreighClothRegisters({
         AND ISNULL(LTRIM(RTRIM(inward_Designno)), '') <> ''
         AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
     `, dcParams);
+    // Key by (year_id, Dcno, toDesign) — NOT Org_sh, because 279/280 stock transfers are cross-company (DEPL <-> MTM)
     const srcByKey = new Map();
     for (const m of srcMatches) {
-      srcByKey.set(`${m.Dcno}|${cleanStr(m.toDesign)}`, cleanStr(m.fromDesign));
+      srcByKey.set(`${cleanStr(m.yearId)}|${Number(m.Dcno)}|${cleanStr(m.toDesign)}`, cleanStr(m.fromDesign));
     }
     for (const r of trfRows) {
-      const hit = srcByKey.get(`${Number(r.partyDcNo)}|${cleanStr(r.designNo)}`);
+      const hit = srcByKey.get(`${cleanStr(r.yearId)}|${Number(r.partyDcNo)}|${cleanStr(r.designNo)}`);
       if (hit) r.fromDesign = hit;
     }
   }
+
+  await enrichPurchaseRates(mapped);
 
   return {
     queryTimeMs: Date.now() - t0,
@@ -957,6 +963,104 @@ async function getGreighClothRegisters({
     totalMtr: round2(mapped.reduce((s, r) => s + r.inwMtr, 0)),
     rows: mapped
   };
+}
+
+/**
+ * Enrich Purchase inward rows with Rate from dbo.Cloth_Purch_Bill (priority: exact bill/lot/PO)
+ * falling back to dbo.Purchase_order_status (PO rate) for unbilled DCs. Strictly read-only.
+ */
+async function enrichPurchaseRates(rows, fallbackDesignNo = '') {
+  const purRows = (rows || []).filter(r => cleanStr(r.inwType).toLowerCase() === 'purchase');
+  if (purRows.length === 0) return;
+
+  const designSet = new Set();
+  for (const r of purRows) {
+    const dn = cleanStr(r.designNo || fallbackDesignNo);
+    if (dn) designSet.add(dn);
+  }
+  const designs = Array.from(designSet);
+  if (designs.length === 0) return;
+
+  const billExact = new Map();
+  const billLot = new Map();
+  const billPo = new Map();
+  const poRates = new Map();
+  const CHUNK = 150;
+
+  for (let i = 0; i < designs.length; i += CHUNK) {
+    const slice = designs.slice(i, i + CHUNK);
+    const params = {};
+    const ph = slice.map((dn, idx) => { params[`pdn${idx}`] = dn; return `@pdn${idx}`; }).join(', ');
+
+    const [bills, pos] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          LTRIM(RTRIM(ISNULL(BillNo, ''))) AS billNo,
+          MAX(ISNULL(NULLIF(Rate, 0), ISNULL(BillRate, 0))) AS rate
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Purch_Bill
+        WHERE LTRIM(RTRIM(Designno)) IN (${ph})
+        GROUP BY LTRIM(RTRIM(ISNULL(pono, ''))), LTRIM(RTRIM(ISNULL(Designno, ''))),
+                 LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(BillNo, '')))
+      `, params),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
+          MAX(ISNULL(Rate, 0)) AS rate
+        FROM Dinesh_Weaving_ERP.dbo.Purchase_order_status
+        WHERE LTRIM(RTRIM(Designno)) IN (${ph})
+        GROUP BY LTRIM(RTRIM(ISNULL(pono, ''))), LTRIM(RTRIM(ISNULL(Designno, '')))
+      `, params)
+    ]);
+
+    for (const b of bills) {
+      const rate = round2(b.rate);
+      if (rate <= 0) continue;
+      const po = cleanStr(b.pono).toUpperCase();
+      const dn = cleanStr(b.dn).toUpperCase();
+      const lot = cleanStr(b.lotNo).toUpperCase();
+      const billNo = cleanStr(b.billNo).toUpperCase();
+      if (billNo) billExact.set(`${po}|${dn}|${billNo}`, rate);
+      if (lot) billLot.set(`${po}|${dn}|${lot}`, rate);
+      if (po) billPo.set(`${po}|${dn}`, rate);
+    }
+
+    for (const p of pos) {
+      const rate = round2(p.rate);
+      if (rate <= 0) continue;
+      const po = cleanStr(p.pono).toUpperCase();
+      const dn = cleanStr(p.dn).toUpperCase();
+      if (po) poRates.set(`${po}|${dn}`, rate);
+    }
+  }
+
+  for (const r of purRows) {
+    const po = cleanStr(r.vOrder === '-' ? '' : r.vOrder).toUpperCase();
+    const dn = cleanStr(r.designNo || fallbackDesignNo).toUpperCase();
+    const lot = cleanStr(r.lotNo === '-' ? '' : r.lotNo).toUpperCase();
+    const dc = cleanStr(r.partyDcNo === '-' ? '' : r.partyDcNo).toUpperCase();
+
+    const billHit = (dc && billExact.get(`${po}|${dn}|${dc}`))
+      || (lot && billLot.get(`${po}|${dn}|${lot}`))
+      || (po && billPo.get(`${po}|${dn}`))
+      || 0;
+    if (billHit > 0) {
+      r.rate = billHit;
+      r.rateSource = 'Bill';
+      continue;
+    }
+    const poHit = (po && poRates.get(`${po}|${dn}`)) || 0;
+    if (poHit > 0) {
+      r.rate = poHit;
+      r.rateSource = 'PO';
+    } else {
+      r.rate = 0;
+      r.rateSource = '';
+    }
+  }
 }
 
 /**
@@ -1109,6 +1213,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
     executeReadOnlyQuery(`
       SELECT
         refno,
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
         CONVERT(varchar(10), Inwdt, 120) AS inwDate,
         LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))) AS inwType,
         LTRIM(RTRIM(ISNULL(V_order, ''))) AS vOrder,
@@ -1129,7 +1234,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
         MAX(LTRIM(RTRIM(ISNULL(UserName, '')))) AS userName
       FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
       WHERE LTRIM(RTRIM(DesignNo)) = @dn
-      GROUP BY refno, CONVERT(varchar(10), Inwdt, 120), Inwdt,
+      GROUP BY refno, LTRIM(RTRIM(ISNULL(year_id, ''))), CONVERT(varchar(10), Inwdt, 120), Inwdt,
                LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))), LTRIM(RTRIM(ISNULL(V_order, ''))),
                LTRIM(RTRIM(ISNULL(yname, ''))), LTRIM(RTRIM(ISNULL(DCNo, ''))),
                CONVERT(varchar(10), Dcdt, 120), LTRIM(RTRIM(ISNULL(Lotno, ''))),
@@ -1154,6 +1259,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
     executeReadOnlyQuery(`
       SELECT
         Dcno AS dcNo,
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
         LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
         CONVERT(varchar(10), Dcdt, 120) AS outDate,
         LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))) AS dcType,
@@ -1173,7 +1279,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
         MAX(LTRIM(RTRIM(ISNULL(UserName, '')))) AS userName
       FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
       WHERE LTRIM(RTRIM(DesignNo)) = @dn
-      GROUP BY Dcno, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120), Dcdt,
+      GROUP BY Dcno, LTRIM(RTRIM(ISNULL(year_id, ''))), LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120), Dcdt,
                LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
                LTRIM(RTRIM(ISNULL(inward_Designno, ''))), LTRIM(RTRIM(DesignNo)),
                LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, ''))),
@@ -1258,6 +1364,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
     if (r.fromDesign) {
       designTransfersIn.push({
         dcNo: r.dcNo,
+        yearId: r.yearId || '',
         dcNoFull: r.dcNoFull,
         trfDate: r.outDate,
         deliveryType: 'Inward',
@@ -1281,16 +1388,19 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
     r.pcs = Number(r.pcs) || 0;
   }
 
-  // Also tag Stock Transfer Inward DCs with their From Design No if found in Cloth_Delivery
+  // Also tag Stock Transfer Inward DCs with their From Design No keyed by (year_id, Dcno)
   const inwFromMap = new Map();
   for (const t of designTransfersIn) {
-    if (t.dcNo) inwFromMap.set(String(t.dcNo), t.fromDesign);
+    if (t.dcNo) inwFromMap.set(`${cleanStr(t.yearId)}|${Number(t.dcNo)}`, t.fromDesign);
   }
   for (const r of inwardDcs) {
-    if (r.inwType === 'Stock Transfer' && r.partyDcNo && inwFromMap.has(String(r.partyDcNo))) {
-      r.fromDesign = inwFromMap.get(String(r.partyDcNo));
+    if (r.inwType === 'Stock Transfer' && /^\d+$/.test(String(r.partyDcNo || '').trim())) {
+      const k = `${cleanStr(r.yearId)}|${Number(r.partyDcNo)}`;
+      if (inwFromMap.has(k)) r.fromDesign = inwFromMap.get(k);
     }
   }
+
+  await enrichPurchaseRates(inwardDcs, designNo);
 
   let greySalesMtr = 0;
   for (const r of greySalesDcs) {
