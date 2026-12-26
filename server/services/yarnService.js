@@ -783,7 +783,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
   const order = orderRows[0] || null;
   const designNo = cleanStr(order?.Designno) || key;
 
-  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs] = await Promise.all([
+  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs, dyeingPoRows, warpingPoRows, weavingPoRows] = await Promise.all([
     executeReadOnlyQuery(`
       SELECT Sno, LTRIM(RTRIM(ISNULL(Ytype, ''))) AS Ytype, LTRIM(RTRIM(ISNULL(Ynam, ''))) AS Ynam,
              LTRIM(RTRIM(ISNULL(DSColor, ''))) AS DSColor, Order_Mtr, Req_kg
@@ -796,6 +796,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS deliveryType,
              LTRIM(RTRIM(ISNULL(Delivery_Mode, ''))) AS deliveryMode,
              LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+             LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
              LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
              LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
              LTRIM(RTRIM(ISNULL(our_Lotno, ''))) AS lotNo,
@@ -812,6 +813,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              LTRIM(RTRIM(ISNULL(Received_Type, 'Other'))) AS receivedType,
              LTRIM(RTRIM(ISNULL(Received_Mode, ''))) AS receivedMode,
              LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+             LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
              LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
              LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
              LTRIM(RTRIM(ISNULL(our_Lotno, ''))) AS lotNo,
@@ -828,6 +830,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS deliveryType,
              LTRIM(RTRIM(ISNULL(Delivery_Mode, ''))) AS deliveryMode,
              LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+             LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
              LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
              LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
              LTRIM(RTRIM(ISNULL(our_Lotno, ''))) AS lotNo,
@@ -851,6 +854,143 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
       FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
       WHERE Intyp = 'Return' AND LTRIM(RTRIM(DesignNo)) = @dn
       ORDER BY inw_dat ASC, refno ASC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        year_id, Refno, LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(OrdAga, ''))) AS ordAgainst,
+        CONVERT(varchar(10), podt, 120) AS poDate,
+        CONVERT(varchar(10), acdt, 120) AS actDate,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(buyername, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(PayTerms, ''))) AS payTerms,
+        LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
+        LTRIM(RTRIM(ISNULL(Certi_type, ''))) AS certiType,
+        LTRIM(RTRIM(ISNULL(AzoFree, ''))) AS azoFree,
+        LTRIM(RTRIM(ISNULL(Dry, ''))) AS dry,
+        LTRIM(RTRIM(ISNULL(Wet, ''))) AS wet,
+        LTRIM(RTRIM(ISNULL(Fastness, ''))) AS fastness,
+        LTRIM(RTRIM(ISNULL(ApeNpe, ''))) AS apeNpe,
+        LTRIM(RTRIM(ISNULL(ShadeChg, ''))) AS shadeChg,
+        LTRIM(RTRIM(ISNULL(Decharge, ''))) AS decharge,
+        LTRIM(RTRIM(ISNULL(PcpFree, ''))) AS pcpFree,
+        LTRIM(RTRIM(ISNULL(Staining, ''))) AS staining,
+        LTRIM(RTRIM(ISNULL(YnType, ''))) AS ynType,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(ActYcnt, ''))) AS actYarnCount,
+        LTRIM(RTRIM(ISNULL(col, ''))) AS color,
+        LTRIM(RTRIM(ISNULL(Mill, ''))) AS mill,
+        LTRIM(RTRIM(ISNULL(Unit, ''))) AS unit,
+        ISNULL(WrpQty, 0) AS wrpQty, ISNULL(WftQty, 0) AS wftQty, ISNULL(TotQty, 0) AS totQty,
+        ISNULL(Tole, 0) AS tolPct,
+        ISNULL(WrpOrdQty, 0) AS wrpOrdQty, ISNULL(WftOrdQty, 0) AS wftOrdQty,
+        ISNULL(Rate, 0) AS rate, ISNULL(Amt, 0) AS amt,
+        LTRIM(RTRIM(ISNULL(Duty_Nam, ''))) AS dutyName,
+        ISNULL(GrsAmt, 0) AS grsAmt, ISNULL(oth, 0) AS othAmt, ISNULL(Less, 0) AS lessAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst, 0) AS cgstPct, ISNULL(sgst, 0) AS sgstPct, ISNULL(igst, 0) AS igstPct,
+        ISNULL(cgst_amt, 0) AS cgstAmt, ISNULL(sgst_amt, 0) AS sgstAmt, ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+        ISNULL(com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
+      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      ORDER BY podt DESC, OrdNo DESC, ycnt ASC, col ASC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        year_id, refno, LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        CONVERT(varchar(10), podt, 120) AS poDate,
+        CONVERT(varchar(10), CmpDt, 120) AS cmpDate,
+        CONVERT(varchar(10), acdt, 120) AS actDate,
+        LTRIM(RTRIM(ISNULL(OrdAga, ''))) AS ordAgainst,
+        LTRIM(RTRIM(ISNULL(OrdType, ''))) AS ordType,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(IBPONo, ''))) AS ibpoNo,
+        LTRIM(RTRIM(ISNULL(buyername, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(PayTerms, ''))) AS payTerms,
+        LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
+        LTRIM(RTRIM(ISNULL(Certi_type, ''))) AS certiType,
+        ISNULL(Reed, 0) AS reed, ISNULL(Pick, 0) AS pick,
+        ISNULL(Wid, 0) AS width, ISNULL(FabWid, 0) AS fabWidth, ISNULL(WeftWid, 0) AS weftWidth,
+        ISNULL(WarpEnds, 0) AS warpEnds, ISNULL(WeftEnds, 0) AS weftEnds,
+        ISNULL(WarpMtrs, 0) AS warpMtrs, ISNULL(WeftMtrs, 0) AS weftMtrs,
+        LTRIM(RTRIM(ISNULL(LoomType, ''))) AS loomType,
+        LTRIM(RTRIM(ISNULL(Ytype, ''))) AS yType,
+        LTRIM(RTRIM(ISNULL(Ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(Wnam, ''))) AS weaverName,
+        ISNULL(Beam, 0) AS beam, ISNULL(TotBeam, 0) AS totBeam, ISNULL(TotKgs, 0) AS totKgs,
+        ISNULL(Rate, 0) AS rate,
+        LTRIM(RTRIM(ISNULL(Rate_Per, ''))) AS ratePer,
+        ISNULL(Amt, 0) AS amt,
+        LTRIM(RTRIM(ISNULL(Duty_Nam, ''))) AS dutyName,
+        ISNULL(GrsAmt, 0) AS grsAmt, ISNULL(oth, 0) AS othAmt, ISNULL(Less, 0) AS lessAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst, 0) AS cgstPct, ISNULL(sgst, 0) AS sgstPct, ISNULL(igst, 0) AS igstPct,
+        ISNULL(cgst_amt, 0) AS cgstAmt, ISNULL(sgst_amt, 0) AS sgstAmt, ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+        ISNULL(com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn
+      FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Order
+      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      ORDER BY podt DESC, OrdNo DESC, GrdSno ASC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        Year_id AS year_id, CNo AS cNo,
+        CONVERT(varchar(10), OrDt, 120) AS poDate,
+        LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(Buyer_Name, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Buyer_po, ''))) AS buyerPo,
+        CONVERT(varchar(10), Buyer_POdt, 120) AS buyerPoDate,
+        LTRIM(RTRIM(ISNULL(Construction, ''))) AS construction,
+        LTRIM(RTRIM(ISNULL(Agent_Name, ''))) AS agentName,
+        ISNULL(Warp_Mtr, 0) AS warpMtr, ISNULL(Warp_Issu, 0) AS warpIssue,
+        ISNULL(Crimp, 0) AS crimp, ISNULL(Shrinkage, 0) AS shrinkage,
+        ISNULL(Order_Mtr, 0) AS orderMtr,
+        ISNULL(Warp_Width, 0) AS warpWidth, ISNULL(Weft_Width, 0) AS weftWidth,
+        ISNULL(Fabwidth, 0) AS fabWidth, ISNULL(on_cloth_with, 0) AS onClothWidth,
+        ISNULL(onloomread, 0) AS onLoomReed, ISNULL(pickontable, 0) AS pickOnTable,
+        ISNULL(wrpend, 0) AS warpEnds,
+        LTRIM(RTRIM(ISNULL(CoolyType, ''))) AS coolyType,
+        ISNULL(Cooly_Mtr, 0) AS coolyMtr, ISNULL(Cooly_Pick, 0) AS coolyPick,
+        LTRIM(RTRIM(ISNULL(Loomtype, ''))) AS loomType,
+        LTRIM(RTRIM(ISNULL(Note, ''))) AS note,
+        ISNULL(Sno, 0) AS sno,
+        LTRIM(RTRIM(ISNULL(YType, ''))) AS yType,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(Ycolor, ''))) AS color,
+        ISNULL(Ends, 0) AS ends,
+        LTRIM(RTRIM(ISNULL(Yntyp, ''))) AS yarnForm,
+        ISNULL(Tkg, 0) AS tkg, ISNULL(Hankg, 0) AS hanKg, ISNULL(Rkg, 0) AS rkg,
+        ISNULL(Com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(username, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn,
+        ISNULL(Order_Com, 0) AS orderCom,
+        LTRIM(RTRIM(ISNULL(Order_Com_By, ''))) AS orderComBy,
+        LTRIM(RTRIM(ISNULL(Order_Com_Remarks, ''))) AS orderComRemarks,
+        CONVERT(varchar(10), Order_Com_On, 120) AS orderComOn
+      FROM Dinesh_Weaving_ERP.dbo.Vendor_Order
+      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      ORDER BY OrDt DESC, CNo DESC, Sno ASC
     `, { dn: designNo })
   ]);
 
@@ -862,10 +1002,12 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
     const map = new Map();
     for (const r of rows) {
       const k = r[typeField] || 'Other';
-      if (!map.has(k)) map.set(k, { type: k, label: destLabel(k), kg: 0, dcs: 0, parties: new Map() });
+      if (!map.has(k)) map.set(k, { type: k, label: destLabel(k), kg: 0, dcs: 0, parties: new Map(), pos: new Set() });
       const e = map.get(k);
       e.kg += Number(r.qtyKg) || 0;
       e.dcs += 1;
+      const po = cleanStr(r.poNo);
+      if (po && po !== '-') e.pos.add(po);
       if (r.partyName) {
         const p = e.parties.get(r.partyName) || { kg: 0, dcCount: 0 };
         p.kg += Number(r.qtyKg) || 0;
@@ -879,6 +1021,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
         label: e.label,
         kg: round2(e.kg),
         dcCount: e.dcs,
+        poNos: Array.from(e.pos).sort(),
         parties: aggregatePartyMap(e.parties)
       }))
       .sort((a, b) => b.kg - a.kg);
@@ -951,13 +1094,408 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
         remarks: r.remarks,
         category: 'Dyed Return'
       }))
-    ]
+    ],
+    poDetails: {
+      dyeing: groupDyeingPos(dyeingPoRows),
+      warping: groupWarpingPos(warpingPoRows),
+      weaving: groupWeavingPos(weavingPoRows)
+    }
   };
+}
+
+function cleanQuoted(v) {
+  return cleanStr(v).replace(/^'+|'+$/g, '');
+}
+
+function groupDyeingPos(rows) {
+  const map = new Map();
+  for (const r of rows || []) {
+    const key = cleanStr(r.poNo) || `REF-${r.Refno}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        poType: 'dyeing',
+        poNo: key,
+        yearId: cleanStr(r.year_id),
+        refno: r.Refno,
+        orgSh: r.orgSh,
+        poDate: r.poDate || '-',
+        actDate: r.actDate || '-',
+        ordAgainst: r.ordAgainst,
+        partyName: r.partyName || '-',
+        designNo: r.designNo,
+        buyerName: r.buyerName,
+        fabricName: r.fabricName,
+        payTerms: r.payTerms,
+        merchandiser: r.merchandiser,
+        certiType: r.certiType,
+        azoFree: r.azoFree,
+        dry: r.dry,
+        wet: r.wet,
+        fastness: r.fastness,
+        apeNpe: r.apeNpe,
+        shadeChg: r.shadeChg,
+        decharge: r.decharge,
+        pcpFree: r.pcpFree,
+        staining: r.staining,
+        dutyName: r.dutyName,
+        grsAmt: round2(r.grsAmt),
+        othAmt: round2(r.othAmt),
+        lessAmt: round2(r.lessAmt),
+        taxVal: round2(r.taxVal),
+        cgstPct: Number(r.cgstPct) || 0,
+        sgstPct: Number(r.sgstPct) || 0,
+        igstPct: Number(r.igstPct) || 0,
+        cgstAmt: round2(r.cgstAmt),
+        sgstAmt: round2(r.sgstAmt),
+        igstAmt: round2(r.igstAmt),
+        nettAmt: round2(r.nettAmt),
+        remark: r.remark,
+        completed: Boolean(r.completed),
+        approved: Boolean(r.approved),
+        approvedBy: r.approvedBy,
+        approvedOn: r.approvedOn || '',
+        userName: r.userName,
+        totalQtyKg: 0,
+        totalOrdQtyKg: 0,
+        items: []
+      });
+    }
+    const g = map.get(key);
+    g.totalQtyKg = round2(g.totalQtyKg + (Number(r.totQty) || 0));
+    g.totalOrdQtyKg = round2(g.totalOrdQtyKg + (Number(r.wrpOrdQty) || 0) + (Number(r.wftOrdQty) || 0));
+    g.items.push({
+      ynType: r.ynType,
+      yarnCount: r.yarnCount,
+      actYarnCount: r.actYarnCount,
+      color: r.color,
+      mill: r.mill,
+      unit: r.unit,
+      wrpQty: round2(r.wrpQty),
+      wftQty: round2(r.wftQty),
+      totQty: round2(r.totQty),
+      wrpOrdQty: round2(r.wrpOrdQty),
+      wftOrdQty: round2(r.wftOrdQty),
+      tolPct: Number(r.tolPct) || 0,
+      rate: round2(r.rate),
+      amt: round2(r.amt)
+    });
+  }
+  return Array.from(map.values());
+}
+
+function groupWarpingPos(rows) {
+  const map = new Map();
+  for (const r of rows || []) {
+    const key = cleanStr(r.poNo) || `REF-${r.refno}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        poType: 'warping',
+        poNo: key,
+        yearId: cleanStr(r.year_id),
+        refno: r.refno,
+        orgSh: r.orgSh,
+        poDate: r.poDate || '-',
+        cmpDate: r.cmpDate || '-',
+        actDate: r.actDate || '-',
+        ordAgainst: r.ordAgainst,
+        ordType: r.ordType,
+        partyName: r.partyName || '-',
+        designNo: r.designNo,
+        ibpoNo: cleanQuoted(r.ibpoNo),
+        buyerName: r.buyerName,
+        fabricName: r.fabricName,
+        payTerms: r.payTerms,
+        merchandiser: r.merchandiser,
+        certiType: r.certiType,
+        reed: Number(r.reed) || 0,
+        pick: Number(r.pick) || 0,
+        width: Number(r.width) || 0,
+        fabWidth: Number(r.fabWidth) || 0,
+        weftWidth: Number(r.weftWidth) || 0,
+        warpEnds: Number(r.warpEnds) || 0,
+        weftEnds: Number(r.weftEnds) || 0,
+        warpMtrs: round2(r.warpMtrs),
+        weftMtrs: round2(r.weftMtrs),
+        loomType: r.loomType,
+        dutyName: r.dutyName,
+        grsAmt: round2(r.grsAmt),
+        othAmt: round2(r.othAmt),
+        lessAmt: round2(r.lessAmt),
+        taxVal: round2(r.taxVal),
+        cgstPct: Number(r.cgstPct) || 0,
+        sgstPct: Number(r.sgstPct) || 0,
+        igstPct: Number(r.igstPct) || 0,
+        cgstAmt: round2(r.cgstAmt),
+        sgstAmt: round2(r.sgstAmt),
+        igstAmt: round2(r.igstAmt),
+        nettAmt: round2(r.nettAmt),
+        remark: r.remark,
+        completed: Boolean(r.completed),
+        approved: Boolean(r.approved),
+        approvedBy: r.approvedBy,
+        approvedOn: r.approvedOn || '',
+        userName: r.userName,
+        totalKg: 0,
+        totalBeams: 0,
+        items: []
+      });
+    }
+    const g = map.get(key);
+    g.totalKg = round2(g.totalKg + (Number(r.totKgs) || 0));
+    g.totalBeams += Number(r.totBeam) || 0;
+    g.items.push({
+      yType: r.yType,
+      yarnCount: r.yarnCount,
+      weaverName: r.weaverName,
+      beam: Number(r.beam) || 0,
+      totBeam: Number(r.totBeam) || 0,
+      totKgs: round2(r.totKgs),
+      rate: round2(r.rate),
+      ratePer: r.ratePer,
+      amt: round2(r.amt)
+    });
+  }
+  return Array.from(map.values());
+}
+
+function groupWeavingPos(rows) {
+  const map = new Map();
+  for (const r of rows || []) {
+    const key = `${r.cNo}`;
+    const mapKey = `${cleanStr(r.year_id)}|${key}|${cleanStr(r.designNo)}`;
+    if (!map.has(mapKey)) {
+      map.set(mapKey, {
+        poType: 'weaving',
+        poNo: key,
+        yearId: cleanStr(r.year_id),
+        orgSh: r.orgSh,
+        poDate: r.poDate || '-',
+        partyName: r.partyName || '-',
+        designNo: r.designNo,
+        buyerName: r.buyerName,
+        buyerPo: r.buyerPo,
+        buyerPoDate: r.buyerPoDate || '-',
+        construction: r.construction,
+        agentName: r.agentName,
+        warpMtr: round2(r.warpMtr),
+        warpIssue: round2(r.warpIssue),
+        crimp: Number(r.crimp) || 0,
+        shrinkage: Number(r.shrinkage) || 0,
+        orderMtr: round2(r.orderMtr),
+        warpWidth: Number(r.warpWidth) || 0,
+        weftWidth: Number(r.weftWidth) || 0,
+        fabWidth: Number(r.fabWidth) || 0,
+        onClothWidth: Number(r.onClothWidth) || 0,
+        onLoomReed: Number(r.onLoomReed) || 0,
+        pickOnTable: Number(r.pickOnTable) || 0,
+        warpEnds: Number(r.warpEnds) || 0,
+        coolyType: r.coolyType,
+        coolyMtr: round2(r.coolyMtr),
+        coolyPick: round2(r.coolyPick),
+        loomType: r.loomType,
+        note: r.note,
+        completed: Boolean(r.completed),
+        approved: Boolean(r.approved),
+        approvedBy: r.approvedBy,
+        approvedOn: r.approvedOn || '',
+        orderCom: Boolean(r.orderCom),
+        orderComBy: r.orderComBy,
+        orderComRemarks: r.orderComRemarks,
+        orderComOn: r.orderComOn || '',
+        userName: r.userName,
+        totalTkg: 0,
+        totalRkg: 0,
+        totalHanKg: 0,
+        items: []
+      });
+    }
+    const g = map.get(mapKey);
+    g.totalTkg = round2(g.totalTkg + (Number(r.tkg) || 0));
+    g.totalRkg = round2(g.totalRkg + (Number(r.rkg) || 0));
+    g.totalHanKg = round2(g.totalHanKg + (Number(r.hanKg) || 0));
+    g.items.push({
+      sno: r.sno,
+      yType: r.yType,
+      yarnCount: r.yarnCount,
+      color: r.color,
+      ends: Number(r.ends) || 0,
+      yarnForm: r.yarnForm,
+      tkg: round2(r.tkg),
+      hanKg: round2(r.hanKg),
+      rkg: round2(r.rkg)
+    });
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Fallback single-PO lookup (strictly read-only) when a DC references a PO outside the current design.
+ */
+async function getPoDetail(poType, poNo, designNo = '') {
+  const type = cleanStr(poType).toLowerCase();
+  const po = cleanStr(poNo);
+  const dn = cleanStr(designNo);
+  if (!po || po === '-') return null;
+
+  if (type === 'dyeing') {
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        year_id, Refno, LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(OrdAga, ''))) AS ordAgainst,
+        CONVERT(varchar(10), podt, 120) AS poDate,
+        CONVERT(varchar(10), acdt, 120) AS actDate,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(buyername, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(PayTerms, ''))) AS payTerms,
+        LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
+        LTRIM(RTRIM(ISNULL(Certi_type, ''))) AS certiType,
+        LTRIM(RTRIM(ISNULL(AzoFree, ''))) AS azoFree,
+        LTRIM(RTRIM(ISNULL(Dry, ''))) AS dry,
+        LTRIM(RTRIM(ISNULL(Wet, ''))) AS wet,
+        LTRIM(RTRIM(ISNULL(Fastness, ''))) AS fastness,
+        LTRIM(RTRIM(ISNULL(ApeNpe, ''))) AS apeNpe,
+        LTRIM(RTRIM(ISNULL(ShadeChg, ''))) AS shadeChg,
+        LTRIM(RTRIM(ISNULL(Decharge, ''))) AS decharge,
+        LTRIM(RTRIM(ISNULL(PcpFree, ''))) AS pcpFree,
+        LTRIM(RTRIM(ISNULL(Staining, ''))) AS staining,
+        LTRIM(RTRIM(ISNULL(YnType, ''))) AS ynType,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(ActYcnt, ''))) AS actYarnCount,
+        LTRIM(RTRIM(ISNULL(col, ''))) AS color,
+        LTRIM(RTRIM(ISNULL(Mill, ''))) AS mill,
+        LTRIM(RTRIM(ISNULL(Unit, ''))) AS unit,
+        ISNULL(WrpQty, 0) AS wrpQty, ISNULL(WftQty, 0) AS wftQty, ISNULL(TotQty, 0) AS totQty,
+        ISNULL(Tole, 0) AS tolPct,
+        ISNULL(WrpOrdQty, 0) AS wrpOrdQty, ISNULL(WftOrdQty, 0) AS wftOrdQty,
+        ISNULL(Rate, 0) AS rate, ISNULL(Amt, 0) AS amt,
+        LTRIM(RTRIM(ISNULL(Duty_Nam, ''))) AS dutyName,
+        ISNULL(GrsAmt, 0) AS grsAmt, ISNULL(oth, 0) AS othAmt, ISNULL(Less, 0) AS lessAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst, 0) AS cgstPct, ISNULL(sgst, 0) AS sgstPct, ISNULL(igst, 0) AS igstPct,
+        ISNULL(cgst_amt, 0) AS cgstAmt, ISNULL(sgst_amt, 0) AS sgstAmt, ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+        ISNULL(com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
+      WHERE LTRIM(RTRIM(OrdNo)) = @po
+      ORDER BY ycnt ASC, col ASC
+    `, { po });
+    return groupDyeingPos(rows)[0] || null;
+  }
+
+  if (type === 'warping' || type === 'sizing' || type === 'warping/sizing') {
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        year_id, refno, LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        CONVERT(varchar(10), podt, 120) AS poDate,
+        CONVERT(varchar(10), CmpDt, 120) AS cmpDate,
+        CONVERT(varchar(10), acdt, 120) AS actDate,
+        LTRIM(RTRIM(ISNULL(OrdAga, ''))) AS ordAgainst,
+        LTRIM(RTRIM(ISNULL(OrdType, ''))) AS ordType,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(IBPONo, ''))) AS ibpoNo,
+        LTRIM(RTRIM(ISNULL(buyername, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(PayTerms, ''))) AS payTerms,
+        LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
+        LTRIM(RTRIM(ISNULL(Certi_type, ''))) AS certiType,
+        ISNULL(Reed, 0) AS reed, ISNULL(Pick, 0) AS pick,
+        ISNULL(Wid, 0) AS width, ISNULL(FabWid, 0) AS fabWidth, ISNULL(WeftWid, 0) AS weftWidth,
+        ISNULL(WarpEnds, 0) AS warpEnds, ISNULL(WeftEnds, 0) AS weftEnds,
+        ISNULL(WarpMtrs, 0) AS warpMtrs, ISNULL(WeftMtrs, 0) AS weftMtrs,
+        LTRIM(RTRIM(ISNULL(LoomType, ''))) AS loomType,
+        LTRIM(RTRIM(ISNULL(Ytype, ''))) AS yType,
+        LTRIM(RTRIM(ISNULL(Ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(Wnam, ''))) AS weaverName,
+        ISNULL(Beam, 0) AS beam, ISNULL(TotBeam, 0) AS totBeam, ISNULL(TotKgs, 0) AS totKgs,
+        ISNULL(Rate, 0) AS rate,
+        LTRIM(RTRIM(ISNULL(Rate_Per, ''))) AS ratePer,
+        ISNULL(Amt, 0) AS amt,
+        LTRIM(RTRIM(ISNULL(Duty_Nam, ''))) AS dutyName,
+        ISNULL(GrsAmt, 0) AS grsAmt, ISNULL(oth, 0) AS othAmt, ISNULL(Less, 0) AS lessAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst, 0) AS cgstPct, ISNULL(sgst, 0) AS sgstPct, ISNULL(igst, 0) AS igstPct,
+        ISNULL(cgst_amt, 0) AS cgstAmt, ISNULL(sgst_amt, 0) AS sgstAmt, ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+        ISNULL(com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn
+      FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Order
+      WHERE LTRIM(RTRIM(OrdNo)) = @po
+      ORDER BY GrdSno ASC
+    `, { po });
+    return groupWarpingPos(rows)[0] || null;
+  }
+
+  if (type === 'weaving' || type === 'weaver') {
+    const cno = Number(po);
+    if (!Number.isInteger(cno)) return null;
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        Year_id AS year_id, CNo AS cNo,
+        CONVERT(varchar(10), OrDt, 120) AS poDate,
+        LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(Buyer_Name, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Buyer_po, ''))) AS buyerPo,
+        CONVERT(varchar(10), Buyer_POdt, 120) AS buyerPoDate,
+        LTRIM(RTRIM(ISNULL(Construction, ''))) AS construction,
+        LTRIM(RTRIM(ISNULL(Agent_Name, ''))) AS agentName,
+        ISNULL(Warp_Mtr, 0) AS warpMtr, ISNULL(Warp_Issu, 0) AS warpIssue,
+        ISNULL(Crimp, 0) AS crimp, ISNULL(Shrinkage, 0) AS shrinkage,
+        ISNULL(Order_Mtr, 0) AS orderMtr,
+        ISNULL(Warp_Width, 0) AS warpWidth, ISNULL(Weft_Width, 0) AS weftWidth,
+        ISNULL(Fabwidth, 0) AS fabWidth, ISNULL(on_cloth_with, 0) AS onClothWidth,
+        ISNULL(onloomread, 0) AS onLoomReed, ISNULL(pickontable, 0) AS pickOnTable,
+        ISNULL(wrpend, 0) AS warpEnds,
+        LTRIM(RTRIM(ISNULL(CoolyType, ''))) AS coolyType,
+        ISNULL(Cooly_Mtr, 0) AS coolyMtr, ISNULL(Cooly_Pick, 0) AS coolyPick,
+        LTRIM(RTRIM(ISNULL(Loomtype, ''))) AS loomType,
+        LTRIM(RTRIM(ISNULL(Note, ''))) AS note,
+        ISNULL(Sno, 0) AS sno,
+        LTRIM(RTRIM(ISNULL(YType, ''))) AS yType,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(Ycolor, ''))) AS color,
+        ISNULL(Ends, 0) AS ends,
+        LTRIM(RTRIM(ISNULL(Yntyp, ''))) AS yarnForm,
+        ISNULL(Tkg, 0) AS tkg, ISNULL(Hankg, 0) AS hanKg, ISNULL(Rkg, 0) AS rkg,
+        ISNULL(Com, 0) AS completed,
+        LTRIM(RTRIM(ISNULL(username, ''))) AS userName,
+        ISNULL(Approved, 0) AS approved,
+        LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
+        CONVERT(varchar(10), Approved_On, 120) AS approvedOn,
+        ISNULL(Order_Com, 0) AS orderCom,
+        LTRIM(RTRIM(ISNULL(Order_Com_By, ''))) AS orderComBy,
+        LTRIM(RTRIM(ISNULL(Order_Com_Remarks, ''))) AS orderComRemarks,
+        CONVERT(varchar(10), Order_Com_On, 120) AS orderComOn
+      FROM Dinesh_Weaving_ERP.dbo.Vendor_Order
+      WHERE CNo = @cno
+        ${dn ? 'AND LTRIM(RTRIM(DesignNo)) = @dn' : ''}
+      ORDER BY OrDt DESC, Sno ASC
+    `, dn ? { cno, dn } : { cno });
+    return groupWeavingPos(rows)[0] || null;
+  }
+
+  return null;
 }
 
 module.exports = {
   getYarnDepartmentSummary,
   filterAndSortYarnOrders,
   getDesignYarnDetail,
+  getPoDetail,
   getStorePurchaseInwardDcs
 };

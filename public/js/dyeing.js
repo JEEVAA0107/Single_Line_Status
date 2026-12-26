@@ -928,7 +928,7 @@ const DyeingDept = {
       if (json.success && json.data) {
         this.inventory = json.data;
         const el = document.getElementById('dye-tbl-count-pill');
-        if (el) el.textContent = `${json.data.discovered.length} objects`;
+        if (el) el.textContent = `${json.data.discovered.length}`;
       }
     } catch {}
   },
@@ -944,7 +944,7 @@ const DyeingDept = {
       if (json.success && json.data) {
         this.inventory = json.data;
         const el = document.getElementById('dye-tbl-count-pill');
-        if (el) el.textContent = `${json.data.discovered.length} objects`;
+        if (el) el.textContent = `${json.data.discovered.length}`;
         this.renderInventory();
       }
     } catch (err) {

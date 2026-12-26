@@ -11,6 +11,7 @@ const YarnDept = {
   filters: {},
   optionsLoaded: false,
   suggestTimer: null,
+  currentDetail: null,
   _loadSeq: 0,
 
   async init() {
@@ -57,7 +58,12 @@ const YarnDept = {
     document.addEventListener('keydown', (e) => {
       const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
-        this.closeDetailModal();
+        const poModal = document.getElementById('yarn-po-modal');
+        if (poModal && !poModal.classList.contains('hidden')) {
+          this.closePoModal();
+        } else {
+          this.closeDetailModal();
+        }
       } else if (e.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
         e.preventDefault();
         searchInput?.focus();
@@ -638,21 +644,51 @@ const YarnDept = {
     return 'bg-slate-100 text-slate-700 border-slate-200';
   },
 
-  renderDestinationsHtml(dests) {
+  poTypeForDest(destType) {
+    const t = String(destType || '').toLowerCase();
+    if (t.includes('dye')) return 'dyeing';
+    if (t.includes('warp') || t.includes('siz')) return 'warping';
+    if (t.includes('weav')) return 'weaving';
+    return '';
+  },
+
+  fmtInr(val) {
+    const n = Number(val) || 0;
+    return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  },
+
+  renderPoBadge(poNo, destType) {
+    if (!poNo || poNo === '-') return '<span class="text-slate-300">—</span>';
+    const poType = this.poTypeForDest(destType);
+    if (!poType) {
+      return `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold font-mono">${this.escHtml(poNo)}</span>`;
+    }
+    return `<button type="button" onclick="event.stopPropagation(); YarnDept.openPoModal('${poType}', '${this.escHtml(poNo)}')" class="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-600 text-indigo-800 hover:text-white border border-indigo-200 hover:border-indigo-600 text-[10px] font-bold font-mono cursor-pointer transition-colors" title="Click to view full ${poType} PO details">${this.escHtml(poNo)}</button>`;
+  },
+
+  renderDestinationsHtml(dests, showPo = false) {
     if (!dests || dests.length === 0) {
       return `<span class="text-[11px] text-slate-400">—</span>`;
     }
     return dests.map(d => {
       const topParties = (d.parties || []).slice(0, 2).map(p => `${p.name} (${this.fmtKg(p.kg)}kg)`).join(', ');
       const moreCount = (d.parties || []).length > 2 ? ` +${d.parties.length - 2}` : '';
+      const poList = showPo && Array.isArray(d.poNos) ? d.poNos.filter(p => p && p !== '-') : [];
+      const poHtml = poList.length
+        ? `<div class="flex flex-wrap items-center gap-1 mb-0.5">
+            <span class="text-[9.5px] font-bold uppercase tracking-wide text-slate-500">PO:</span>
+            ${poList.map(po => this.renderPoBadge(po, d.type)).join('')}
+          </div>`
+        : '';
       return `
-        <div class="mb-1 last:mb-0">
+        <div class="${showPo ? 'mb-2' : 'mb-1'} last:mb-0">
+          ${poHtml}
           <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10.5px] font-bold ${this.destBadgeStyle(d.type)}">
             <span>${this.escHtml(d.label)}</span>
             <span class="font-black">${this.fmtKg(d.kg)} kg</span>
             <span class="opacity-70 text-[9.5px]">(${d.dcCount} DC)</span>
           </span>
-          ${topParties ? `<div class="text-[10px] text-slate-500 mt-0.5 truncate max-w-[260px]" title="${this.escHtml(topParties + moreCount)}">${this.escHtml(topParties + moreCount)}</div>` : ''}
+          ${topParties ? `<div class="text-[10px] text-slate-500 mt-0.5 ${showPo ? '' : 'truncate max-w-[260px]'}" title="${this.escHtml(topParties + moreCount)}">${this.escHtml(topParties + moreCount)}</div>` : ''}
         </div>
       `;
     }).join('');
@@ -808,6 +844,7 @@ const YarnDept = {
       if (!json.success || !json.data) {
         throw new Error(json.error || 'No yarn records found');
       }
+      this.currentDetail = json.data;
       this.renderDetailModalContent(json.data);
     } catch (err) {
       body.innerHTML = `<div class="py-10 text-center text-rose-600 font-semibold">${this.escHtml(err.message)}</div>`;
@@ -884,70 +921,82 @@ const YarnDept = {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div class="rounded-xl border border-amber-200 bg-amber-50/30 p-3">
           <div class="text-[11px] font-extrabold uppercase text-amber-900 mb-2">Greige Yarn Outward Destination Breakdown</div>
-          ${this.renderDestinationsHtml(data.greyDestinations)}
+          ${this.renderDestinationsHtml(data.greyDestinations, true)}
         </div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-3">
           <div class="text-[11px] font-extrabold uppercase text-emerald-900 mb-2">Dyed Yarn Outward Destination Breakdown</div>
-          ${this.renderDestinationsHtml(data.dyedDestinations)}
+          ${this.renderDestinationsHtml(data.dyedDestinations, true)}
         </div>
       </div>
 
-      <!-- 1. Greige Yarn Outward DCs -->
+      <!-- Full PO Summary Section (Dyeing / Warping-Sizing / Weaving) with nested DC rows -->
+      ${this.renderPoSummarySection(data)}
+
+      ${(() => {
+        const pd = data.poDetails || {};
+        const hasPos = ((pd.dyeing || []).length + (pd.warping || []).length + (pd.weaving || []).length) > 0;
+        if (hasPos) return '';
+        return `
+      <!-- Fallback flat DC tables when no POs exist for this design -->
       <div class="rounded-xl border border-slate-200 overflow-hidden">
         <div class="px-3 py-2 bg-amber-50 border-b border-amber-200 font-extrabold text-amber-900 text-xs">
-          1. Greige Yarn Outward DCs (${(data.greyOutwardDcs || []).length}) — Dyeing / Weaver / Warping / Other
+          Greige Yarn Outward DCs (${(data.greyOutwardDcs || []).length}) — Dyeing / Weaver / Warping / Other
         </div>
         ${dcTable(data.greyOutwardDcs, [
           { label: 'DC No', render: r => `<span class="font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</span>` },
           { label: 'Date', render: r => this.escHtml(r.dcDate) },
           { label: 'Went To', render: r => `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${this.destBadgeStyle(r.deliveryType)}">${this.escHtml(r.deliveryType)}</span>` },
-          { label: 'Party / Mill / Weaver', render: r => this.escHtml(r.partyName) },
+          { label: 'PO No', render: r => this.renderPoBadge(r.poNo, r.deliveryType) },
+          { label: 'Party / Mill / Weaver', render: r => `<span class="inline-block max-w-[175px] truncate align-bottom" title="${this.escHtml(r.partyName)}">${this.escHtml(r.partyName)}</span>` },
           { label: 'Count', render: r => this.escHtml(r.yarnCount) },
           { label: 'Color', render: r => this.escHtml(r.color) },
           { label: 'Lot #', render: r => this.escHtml(r.lotNo) },
-          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[180px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
+          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
           { label: 'Qty (kg)', align: 'right', render: r => this.fmtKg(r.qtyKg) }
         ])}
       </div>
 
-      <!-- 2. Dyed Yarn Inward DCs -->
       <div class="rounded-xl border border-slate-200 overflow-hidden">
         <div class="px-3 py-2 bg-purple-50 border-b border-purple-200 font-extrabold text-purple-900 text-xs">
-          2. Dyed Yarn Inward DCs (${(data.dyedInwardDcs || []).length}) — Received from Dyeing
+          Dyed Yarn Inward DCs (${(data.dyedInwardDcs || []).length}) — Received from Dyeing
         </div>
+        ${this.renderDyeingLossSummary(data.dyedInwardDcs || [])}
         ${dcTable(data.dyedInwardDcs, [
           { label: 'Ref / Out DC', render: r => `<span class="font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</span>` },
           { label: 'Date', render: r => this.escHtml(r.dcDate) },
-          { label: 'Dyeing Mill', render: r => this.escHtml(r.partyName) },
+          { label: 'PO No', render: r => this.renderPoBadge(r.poNo, 'dyeing') },
+          { label: 'Dyeing Mill', render: r => `<span class="inline-block max-w-[175px] truncate align-bottom" title="${this.escHtml(r.partyName)}">${this.escHtml(r.partyName)}</span>` },
           { label: 'Count', render: r => this.escHtml(r.yarnCount) },
           { label: 'Shade / Color', render: r => this.escHtml(r.color) },
-          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[180px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
+          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
           { label: 'Sent (OrdKg)', align: 'right', render: r => this.fmtKg(r.ordQtyKg) },
           { label: 'Recd (kg)', align: 'right', render: r => `<span class="text-purple-700">${this.fmtKg(r.qtyKg)}</span>` },
-          { label: 'Short (kg)', align: 'right', render: r => r.shortKg > 0 ? `<span class="text-rose-600">${this.fmtKg(r.shortKg)}</span>` : '0' }
+          { label: 'Short (kg)', align: 'right', render: r => r.shortKg > 0 ? `<span class="text-rose-600">${this.fmtKg(r.shortKg)}</span>` : '0' },
+          { label: 'Loss %', align: 'right', render: r => this.lossPctBadge(r.shortKg, r.ordQtyKg) }
         ])}
       </div>
 
-      <!-- 3. Dyed Yarn Outward DCs -->
       <div class="rounded-xl border border-slate-200 overflow-hidden">
         <div class="px-3 py-2 bg-emerald-50 border-b border-emerald-200 font-extrabold text-emerald-900 text-xs">
-          3. Dyed Yarn Outward DCs (${(data.dyedOutwardDcs || []).length}) — Issued to Weaver / Warping / Other
+          Dyed Yarn Outward DCs (${(data.dyedOutwardDcs || []).length}) — Issued to Weaver / Warping / Other
         </div>
         ${dcTable(data.dyedOutwardDcs, [
           { label: 'DC No', render: r => `<span class="font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</span>` },
           { label: 'Date', render: r => this.escHtml(r.dcDate) },
           { label: 'Went To', render: r => `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${this.destBadgeStyle(r.deliveryType)}">${this.escHtml(r.deliveryType)}</span>` },
-          { label: 'Weaver / Warper Name', render: r => this.escHtml(r.partyName) },
+          { label: 'PO No', render: r => this.renderPoBadge(r.poNo, r.deliveryType) },
+          { label: 'Weaver / Warper Name', render: r => `<span class="inline-block max-w-[185px] truncate align-bottom" title="${this.escHtml(r.partyName)}">${this.escHtml(r.partyName)}</span>` },
           { label: 'Count', render: r => this.escHtml(r.yarnCount) },
           { label: 'Shade / Color', render: r => this.escHtml(r.color) },
-          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[180px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
+          { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
           { label: 'Qty (kg)', align: 'right', render: r => `<span class="text-emerald-700">${this.fmtKg(r.qtyKg)}</span>` }
         ])}
-      </div>
+      </div>`;
+      })()}
 
-      <!-- 4. BOM Requirements & 5. Returns -->
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
-        <div class="xl:col-span-5 rounded-xl border border-slate-200 overflow-hidden">
+      <!-- BOM Requirements & Returns (full-width so Count, Color & Qty stay visible without horizontal clip) -->
+      <div class="space-y-3">
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 font-extrabold text-slate-800 text-xs">
             BOM Requirement (${(data.requirements || []).length})
           </div>
@@ -959,7 +1008,7 @@ const YarnDept = {
           ])}
         </div>
 
-        <div class="xl:col-span-7 rounded-xl border border-slate-200 overflow-hidden">
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 font-extrabold text-slate-800 text-xs">
             Yarn Returns / Process Receipts (${(data.returns || []).length})
           </div>
@@ -974,15 +1023,704 @@ const YarnDept = {
                 const party = r.partyName && r.partyName !== '-' ? r.partyName : '';
                 const mill = r.millName && r.millName !== '-' ? r.millName : '';
                 if (!party && !mill) return '<span class="text-slate-400">—</span>';
-                return `<div class="max-w-[200px] truncate" title="${this.escHtml(party || mill)}"><span class="font-semibold text-slate-900">${this.escHtml(party || mill)}</span>${(party && mill && mill !== party) ? `<div class="text-[9.5px] text-slate-400 truncate">Mill: ${this.escHtml(mill)}</div>` : ''}</div>`;
+                return `<div class="max-w-[180px] truncate" title="${this.escHtml(party || mill)}"><span class="font-semibold text-slate-900">${this.escHtml(party || mill)}</span>${(party && mill && mill !== party) ? `<div class="text-[9.5px] text-slate-400 truncate">Mill: ${this.escHtml(mill)}</div>` : ''}</div>`;
               }
             },
-            { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[160px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
+            {
+              label: 'Count',
+              render: r => {
+                const cnt = r.yarnCount && r.yarnCount !== '-' ? r.yarnCount : '';
+                const lot = r.lotNo && r.lotNo !== '-' ? r.lotNo : '';
+                if (!cnt && !lot) return '<span class="text-slate-300">—</span>';
+                return `<div class="leading-tight"><span class="font-semibold text-slate-900">${this.escHtml(cnt || '—')}</span>${lot ? `<div class="text-[9.5px] text-slate-400 max-w-[140px] truncate" title="Lot: ${this.escHtml(lot)}">Lot: ${this.escHtml(lot)}</div>` : ''}</div>`;
+              }
+            },
+            {
+              label: 'Color',
+              render: r => {
+                const col = r.color && r.color !== '-' ? r.color : '';
+                if (!col) return '<span class="text-slate-300">—</span>';
+                const isGrey = col.toLowerCase() === 'greige' || col.toLowerCase() === 'grey';
+                const cls = isGrey
+                  ? 'bg-slate-100 text-slate-700 border-slate-200'
+                  : 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200';
+                return `<span class="inline-block max-w-[130px] truncate px-1.5 py-0.5 rounded border text-[10px] font-bold ${cls}" title="${this.escHtml(col)}">${this.escHtml(col)}</span>`;
+              }
+            },
+            { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
             { label: 'Qty (kg)', align: 'right', render: r => this.fmtKg(r.qtyKg) }
           ])}
         </div>
       </div>
     `;
+  },
+
+  renderPoSummarySection(data) {
+    const pd = (data && data.poDetails) || {};
+    const dyeing = pd.dyeing || [];
+    const warping = pd.warping || [];
+    const weaving = pd.weaving || [];
+    const total = dyeing.length + warping.length + weaving.length;
+    if (!total) return '';
+
+    const normPo = (v) => String(v || '').trim().toLowerCase();
+    const greyOut = data.greyOutwardDcs || [];
+    const dyedIn = data.dyedInwardDcs || [];
+    const dyedOut = data.dyedOutwardDcs || [];
+
+    const sumKg = (arr) => arr.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
+
+    const buildOutRows = (rows, showLot = true) => {
+      if (!rows.length) {
+        return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No DC entries linked to this PO yet.</div>`;
+      }
+      const totalKg = sumKg(rows);
+      return `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[11px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+              <tr>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">DC No</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Date</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Party / Mill / Weaver</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Count</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Color</th>
+                ${showLot ? '<th class="px-2.5 py-1.5 whitespace-nowrap">Lot #</th>' : ''}
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Remarks</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Qty (kg)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${rows.map(r => `<tr class="hover:bg-slate-50">
+                <td class="px-2.5 py-1.5 whitespace-nowrap font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.dcDate)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap"><span class="inline-block max-w-[200px] truncate align-bottom" title="${this.escHtml(r.partyName)}">${this.escHtml(r.partyName)}</span></td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.yarnCount)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.color)}</td>
+                ${showLot ? `<td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.lotNo || '-')}</td>` : ''}
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${(r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[180px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>'}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap text-right tabular-nums font-bold text-slate-900">${this.fmtKg(r.qtyKg)}</td>
+              </tr>`).join('')}
+            </tbody>
+            <tfoot class="bg-slate-50 border-t border-slate-200">
+              <tr>
+                <td colspan="${showLot ? 7 : 6}" class="px-2.5 py-1.5 text-[10px] font-bold uppercase text-slate-500">Total (${rows.length} DC row${rows.length === 1 ? '' : 's'})</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-black text-slate-900">${this.fmtKg(totalKg)} kg</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>`;
+    };
+
+    const buildInRows = (rows) => {
+      if (!rows.length) {
+        return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No dyed yarn received against this PO yet.</div>`;
+      }
+      const totOrd = rows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0);
+      const totRec = sumKg(rows);
+      const totShort = rows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0);
+      return `
+        ${this.renderDyeingLossSummary(rows)}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[11px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+              <tr>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Ref / Out DC</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Date</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Dyeing Mill</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Count</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Shade / Color</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap">Remarks</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Sent</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Recd (kg)</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Short</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Loss %</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${rows.map(r => `<tr class="hover:bg-slate-50">
+                <td class="px-2.5 py-1.5 whitespace-nowrap font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.dcDate)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap"><span class="inline-block max-w-[190px] truncate align-bottom" title="${this.escHtml(r.partyName)}">${this.escHtml(r.partyName)}</span></td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.yarnCount)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${this.escHtml(r.color)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap">${(r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[160px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>'}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap text-right tabular-nums">${this.fmtKg(r.ordQtyKg)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap text-right tabular-nums font-bold text-purple-700">${this.fmtKg(r.qtyKg)}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap text-right tabular-nums font-bold ${r.shortKg > 0 ? 'text-rose-600' : 'text-slate-400'}">${r.shortKg > 0 ? this.fmtKg(r.shortKg) : '0'}</td>
+                <td class="px-2.5 py-1.5 whitespace-nowrap text-right tabular-nums">${this.lossPctBadge(r.shortKg, r.ordQtyKg)}</td>
+              </tr>`).join('')}
+            </tbody>
+            <tfoot class="bg-slate-50 border-t border-slate-200">
+              <tr>
+                <td colspan="6" class="px-2.5 py-1.5 text-[10px] font-bold uppercase text-slate-500">Total (${rows.length} inward row${rows.length === 1 ? '' : 's'})</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-black text-slate-900">${this.fmtKg(totOrd)}</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-black text-purple-800">${this.fmtKg(totRec)} kg</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-black text-rose-600">${this.fmtKg(totShort)}</td>
+                <td class="px-2.5 py-1.5 text-right tabular-nums font-black">${this.lossPctBadge(totShort, totOrd)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>`;
+    };
+
+    const renderPoCard = (po, idx, typeLabel, badgeCls, headBg, metricLine, subLine, sentRows, recdRows = null) => {
+      const cardKey = `${po.poType}-${idx}`;
+      const sentKg = sumKg(sentRows);
+      const recdKg = recdRows ? sumKg(recdRows) : 0;
+      const balKg = recdRows ? Math.max(0, Math.round((sentKg - recdKg) * 100) / 100) : 0;
+      const recdOrdKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0) : 0;
+      const recdShortKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0) : 0;
+      const lossPctVal = recdOrdKg > 0 ? ((recdShortKg / recdOrdKg) * 100) : null;
+      const lossPillCls = lossPctVal === null
+        ? ''
+        : (lossPctVal >= 5 ? 'bg-rose-100 text-rose-800 border border-rose-200'
+          : (lossPctVal >= 4 ? 'bg-amber-100 text-amber-900 border border-amber-200'
+            : 'bg-emerald-100 text-emerald-900 border border-emerald-200'));
+
+      const pillsHtml = recdRows
+        ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">Sent: ${this.fmtKg(sentKg)} kg (${sentRows.length})</span>
+           <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 text-[10px] font-bold tabular-nums">Recd: ${this.fmtKg(recdKg)} kg (${recdRows.length})</span>
+           ${balKg > 0 ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold tabular-nums">Bal: ${this.fmtKg(balKg)} kg</span>` : ''}
+           ${lossPctVal !== null ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${lossPillCls}">Loss: ${lossPctVal.toFixed(2)}%</span>` : ''}`
+        : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold tabular-nums">DCs: ${sentRows.length} • ${this.fmtKg(sentKg)} kg</span>`;
+
+      const tabsHtml = recdRows
+        ? `<div class="px-2.5 py-1.5 bg-white border-b border-slate-200 flex items-center gap-1.5">
+             <button type="button" data-po-tab-btn="${cardKey}:sent" onclick="YarnDept.switchPoCardTab('${cardKey}', 'sent')"
+               class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-600 text-white cursor-pointer transition-colors">
+               Greige Sent DCs (${sentRows.length})
+             </button>
+             <button type="button" data-po-tab-btn="${cardKey}:recd" onclick="YarnDept.switchPoCardTab('${cardKey}', 'recd')"
+               class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-purple-50 hover:text-purple-800 cursor-pointer transition-colors">
+               Dyed Received DCs (${recdRows.length})
+             </button>
+           </div>`
+        : '';
+
+      return `
+        <div class="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div class="px-3 py-2 ${headBg} border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase border ${badgeCls}">${typeLabel}</span>
+                <span class="font-mono font-black text-slate-900 text-[12px]">${this.escHtml(po.poNo)}</span>
+                <span class="text-[10.5px] font-semibold text-slate-500">${this.escHtml(po.poDate)}</span>
+                <span class="text-[11px] font-bold text-slate-800">• ${this.escHtml(po.partyName)}</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                <span class="text-[10.5px] font-semibold text-slate-700">${metricLine}</span>
+                <span class="text-[10px] text-slate-500 truncate max-w-[460px]" title="${this.escHtml(subLine)}">— ${subLine}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+              ${pillsHtml}
+              <button type="button" onclick="YarnDept.togglePoCardBody('${cardKey}')" data-po-toggle="${cardKey}"
+                class="px-2 py-1 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold cursor-pointer">
+                Hide
+              </button>
+            </div>
+          </div>
+          <div id="po-card-body-${cardKey}">
+            ${tabsHtml}
+            <div id="po-tab-pane-${cardKey}-sent">
+              ${buildOutRows(sentRows, !recdRows ? false : true)}
+            </div>
+            ${recdRows ? `<div id="po-tab-pane-${cardKey}-recd" class="hidden">${buildInRows(recdRows)}</div>` : ''}
+          </div>
+        </div>`;
+    };
+
+    const cards = [
+      ...dyeing.map((p, i) => {
+        const k = normPo(p.poNo);
+        const sentRows = greyOut.filter(r => normPo(r.poNo) === k);
+        const recdRows = dyedIn.filter(r => normPo(r.poNo) === k);
+        return renderPoCard(
+          p, i, 'Dyeing PO',
+          'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200',
+          'bg-fuchsia-50/45',
+          `${this.fmtKg(p.totalQtyKg)} kg • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • Net ${this.fmtInr(p.nettAmt)}`,
+          `${p.items.map(it => `${it.yarnCount} (${it.color})`).slice(0, 3).join(', ')}${p.items.length > 3 ? ` +${p.items.length - 3}` : ''}`,
+          sentRows, recdRows
+        );
+      }),
+      ...warping.map((p, i) => {
+        const k = normPo(p.poNo);
+        const sentRows = [
+          ...greyOut.filter(r => normPo(r.poNo) === k),
+          ...dyedOut.filter(r => normPo(r.poNo) === k)
+        ];
+        return renderPoCard(
+          p, i, 'Warping PO',
+          'bg-sky-50 text-sky-800 border-sky-200',
+          'bg-sky-50/45',
+          `${this.fmtKg(p.weftMtrs || p.warpMtrs)} m • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • ${p.loomType || '—'}`,
+          `Reed ${p.reed} × Pick ${p.pick} • Ends ${p.warpEnds} • ${p.items.map(it => it.yarnCount).filter(Boolean).join(', ') || '—'}`,
+          sentRows
+        );
+      }),
+      ...weaving.map((p, i) => {
+        const k = normPo(p.poNo);
+        const rateVal = p.coolyType === 'Per Pick' ? (p.coolyPick || p.coolyMtr) : (p.coolyMtr || p.coolyPick);
+        const rateTxt = p.coolyType === 'Per Pick' ? `₹${rateVal}/pick` : `₹${rateVal}/mtr`;
+        const sentRows = [
+          ...greyOut.filter(r => normPo(r.poNo) === k),
+          ...dyedOut.filter(r => normPo(r.poNo) === k)
+        ];
+        return renderPoCard(
+          p, i, 'Weaving PO',
+          'bg-emerald-50 text-emerald-800 border-emerald-200',
+          'bg-emerald-50/45',
+          `${this.fmtKg(p.orderMtr)} m • ${rateTxt} • ${this.fmtKg(p.totalTkg)} kg`,
+          `${p.items.map(it => `${it.yarnCount} (${it.color})`).slice(0, 3).join(', ')}${p.items.length > 3 ? ` +${p.items.length - 3}` : ''}`,
+          sentRows
+        );
+      })
+    ].join('');
+
+    const knownPos = new Set([...dyeing, ...warping, ...weaving].map(p => normPo(p.poNo)));
+    const unlinkedOut = [...greyOut, ...dyedOut].filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
+    const unlinkedIn = dyedIn.filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
+    const unlinkedCard = (unlinkedOut.length || unlinkedIn.length)
+      ? `<div class="rounded-lg border border-amber-200 bg-white overflow-hidden">
+           <div class="px-3 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+             <div class="flex items-center gap-1.5 flex-wrap">
+               <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase border bg-amber-100 text-amber-900 border-amber-300">No PO Linked</span>
+               <span class="text-[11px] font-bold text-slate-800">Other / Unlinked DCs (${unlinkedOut.length + unlinkedIn.length})</span>
+             </div>
+             <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">
+               ${unlinkedOut.length ? `Out: ${this.fmtKg(sumKg(unlinkedOut))} kg` : ''}${unlinkedOut.length && unlinkedIn.length ? ' • ' : ''}${unlinkedIn.length ? `In: ${this.fmtKg(sumKg(unlinkedIn))} kg` : ''}
+             </span>
+           </div>
+           ${unlinkedOut.length ? buildOutRows(unlinkedOut, true) : ''}
+           ${unlinkedIn.length ? buildInRows(unlinkedIn) : ''}
+         </div>`
+      : '';
+
+    return `
+      <div class="rounded-xl border border-indigo-200 bg-indigo-50/35 overflow-hidden">
+        <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2 flex-wrap">
+          <span class="font-extrabold text-indigo-950 text-xs">Purchase Orders Entered (${total}) — Dyeing (${dyeing.length}) • Warping/Sizing (${warping.length}) • Weaving (${weaving.length})</span>
+          <span class="text-[10px] font-semibold text-indigo-700">Matching DC details shown under each PO</span>
+        </div>
+        <div class="p-2.5 space-y-2.5">
+          ${cards}
+          ${unlinkedCard}
+        </div>
+      </div>`;
+  },
+
+  lossPctBadge(shortKg, ordKg) {
+    const ord = Number(ordKg) || 0;
+    if (ord <= 0) return '<span class="text-slate-300">—</span>';
+    const pct = ((Number(shortKg) || 0) / ord) * 100;
+    const cls = pct >= 5
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : (pct >= 4 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200');
+    return `<span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold tabular-nums ${cls}">${pct.toFixed(2)}%</span>`;
+  },
+
+  renderDyeingLossSummary(rows) {
+    if (!rows || !rows.length) return '';
+    const agg = (keyFn) => {
+      const m = new Map();
+      for (const r of rows) {
+        const k = keyFn(r) || '—';
+        if (!m.has(k)) m.set(k, { label: k, sent: 0, recd: 0, short: 0, cnt: 0 });
+        const e = m.get(k);
+        e.sent += Number(r.ordQtyKg) || 0;
+        e.recd += Number(r.qtyKg) || 0;
+        e.short += Number(r.shortKg) || 0;
+        e.cnt += 1;
+      }
+      return Array.from(m.values())
+        .map(e => ({ ...e, lossPct: e.sent > 0 ? (e.short / e.sent) * 100 : 0 }))
+        .sort((a, b) => b.lossPct - a.lossPct);
+    };
+
+    const totSent = rows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0);
+    const totRecd = rows.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
+    const totShort = rows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0);
+    const overallPct = totSent > 0 ? (totShort / totSent) * 100 : 0;
+    const byColor = agg(r => String(r.color || '').trim());
+    const byCount = agg(r => String(r.yarnCount || '').trim());
+
+    const miniTable = (title, items) => `
+      <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+        <div class="px-2.5 py-1 bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wide text-slate-700">${title} (${items.length})</div>
+        <table class="w-full text-left text-[10.5px]">
+          <thead class="text-[9.5px] uppercase text-slate-400 border-b border-slate-100">
+            <tr>
+              <th class="px-2 py-1">Name</th>
+              <th class="px-2 py-1 text-right">Sent</th>
+              <th class="px-2 py-1 text-right">Recd</th>
+              <th class="px-2 py-1 text-right">Short</th>
+              <th class="px-2 py-1 text-right">Loss %</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${items.map(it => `<tr>
+              <td class="px-2 py-1 font-bold text-slate-800 whitespace-nowrap max-w-[140px] truncate" title="${this.escHtml(it.label)}">${this.escHtml(it.label)}</td>
+              <td class="px-2 py-1 text-right tabular-nums text-slate-600">${this.fmtKg(it.sent)}</td>
+              <td class="px-2 py-1 text-right tabular-nums text-purple-700 font-semibold">${this.fmtKg(it.recd)}</td>
+              <td class="px-2 py-1 text-right tabular-nums text-rose-600 font-semibold">${this.fmtKg(it.short)}</td>
+              <td class="px-2 py-1 text-right tabular-nums">${this.lossPctBadge(it.short, it.sent)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+
+    const overallTone = overallPct >= 5
+      ? 'border-rose-300 bg-rose-50 text-rose-900'
+      : (overallPct >= 4 ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-300 bg-emerald-50 text-emerald-900');
+
+    return `
+      <div class="p-2.5 bg-purple-50/35 border-b border-slate-200 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border ${overallTone}">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider">Overall Dyeing Loss</span>
+            <span class="text-sm font-black tabular-nums">${totSent > 0 ? overallPct.toFixed(2) + '%' : '—'}</span>
+          </div>
+          <div class="text-[10.5px] font-bold tabular-nums">
+            Sent: ${this.fmtKg(totSent)} kg • Recd: ${this.fmtKg(totRecd)} kg • Short: ${this.fmtKg(totShort)} kg
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+          ${miniTable('Color-Wise Loss', byColor)}
+          ${miniTable('Count-Wise Loss', byCount)}
+        </div>
+      </div>`;
+  },
+
+  togglePoCardBody(cardKey) {
+    const body = document.getElementById(`po-card-body-${cardKey}`);
+    const btn = document.querySelector(`[data-po-toggle="${cardKey}"]`);
+    if (!body) return;
+    const isHidden = body.classList.toggle('hidden');
+    if (btn) btn.textContent = isHidden ? 'Show DCs' : 'Hide';
+  },
+
+  switchPoCardTab(cardKey, tab) {
+    const sentPane = document.getElementById(`po-tab-pane-${cardKey}-sent`);
+    const recdPane = document.getElementById(`po-tab-pane-${cardKey}-recd`);
+    const sentBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:sent"]`);
+    const recdBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:recd"]`);
+    if (sentPane) sentPane.classList.toggle('hidden', tab !== 'sent');
+    if (recdPane) recdPane.classList.toggle('hidden', tab !== 'recd');
+    if (sentBtn) {
+      sentBtn.className = tab === 'sent'
+        ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-amber-600 text-white cursor-pointer transition-colors'
+        : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-800 cursor-pointer transition-colors';
+    }
+    if (recdBtn) {
+      recdBtn.className = tab === 'recd'
+        ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-purple-700 text-white cursor-pointer transition-colors'
+        : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-purple-50 hover:text-purple-800 cursor-pointer transition-colors';
+    }
+  },
+
+  async openPoModal(poType, poNo) {
+    const modal = document.getElementById('yarn-po-modal');
+    const badge = document.getElementById('yarn-po-badge');
+    const title = document.getElementById('yarn-po-title');
+    const sub = document.getElementById('yarn-po-sub');
+    const body = document.getElementById('yarn-po-body');
+    if (!modal || !body) return;
+
+    const labelMap = {
+      dyeing: { text: 'Dyeing PO', cls: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-200' },
+      warping: { text: 'Warping / Sizing PO', cls: 'bg-sky-100 text-sky-900 border-sky-200' },
+      weaving: { text: 'Weaving PO', cls: 'bg-emerald-100 text-emerald-900 border-emerald-200' }
+    };
+    const meta = labelMap[poType] || { text: 'PO', cls: 'bg-indigo-100 text-indigo-900 border-indigo-200' };
+    if (badge) {
+      badge.textContent = meta.text;
+      badge.className = `px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${meta.cls}`;
+    }
+    if (title) title.textContent = poNo;
+    if (sub) sub.textContent = 'Loading...';
+    body.innerHTML = `<div class="py-10 text-center text-slate-400 font-medium">Loading full PO details...</div>`;
+    modal.classList.remove('hidden');
+
+    // Use already-loaded PO inside currentDetail for instant display
+    const cachedList = this.currentDetail?.poDetails?.[poType] || [];
+    const hit = cachedList.find(p => String(p.poNo) === String(poNo));
+    if (hit) {
+      this.renderPoModalContent(hit);
+      return;
+    }
+
+    try {
+      const dn = this.currentDetail?.order?.designNo || '';
+      const res = await fetch(`/api/yarn/po?type=${encodeURIComponent(poType)}&poNo=${encodeURIComponent(poNo)}&designNo=${encodeURIComponent(dn)}`);
+      const json = await res.json();
+      if (!json.success || !json.data) throw new Error(json.error || 'PO details not found');
+      this.renderPoModalContent(json.data);
+    } catch (err) {
+      if (sub) sub.textContent = '';
+      body.innerHTML = `<div class="py-10 text-center text-rose-600 font-semibold">${this.escHtml(err.message)}</div>`;
+    }
+  },
+
+  closePoModal() {
+    const modal = document.getElementById('yarn-po-modal');
+    if (modal) modal.classList.add('hidden');
+  },
+
+  renderPoModalContent(po) {
+    const sub = document.getElementById('yarn-po-sub');
+    const body = document.getElementById('yarn-po-body');
+    if (!body) return;
+    if (sub) sub.textContent = `${po.poDate || '-'} • ${po.partyName || ''} • Design ${po.designNo || ''}`;
+
+    const kv = (label, val) => {
+      const s = (val === null || val === undefined || val === '' || val === '-' || val === '--') ? '—' : String(val);
+      return `<div class="bg-slate-50 rounded-lg border border-slate-200/80 px-2.5 py-1.5 min-w-0">
+        <div class="text-[9.5px] font-bold uppercase tracking-wide text-slate-500">${this.escHtml(label)}</div>
+        <div class="text-[11.5px] font-bold text-slate-900 break-words mt-0.5">${this.escHtml(s)}</div>
+      </div>`;
+    };
+
+    const statusBadges = `
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${po.approved ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}">
+          ${po.approved ? `Approved${po.approvedBy && po.approvedBy !== '-' && po.approvedBy !== '--' ? ` by ${this.escHtml(po.approvedBy)}` : ''}` : 'Not Approved'}
+        </span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${po.completed || po.orderCom ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200'}">
+          ${po.completed || po.orderCom ? 'Completed' : 'Open / Running'}
+        </span>
+        ${po.userName ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold">Entered by: ${this.escHtml(po.userName)}</span>` : ''}
+        ${po.orgSh ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">${this.escHtml(po.orgSh)} • ${this.escHtml(po.yearId || '')}</span>` : ''}
+      </div>`;
+
+    const taxSummary = () => `
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+        ${kv('Gross Amt', this.fmtInr(po.grsAmt))}
+        ${kv('Less / Disc', this.fmtInr(po.lessAmt))}
+        ${kv('Other Chg', this.fmtInr(po.othAmt))}
+        ${kv('Taxable Val', this.fmtInr(po.taxVal))}
+        ${kv(`CGST (${po.cgstPct}%)`, this.fmtInr(po.cgstAmt))}
+        ${kv(`SGST (${po.sgstPct}%)`, this.fmtInr(po.sgstAmt))}
+        <div class="bg-indigo-600 text-white rounded-lg px-2.5 py-1.5">
+          <div class="text-[9.5px] font-bold uppercase opacity-85">Net Amount</div>
+          <div class="text-sm font-black tabular-nums mt-0.5">${this.fmtInr(po.nettAmt)}</div>
+        </div>
+      </div>`;
+
+    if (po.poType === 'dyeing') {
+      body.innerHTML = `
+        ${statusBadges}
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          ${kv('Vendor (Dyeing Mill)', po.partyName)}
+          ${kv('PO Date / Act Date', `${po.poDate} / ${po.actDate}`)}
+          ${kv('Order Against', po.ordAgainst)}
+          ${kv('Payment Terms', po.payTerms)}
+          ${kv('Merchandiser', po.merchandiser)}
+          ${kv('Buyer / Fabric', `${po.buyerName || '—'} / ${po.fabricName || '—'}`)}
+          ${kv('Certification', po.certiType)}
+          ${kv('Tax / Duty', po.dutyName)}
+          ${kv('Total Qty / Ord Qty', `${this.fmtKg(po.totalQtyKg)} kg / ${this.fmtKg(po.totalOrdQtyKg)} kg`)}
+          ${kv('Ref No', po.refno)}
+        </div>
+        <div class="rounded-xl border border-fuchsia-200 bg-fuchsia-50/30 p-2.5">
+          <div class="text-[10px] font-extrabold uppercase text-fuchsia-900 mb-1.5">Lab &amp; Quality Fastness Specs</div>
+          <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5">
+            ${kv('Azo Free', po.azoFree)}
+            ${kv('Dry', po.dry)}
+            ${kv('Wet', po.wet)}
+            ${kv('Fastness', po.fastness)}
+            ${kv('APE / NPE', po.apeNpe)}
+            ${kv('Shade Chg', po.shadeChg)}
+            ${kv('Staining', po.staining)}
+            ${kv('Decharge', po.decharge)}
+            ${kv('PCP Free', po.pcpFree)}
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-3 py-1.5 bg-fuchsia-50 border-b border-fuchsia-200 font-extrabold text-fuchsia-900 text-xs">Line Items (${po.items.length})</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+                <tr>
+                  <th class="px-2 py-1.5">#</th>
+                  <th class="px-2 py-1.5">Count</th>
+                  <th class="px-2 py-1.5">Actual Count</th>
+                  <th class="px-2 py-1.5">Color</th>
+                  <th class="px-2 py-1.5">Unit</th>
+                  <th class="px-2 py-1.5 text-right">Warp Kg</th>
+                  <th class="px-2 py-1.5 text-right">Weft Kg</th>
+                  <th class="px-2 py-1.5 text-right">Total Kg</th>
+                  <th class="px-2 py-1.5 text-right">Ord Kg</th>
+                  <th class="px-2 py-1.5 text-right">Tol %</th>
+                  <th class="px-2 py-1.5 text-right">Rate</th>
+                  <th class="px-2 py-1.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${po.items.map((i, idx) => `<tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5 text-slate-500">${idx + 1}</td>
+                  <td class="px-2 py-1.5 font-bold text-slate-900 whitespace-nowrap">${this.escHtml(i.yarnCount)}</td>
+                  <td class="px-2 py-1.5 text-slate-600 whitespace-nowrap">${this.escHtml(i.actYarnCount)}</td>
+                  <td class="px-2 py-1.5 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 text-[10px] font-bold">${this.escHtml(i.color)}</span></td>
+                  <td class="px-2 py-1.5">${this.escHtml(i.unit || '—')}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtKg(i.wrpQty)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtKg(i.wftQty)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-bold">${this.fmtKg(i.totQty)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtKg((i.wrpOrdQty || 0) + (i.wftOrdQty || 0))}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${i.tolPct}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-semibold">₹${this.fmtKg(i.rate)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-bold text-indigo-800">${this.fmtInr(i.amt)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        ${taxSummary()}
+        ${po.igstAmt > 0 ? `<div class="text-[11px] text-slate-600 font-semibold">IGST (${po.igstPct}%): ${this.fmtInr(po.igstAmt)}</div>` : ''}
+        ${po.remark ? `<div class="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-[11px]"><b class="text-amber-900">Remarks:</b> ${this.escHtml(po.remark)}</div>` : ''}`;
+      return;
+    }
+
+    if (po.poType === 'warping') {
+      body.innerHTML = `
+        ${statusBadges}
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+          ${kv('Warper / Sizer', po.partyName)}
+          ${kv('PO Date / Comp Date', `${po.poDate} / ${po.cmpDate}`)}
+          ${kv('Order Type / Against', `${po.ordType || '—'} / ${po.ordAgainst || '—'}`)}
+          ${kv('Payment Terms', po.payTerms)}
+          ${kv('Merchandiser', po.merchandiser)}
+          ${kv('Fabric / Construction', po.fabricName)}
+          ${kv('Loom Type', po.loomType)}
+          ${kv('Certification', po.certiType)}
+          ${kv('IBPO No', po.ibpoNo)}
+          ${kv('Tax / Duty', po.dutyName)}
+        </div>
+        <div class="rounded-xl border border-sky-200 bg-sky-50/30 p-2.5">
+          <div class="text-[10px] font-extrabold uppercase text-sky-900 mb-1.5">Beam &amp; Technical Specs</div>
+          <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5">
+            ${kv('Reed', po.reed)}
+            ${kv('Pick', po.pick)}
+            ${kv('Width', po.width)}
+            ${kv('Fab Width', po.fabWidth)}
+            ${kv('Weft Width', po.weftWidth)}
+            ${kv('Warp Ends', po.warpEnds)}
+            ${kv('Weft Ends', po.weftEnds)}
+            ${kv('Warp Mtrs', this.fmtKg(po.warpMtrs))}
+            ${kv('Weft Mtrs', this.fmtKg(po.weftMtrs))}
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-3 py-1.5 bg-sky-50 border-b border-sky-200 font-extrabold text-sky-900 text-xs">Line Items (${po.items.length})</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+                <tr>
+                  <th class="px-2 py-1.5">#</th>
+                  <th class="px-2 py-1.5">Type</th>
+                  <th class="px-2 py-1.5">Count</th>
+                  <th class="px-2 py-1.5">Weaver</th>
+                  <th class="px-2 py-1.5 text-right">Beam</th>
+                  <th class="px-2 py-1.5 text-right">Tot Beam</th>
+                  <th class="px-2 py-1.5 text-right">Tot Kg</th>
+                  <th class="px-2 py-1.5 text-right">Rate</th>
+                  <th class="px-2 py-1.5">Rate Per</th>
+                  <th class="px-2 py-1.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${po.items.map((i, idx) => `<tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5 text-slate-500">${idx + 1}</td>
+                  <td class="px-2 py-1.5 font-semibold whitespace-nowrap">${this.escHtml(i.yType)}</td>
+                  <td class="px-2 py-1.5 font-bold text-slate-900 whitespace-nowrap">${this.escHtml(i.yarnCount)}</td>
+                  <td class="px-2 py-1.5">${this.escHtml(i.weaverName || '—')}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${i.beam}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${i.totBeam}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-bold">${this.fmtKg(i.totKgs)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-semibold">₹${this.fmtKg(i.rate)}</td>
+                  <td class="px-2 py-1.5 whitespace-nowrap">${this.escHtml(i.ratePer || '—')}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums font-bold text-indigo-800">${this.fmtInr(i.amt)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        ${taxSummary()}
+        ${po.igstAmt > 0 ? `<div class="text-[11px] text-slate-600 font-semibold">IGST (${po.igstPct}%): ${this.fmtInr(po.igstAmt)}</div>` : ''}
+        ${po.remark ? `<div class="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-[11px]"><b class="text-amber-900">Remarks:</b> ${this.escHtml(po.remark)}</div>` : ''}`;
+      return;
+    }
+
+    // Weaving PO (Vendor_Order)
+    const coolyVal = po.coolyType === 'Per Pick' ? (po.coolyPick || po.coolyMtr) : (po.coolyMtr || po.coolyPick);
+    const coolyRate = po.coolyType === 'Per Pick' ? `₹${coolyVal} / pick` : `₹${coolyVal} / mtr`;
+    body.innerHTML = `
+      ${statusBadges}
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+        ${kv('Weaver (Vendor)', po.partyName)}
+        ${kv('PO Date', po.poDate)}
+        ${kv('Buyer', po.buyerName)}
+        ${kv('Buyer PO / Date', `${po.buyerPo || '—'} / ${po.buyerPoDate}`)}
+        ${kv('Loom Type / Agent', `${po.loomType || '—'} / ${po.agentName || '—'}`)}
+        <div class="col-span-2 sm:col-span-3 lg:col-span-3">${kv('Construction', po.construction)}</div>
+        ${kv('Cooly Type & Rate', `${po.coolyType || '—'} • ${coolyRate}`)}
+        ${kv('Order Mtrs', `${this.fmtKg(po.orderMtr)} m`)}
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-2.5">
+        <div class="text-[10px] font-extrabold uppercase text-emerald-900 mb-1.5">Loom, Width &amp; Yarn Specs</div>
+        <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-10 gap-1.5">
+          ${kv('Warp Mtr', this.fmtKg(po.warpMtr))}
+          ${kv('Warp Issue', this.fmtKg(po.warpIssue))}
+          ${kv('Warp Ends', po.warpEnds)}
+          ${kv('Crimp %', po.crimp)}
+          ${kv('Shrink %', po.shrinkage)}
+          ${kv('On-Loom Reed', po.onLoomReed)}
+          ${kv('Pick Table', po.pickOnTable)}
+          ${kv('Warp Wid', po.warpWidth)}
+          ${kv('Weft Wid', po.weftWidth)}
+          ${kv('Fab / Cloth Wid', `${po.fabWidth} / ${po.onClothWidth}`)}
+        </div>
+      </div>
+      <div class="rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-3 py-1.5 bg-emerald-50 border-b border-emerald-200 font-extrabold text-emerald-900 text-xs">
+          Yarn Allocation (${po.items.length}) — Total: ${this.fmtKg(po.totalTkg)} kg • Req: ${this.fmtKg(po.totalRkg)} kg • Hank: ${this.fmtKg(po.totalHanKg)} kg
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[11px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+              <tr>
+                <th class="px-2 py-1.5">Sno</th>
+                <th class="px-2 py-1.5">Type</th>
+                <th class="px-2 py-1.5">Count</th>
+                <th class="px-2 py-1.5">Color</th>
+                <th class="px-2 py-1.5 text-right">Ends</th>
+                <th class="px-2 py-1.5">Form</th>
+                <th class="px-2 py-1.5 text-right">Total Kg</th>
+                <th class="px-2 py-1.5 text-right">Hank Kg</th>
+                <th class="px-2 py-1.5 text-right">Req Kg</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${po.items.map(i => `<tr class="hover:bg-slate-50">
+                <td class="px-2 py-1.5 text-slate-500">${i.sno}</td>
+                <td class="px-2 py-1.5 font-semibold whitespace-nowrap">${this.escHtml(i.yType)}</td>
+                <td class="px-2 py-1.5 font-bold text-slate-900 whitespace-nowrap">${this.escHtml(i.yarnCount)}</td>
+                <td class="px-2 py-1.5 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">${this.escHtml(i.color)}</span></td>
+                <td class="px-2 py-1.5 text-right tabular-nums">${i.ends}</td>
+                <td class="px-2 py-1.5 whitespace-nowrap">${this.escHtml(i.yarnForm || '—')}</td>
+                <td class="px-2 py-1.5 text-right tabular-nums font-bold">${this.fmtKg(i.tkg)}</td>
+                <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtKg(i.hanKg)}</td>
+                <td class="px-2 py-1.5 text-right tabular-nums font-bold text-indigo-800">${this.fmtKg(i.rkg)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      ${(po.note || (po.orderComRemarks && po.orderComRemarks !== '-')) ? `<div class="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-[11px] space-y-1">
+        ${po.note ? `<div><b class="text-amber-900">Note:</b> ${this.escHtml(po.note)}</div>` : ''}
+        ${(po.orderComRemarks && po.orderComRemarks !== '-') ? `<div><b class="text-amber-900">Completion Remarks (${this.escHtml(po.orderComBy || '')}):</b> ${this.escHtml(po.orderComRemarks)}</div>` : ''}
+      </div>` : ''}`;
   },
 
   escHtml(str) {

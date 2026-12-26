@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
-  <link rel="stylesheet" href="/css/style.css?v=3.8">
+  <link rel="stylesheet" href="/css/style.css?v=3.9">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -53,16 +53,16 @@
       <div class="hdr-tabs-slot">
         <div class="inline-flex rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 p-0.5 text-[10.5px] font-bold gap-0.5">
           <button type="button" id="dye-mode-yarn" onclick="DyeingDept.setMode('yarn')"
-            class="px-2 py-1 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
-            Yarn Dyeing
+            class="px-2 py-1 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap" title="Yarn Dyeing">
+            Yarn
           </button>
           <button type="button" id="dye-mode-cloth" onclick="DyeingDept.setMode('cloth')"
-            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
-            Cloth Dyeing
+            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap" title="Cloth Dyeing">
+            Cloth
           </button>
           <button type="button" id="dye-mode-tables" onclick="DyeingDept.setMode('tables')"
-            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
-            DB Tables <span id="dye-tbl-count-pill" class="ml-0.5 px-1 rounded bg-white/80 text-fuchsia-800 text-[9.5px]">DB</span>
+            class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap" title="Database Tables">
+            Tables <span id="dye-tbl-count-pill" class="ml-0.5 px-1 rounded bg-white/80 text-fuchsia-800 text-[9.5px]">DB</span>
           </button>
         </div>
       </div>
@@ -71,7 +71,7 @@
         <!-- Sort Hover Dropdown -->
         <div id="dye-sort-wrap" class="dd" data-dd-select="dye-sort-by">
           <select id="dye-sort-by" onchange="DyeingDept.onSortChange()" class="sr-only" aria-label="Sort dyeing orders">
-            <option value="split_desc" data-short="Most Vendors Split" selected>Most Vendors Split First</option>
+            <option value="split_desc" data-short="Most Split" selected>Most Vendors Split First</option>
             <option value="pending_desc" data-short="Pending Balance">Highest Pending Balance</option>
             <option value="oldest_po" data-short="Oldest PO">Oldest PO First (Urgent)</option>
             <option value="latest_po" data-short="Latest PO">Latest PO First</option>
@@ -80,7 +80,7 @@
           </select>
           <button type="button" class="dd-btn dd-btn-fuchsia" data-dd-toggle aria-haspopup="menu" title="Sort dyeing orders">
             <span class="dd-prefix hidden sm:inline">Sort:</span>
-            <span data-dd-label>Most Vendors Split</span>
+            <span data-dd-label>Most Split</span>
             <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div class="dd-panel dd-right dd-nav" role="menu">
@@ -111,8 +111,8 @@
         </div>
 
         <button type="button" id="dye-split-only-btn" onclick="DyeingDept.toggleSplitOnly()"
-          class="h-[30px] px-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap hidden sm:inline-flex items-center">
-          Split Only
+          class="h-[30px] px-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap hidden sm:inline-flex items-center" title="Show split-vendor orders only">
+          Split
         </button>
         <button type="button" onclick="DyeingDept.exportCsv()"
           class="h-[30px] px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap hidden md:inline-flex items-center">
@@ -519,7 +519,7 @@
 
   <script src="/js/shared-filters.js?v=2.4"></script>
   <script src="/js/components/header-nav.js?v=1.8"></script>
-  <script src="/js/dyeing.js?v=1.5"></script>
+  <script src="/js/dyeing.js?v=1.6"></script>
 </body>
 
 </html>

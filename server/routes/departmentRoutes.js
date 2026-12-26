@@ -4,6 +4,7 @@ const {
   getYarnDepartmentSummary,
   filterAndSortYarnOrders,
   getDesignYarnDetail,
+  getPoDetail,
   getStorePurchaseInwardDcs
 } = require('../services/yarnService');
 const {
@@ -95,6 +96,27 @@ router.get('/yarn/design/:designNo', async (req, res) => {
     res.json({ success: true, cached: result.cached, data: result.data });
   } catch (err) {
     console.error('Error fetching yarn detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/yarn/po', async (req, res) => {
+  try {
+    const type = String(req.query.type || '').trim();
+    const poNo = String(req.query.poNo || '').trim();
+    const designNo = String(req.query.designNo || '').trim();
+    if (!type || !poNo) {
+      return res.status(400).json({ success: false, error: 'PO type and poNo are required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `yarnPo:${type.toLowerCase()}:${poNo.toLowerCase()}:${designNo.toLowerCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getPoDetail(type, poNo, designNo), force);
+    if (!result.data) {
+      return res.status(404).json({ success: false, error: `No ${type} PO details found for ${poNo}.` });
+    }
+    res.json({ success: true, cached: result.cached, data: result.data });
+  } catch (err) {
+    console.error('Error fetching yarn PO detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
