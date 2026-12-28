@@ -197,7 +197,7 @@ const GreyStock = {
       document.getElementById('gs-btn-next').disabled = this.page >= this.totalPages;
       document.getElementById('gs-result-meta').textContent = `${(json.totalMatched || 0).toLocaleString('en-IN')} rows • ${json.queryTimeMs || 0}ms`;
       document.getElementById('gs-date-range').textContent = `PO Dates: ${json.dateRange?.minDt || '-'} → ${json.dateRange?.maxDt || '-'}`;
-      document.getElementById('gs-source-note').textContent = `Source: ${json.source || 'Dinesh_Weaving_ERP.dbo.Stock_Report_IBPO'}`;
+      document.getElementById('gs-source-note').textContent = this.stockMode === 'finished' ? 'Source: IBPO Final Stock Report (Read-Only)' : 'Source: IBPO Grey Stock Report (Read-Only)';
     } catch (err) {
       if (seq !== this._seq) return;
       document.getElementById('gs-tbody').innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;

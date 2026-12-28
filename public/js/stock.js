@@ -950,7 +950,7 @@ const StockReports = {
       if (this.activeTab === 'inhouse') {
         body.innerHTML = `
           <div class="rounded-xl border border-cyan-200 overflow-hidden">
-            <div class="px-3 py-2 bg-cyan-50 font-extrabold text-cyan-950 flex justify-between"><span>Inhouse Godown Ledger (dbo.Yarn_AllTranDateLotwise)</span><span>${(d.txns || []).length} moves</span></div>
+            <div class="px-3 py-2 bg-cyan-50 font-extrabold text-cyan-950 flex justify-between"><span>Inhouse Godown Ledger</span><span>${(d.txns || []).length} moves</span></div>
             <div class="overflow-x-auto max-h-60"><table class="w-full text-left text-[11px] erp-table">
               <thead><tr><th class="px-2 py-1.5">Date</th><th class="px-2 py-1.5">Type</th><th class="px-2 py-1.5">Godown</th><th class="px-2 py-1.5">Mill</th><th class="px-2 py-1.5 text-right">Qty (kg)</th><th class="px-2 py-1.5 text-right">Rate</th></tr></thead>
               <tbody class="divide-y divide-slate-100">${(d.txns || []).map(x => `<tr>

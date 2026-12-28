@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OCR Profit &amp; Loss • BuyerOrder_AllExpAbs | Dinesh Exports Pvt Ltd</title>
+  <title>OCR Profit &amp; Loss | Dinesh Exports Pvt Ltd</title>
   <link rel="icon" type="image/png" href="/images/logo.png">
   <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <script src="/vendor/chart.umd.min.js?v=4.4.1" defer></script>
@@ -91,7 +91,7 @@
     <!-- Formula & Source Drawer -->
     <section id="ocr-info-panel" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-black text-indigo-950">Source: Dinesh_Weaving_ERP.dbo.BuyOrd_AllExpAmtAbs (BuyerOrder_AllExpAbs.rpt) • Drill-Down: dbo.BuyOrd_AllExpDetails</span>
+        <span class="font-black text-indigo-950">Order Costing &amp; Profit / Loss Summary (All Expense Heads + Cloth Transfers &amp; Sales Charges)</span>
         <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-[10px]">STRICT READ-ONLY</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -113,7 +113,7 @@
     <!-- Info Strip -->
     <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[11px]">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-bold">BuyerOrder_AllExpAbs.rpt</span>
+        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-bold">OCR Profit &amp; Loss</span>
         <span id="ocr-scope-badge" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-700 text-white font-bold">
           <span id="ocr-scope-label">Selected</span>
           <button type="button" onclick="OcrPnl.clearSelection()" class="hover:opacity-80 cursor-pointer font-black" title="Clear selection and show overall">×</button>
@@ -162,7 +162,7 @@
           <option value="ZERO">No Activity (₹0)</option>
         </select>
 
-        <select id="ocr-filter-status" onchange="OcrPnl.loadReport(1)" title="ERP Order Close flag (BuyOrd_Posting.Com) — does not guarantee sales invoice" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+        <select id="ocr-filter-status" onchange="OcrPnl.loadReport(1)" title="ERP Order Close flag — does not guarantee sales invoice" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
           <option value="ALL">All ERP Status</option>
           <option value="Running">ERP: Open (Running)</option>
           <option value="Completed">ERP: Closed (Completed)</option>
@@ -379,15 +379,15 @@
   <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
     <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2">
       <span>Dinesh Exports Pvt Ltd</span>
-      <span class="text-slate-400">OCR Profit &amp; Loss (BuyerOrder_AllExpAbs.rpt) • Strict Read-Only</span>
+      <span class="text-slate-400">OCR Profit &amp; Loss • Strict Read-Only</span>
     </div>
   </footer>
 
   <button id="ocr-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg cursor-pointer">↑ Top</button>
 
-  <script src="/js/components/header-nav.js?v=1.15"></script>
-  <script src="/js/ocr-pnl.js?v=1.14"></script>
+  <script src="/js/components/header-nav.js?v=1.16"></script>
+  <script src="/js/ocr-pnl.js?v=1.15"></script>
 </body>
 
 </html>

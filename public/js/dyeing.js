@@ -262,7 +262,7 @@ const DyeingDept = {
     document.getElementById('kpi-dye-designs').textContent = this.fmtNum(k.totalDesigns);
     document.getElementById('kpi-dye-pos').textContent = `${this.fmtNum(k.totalPOs)} POs`;
     document.getElementById('kpi-dye-vendors').textContent = `${this.fmtNum(k.totalVendors)} vendors`;
-    document.getElementById('kpi-dye-date-range').textContent = `${this.lastDataMode === 'cloth' ? 'Cloth_DyeingOrder' : 'Dyeing_Order'} • ${k.minDate || '-'} → ${k.maxDate || '-'}`;
+    document.getElementById('kpi-dye-date-range').textContent = `${this.lastDataMode === 'cloth' ? 'Cloth Dyeing' : 'Yarn Dyeing'} • ${k.minDate || '-'} → ${k.maxDate || '-'}`;
 
     document.getElementById('kpi-dye-split-cnt').textContent = this.fmtNum(k.splitDesigns);
     document.getElementById('kpi-dye-split-pct').textContent = `${k.splitPct || 0}%`;
@@ -750,7 +750,7 @@ const DyeingDept = {
         parts.push(`
           <div class="rounded-xl border border-fuchsia-200 overflow-hidden">
             <div class="px-3 py-2 bg-fuchsia-50 font-extrabold text-fuchsia-950 flex flex-wrap items-center justify-between gap-2">
-              <span>Yarn Dyeing Orders (dbo.Dyeing_Order)</span>
+              <span>Yarn Dyeing Orders</span>
               <span class="flex items-center flex-wrap gap-1.5 text-[10.5px]">
                 <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold">Warp: ${this.fmtNum(totWrp, 2)} kg</span>
                 <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">Weft: ${this.fmtNum(totWft, 2)} kg</span>
@@ -800,7 +800,7 @@ const DyeingDept = {
       if (d.yarn.deliveries.length > 0 || d.yarn.received.length > 0) {
         parts.push(`<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div class="rounded-xl border border-sky-200 overflow-hidden">
-            <div class="px-3 py-1.5 bg-sky-50 font-extrabold text-sky-900">Grey Yarn Sent (dbo.Yarn_Delivery) • ${d.yarn.deliveries.length}</div>
+            <div class="px-3 py-1.5 bg-sky-50 font-extrabold text-sky-900">Grey Yarn Sent • ${d.yarn.deliveries.length}</div>
             <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[10.5px] erp-table">
               <thead><tr><th class="px-2 py-1">DC</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Vendor</th><th class="px-2 py-1">Count/Color</th><th class="px-2 py-1 text-right">Kg</th></tr></thead>
               <tbody class="divide-y divide-slate-100">${d.yarn.deliveries.map(r => `<tr>
@@ -812,7 +812,7 @@ const DyeingDept = {
             </table></div>
           </div>
           <div class="rounded-xl border border-emerald-200 overflow-hidden">
-            <div class="px-3 py-1.5 bg-emerald-50 font-extrabold text-emerald-900">Dyed Yarn Received (dbo.Yarn_Received) • ${d.yarn.received.length}</div>
+            <div class="px-3 py-1.5 bg-emerald-50 font-extrabold text-emerald-900">Dyed Yarn Received • ${d.yarn.received.length}</div>
             <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[10.5px] erp-table">
               <thead><tr><th class="px-2 py-1">DC</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Vendor</th><th class="px-2 py-1 text-right">Grey</th><th class="px-2 py-1 text-right">Dyed</th><th class="px-2 py-1 text-right">Loss%</th></tr></thead>
               <tbody class="divide-y divide-slate-100">${d.yarn.received.map(r => `<tr>
@@ -832,7 +832,7 @@ const DyeingDept = {
         parts.push(`
           <div class="rounded-xl border border-violet-200 overflow-hidden">
             <div class="px-3 py-2 bg-violet-50 font-extrabold text-violet-950 flex items-center justify-between">
-              <span>Cloth Dyeing / Processing Orders (dbo.Cloth_DyeingOrder)</span>
+              <span>Cloth Dyeing / Processing Orders</span>
               <span>${cVendors.size} Vendor${cVendors.size > 1 ? 's' : ''} • ${d.cloth.orders.length} PO${d.cloth.orders.length > 1 ? 's' : ''}</span>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left text-[11px] erp-table">
@@ -860,7 +860,7 @@ const DyeingDept = {
       if (d.cloth.deliveries.length > 0 || d.cloth.inwards.length > 0) {
         parts.push(`<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div class="rounded-xl border border-sky-200 overflow-hidden">
-            <div class="px-3 py-1.5 bg-sky-50 font-extrabold text-sky-900">Cloth Sent (dbo.Cloth_Delivery) • ${d.cloth.deliveries.length} DCs</div>
+            <div class="px-3 py-1.5 bg-sky-50 font-extrabold text-sky-900">Cloth Sent • ${d.cloth.deliveries.length} DCs</div>
             <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[10.5px] erp-table">
               <thead><tr><th class="px-2 py-1">DC</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">PO</th><th class="px-2 py-1">Vendor</th><th class="px-2 py-1 text-right">Mtr</th></tr></thead>
               <tbody class="divide-y divide-slate-100">${d.cloth.deliveries.map(r => `<tr>
@@ -872,7 +872,7 @@ const DyeingDept = {
             </table></div>
           </div>
           <div class="rounded-xl border border-emerald-200 overflow-hidden">
-            <div class="px-3 py-1.5 bg-emerald-50 font-extrabold text-emerald-900">Processed Inward (dbo.Cloth_Pur_Inw) • ${d.cloth.inwards.length}</div>
+            <div class="px-3 py-1.5 bg-emerald-50 font-extrabold text-emerald-900">Processed Inward • ${d.cloth.inwards.length}</div>
             <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[10.5px] erp-table">
               <thead><tr><th class="px-2 py-1">Ref</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Type</th><th class="px-2 py-1">Vendor</th><th class="px-2 py-1 text-right">Mtr</th></tr></thead>
               <tbody class="divide-y divide-slate-100">${d.cloth.inwards.map(r => `<tr>
@@ -888,7 +888,7 @@ const DyeingDept = {
 
       if (d.yarn.bills.length > 0 || d.cloth.bills.length > 0) {
         parts.push(`<div class="rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-3 py-1.5 bg-slate-100 font-extrabold text-slate-800">Bills (Dyeing_Bill: ${d.yarn.bills.length} • Washing_Bill: ${d.cloth.bills.length})</div>
+          <div class="px-3 py-1.5 bg-slate-100 font-extrabold text-slate-800">Bills (Yarn Dyeing: ${d.yarn.bills.length} • Cloth / Washing: ${d.cloth.bills.length})</div>
           <div class="overflow-x-auto max-h-48"><table class="w-full text-left text-[10.5px] erp-table">
             <thead><tr><th class="px-2 py-1">Source</th><th class="px-2 py-1">Bill #</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Vendor</th><th class="px-2 py-1">PO</th><th class="px-2 py-1 text-right">Amt</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
@@ -901,7 +901,7 @@ const DyeingDept = {
 
       if (d.labReports.length > 0) {
         parts.push(`<div class="rounded-xl border border-indigo-200 overflow-hidden">
-          <div class="px-3 py-1.5 bg-indigo-50 font-extrabold text-indigo-900">Dyeing Lab Reports (dbo.Lab_Report_dye) • ${d.labReports.length}</div>
+          <div class="px-3 py-1.5 bg-indigo-50 font-extrabold text-indigo-900">Dyeing Lab Reports • ${d.labReports.length}</div>
           <div class="overflow-x-auto max-h-48"><table class="w-full text-left text-[10.5px] erp-table">
             <thead><tr><th class="px-2 py-1">Ref</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Mill</th><th class="px-2 py-1">Color</th><th class="px-2 py-1">Rub</th><th class="px-2 py-1">Wash</th><th class="px-2 py-1">Stain</th></tr></thead>
             <tbody class="divide-y divide-slate-100">${d.labReports.slice(0, 30).map(r => `<tr>
@@ -960,10 +960,10 @@ const DyeingDept = {
     const countMap = {};
     discovered.forEach(d => { countMap[d.tableName.toLowerCase()] = d.rowCount; });
 
-    document.getElementById('dye-inv-summary').textContent = `${browseable.length} browseable • ${discovered.length} total SQL objects`;
+    document.getElementById('dye-inv-summary').textContent = `${browseable.length} registers`;
 
     const sel = document.getElementById('dye-tbl-select');
-    sel.innerHTML = browseable.map(b => `<option value="${this.esc(b.key)}" ${b.key === this.activeTableKey ? 'selected' : ''}>${this.esc(b.label)} (${this.esc(b.name)})</option>`).join('');
+    sel.innerHTML = browseable.map(b => `<option value="${this.esc(b.key)}" ${b.key === this.activeTableKey ? 'selected' : ''}>${this.esc(b.label)}</option>`).join('');
 
     document.getElementById('dye-inv-browseable').innerHTML = browseable.map(b => {
       const rawName = b.name.replace(/^dbo\./i, '').replace(/\s*\(.*\)$/, '').toLowerCase();
@@ -977,15 +977,11 @@ const DyeingDept = {
             ${cnt > 0 ? `<span class="text-[10px] font-bold text-slate-500 tabular-nums">${this.fmtNum(cnt)} rows</span>` : ''}
           </div>
           <div class="mt-1 text-[11px] font-extrabold text-slate-900 truncate">${this.esc(b.label)}</div>
-          <div class="text-[9.5px] font-mono text-slate-500 truncate">${this.esc(b.name)}</div>
         </button>`;
     }).join('');
 
-    document.getElementById('dye-inv-all-list').innerHTML = discovered.map(d => `
-      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border ${d.tableType === 'VIEW' ? 'bg-violet-50 border-violet-200 text-violet-900' : 'bg-slate-50 border-slate-200 text-slate-800'}">
-        <span class="font-mono font-semibold">${this.esc(d.tableName)}</span>
-        <span class="text-[9px] text-slate-500">${d.tableType === 'VIEW' ? 'VIEW' : `${this.fmtNum(d.rowCount)}r`}</span>
-      </span>`).join('');
+    const allListEl = document.getElementById('dye-inv-all-list');
+    if (allListEl) allListEl.innerHTML = '';
   },
 
   selectTable(key) {

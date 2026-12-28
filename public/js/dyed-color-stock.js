@@ -296,7 +296,7 @@ const DyedColorStock = {
       document.getElementById('dcs-date-range').textContent = json.dateRange?.isAllRecords
         ? `ALL Records (${json.dateRange.minDt} → ${json.dateRange.maxDt})`
         : `Filtered: ${json.dateRange.fromDate || 'Start'} → ${json.dateRange.toDate || 'Today'}`;
-      document.getElementById('dcs-source-note').textContent = `Source: ${json.source || 'dbo.DyedYarn_AllTranDateLotwise'}`;
+      document.getElementById('dcs-source-note').textContent = 'Source: Color-Wise Inhouse Dyed Yarn Stock (Read-Only)';
     } catch (err) {
       if (seq !== this._seq) return;
       document.getElementById('dcs-tbody').innerHTML = `<tr><td colspan="9" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
@@ -524,7 +524,7 @@ const DyedColorStock = {
       const txns = json.data?.txns || [];
       body.innerHTML = `
         <div class="rounded-xl border border-pink-200 overflow-hidden">
-          <div class="px-3 py-2 bg-pink-50 font-extrabold text-pink-950 flex justify-between"><span>Dyed Yarn Transactions (dbo.DyedYarn_AllTranDateLotwise)</span><span>${txns.length} moves</span></div>
+          <div class="px-3 py-2 bg-pink-50 font-extrabold text-pink-950 flex justify-between"><span>Dyed Yarn Transactions</span><span>${txns.length} moves</span></div>
           <div class="overflow-x-auto max-h-80"><table class="w-full text-left text-[11px] erp-table">
             <thead><tr><th class="px-2 py-1.5">Date</th><th class="px-2 py-1.5">Type</th><th class="px-2 py-1.5">Godown</th><th class="px-2 py-1.5">Our Lot ID</th><th class="px-2 py-1.5 text-right">Qty (kg)</th><th class="px-2 py-1.5 text-right">Dye Rate</th><th class="px-2 py-1.5 text-right">Grey Rate</th></tr></thead>
             <tbody class="divide-y divide-slate-100">${txns.map(x => `<tr>

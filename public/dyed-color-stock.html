@@ -116,7 +116,7 @@
     <!-- Formula Banner -->
     <section class="bg-gradient-to-r from-pink-50 via-white to-indigo-50/70 rounded-xl border border-pink-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
       <div class="flex flex-wrap items-center gap-1.5 font-semibold text-slate-700">
-        <span class="px-2 py-0.5 rounded-full bg-pink-700 text-white text-[10px] font-extrabold">DyedYarn_Stock_ColorWise.rpt</span>
+        <span class="px-2 py-0.5 rounded-full bg-pink-700 text-white text-[10px] font-extrabold">Color-Wise Stock</span>
         <span>Balance (kg) =</span>
         <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">Dyed Received (+)</span>
         <span class="text-slate-400">−</span>
@@ -176,7 +176,7 @@
           <div class="text-lg sm:text-xl font-black text-emerald-950 tabular-nums" id="kpi-dcs-rcvd">0 kg</div>
           <div class="text-[10px] font-semibold text-slate-500">Dyed + Opening + Adj Add</div>
         </div>
-        <div class="mt-1 text-[9.5px] text-slate-500">dbo.DyedYarn_AllTranDateLotwise</div>
+        <div class="mt-1 text-[9.5px] text-slate-500">Dyed yarn inward ledger</div>
       </div>
 
       <div class="bg-white rounded-xl border border-slate-200 border-t-[3px] border-t-slate-900 p-3 shadow-2xs flex flex-col justify-between">
@@ -328,7 +328,7 @@
       </div>
       <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span>Click any color to see all lots/designs • Click any lot row to inspect the <b>Received (+) / Issued (−)</b> ledger.</span>
-        <span class="font-mono text-[10px] text-slate-400" id="dcs-source-note">Source: dbo.DyedYarn_AllTranDateLotwise</span>
+        <span class="text-[10px] text-slate-400" id="dcs-source-note">Source: Inhouse Dyed Yarn Stock</span>
       </div>
     </section>
 
@@ -354,7 +354,7 @@
   <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
     <div class="w-full px-3 sm:px-4 lg:px-5 flex items-center justify-between">
       <span>Dinesh Exports Pvt Ltd</span>
-      <span class="text-slate-400">Color-Wise Dyed Yarn Stock (DyedYarn_Stock_ColorWise.rpt) • Strict Read-Only</span>
+      <span class="text-slate-400">Color-Wise Dyed Yarn Stock • Strict Read-Only</span>
     </div>
   </footer>
 
@@ -363,8 +363,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.13"></script>
-  <script src="/js/dyed-color-stock.js?v=1.0"></script>
+  <script src="/js/components/header-nav.js?v=1.16"></script>
+  <script src="/js/dyed-color-stock.js?v=1.1"></script>
 </body>
 
 </html>

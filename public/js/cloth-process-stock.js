@@ -314,7 +314,7 @@ const ClothProcessStock = {
       document.getElementById('cps-btn-next').disabled = this.page >= this.totalPages;
       document.getElementById('cps-bal-pill').textContent = `Pos Bal: ${this.fmtM(json.summary?.positiveBalMtr)} • Net: ${this.fmtM(json.summary?.netBalMtr)}`;
       document.getElementById('cps-result-meta').textContent = `${(json.totalMatched || 0).toLocaleString('en-IN')} rows • ${json.queryTimeMs || 0}ms`;
-      document.getElementById('cps-source-note').textContent = `Source: ${json.source || 'Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock'}`;
+      document.getElementById('cps-source-note').textContent = 'Source: Cloth Processing Stock (Read-Only)';
     } catch (err) {
       if (seq !== this._seq) return;
       document.getElementById('cps-tbody').innerHTML = `<tr><td colspan="9" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
@@ -440,12 +440,12 @@ const ClothProcessStock = {
 
     if (this.viewMode === 'party') {
       thead.innerHTML = `<tr>
-        <th class="px-2.5 py-2" style="width:26%">Party / Mill (Vendor_Name)</th>
+        <th class="px-2.5 py-2" style="width:26%">Party / Mill</th>
         <th class="px-2 py-2 text-right" style="width:9%">Pending / Total</th>
-        <th class="px-2 py-2 text-right" style="width:12%">Dely_Mtr (+)</th>
-        <th class="px-2 py-2 text-right" style="width:9%">Rdly_mtr (+)</th>
-        <th class="px-2 py-2 text-right" style="width:12%">Inw_mtr (−)</th>
-        <th class="px-2 py-2 text-right" style="width:9%">Rinw (−)</th>
+        <th class="px-2 py-2 text-right" style="width:12%">Delivered (+)</th>
+        <th class="px-2 py-2 text-right" style="width:9%">Re-Process (+)</th>
+        <th class="px-2 py-2 text-right" style="width:12%">Finished Recd (−)</th>
+        <th class="px-2 py-2 text-right" style="width:9%">Return (−)</th>
         <th class="px-2 py-2 text-right" style="width:14%">Pending Balance (m)</th>
         <th class="px-2 py-2 text-right" style="width:9%">Shin %</th>
       </tr>`;
@@ -490,13 +490,13 @@ const ClothProcessStock = {
     }
 
     thead.innerHTML = `<tr>
-      <th class="px-2 py-2" style="width:20%">Party / Mill (Vendor_Name)</th>
-      <th class="px-2 py-2" style="width:12%">DesignNo</th>
-      <th class="px-2 py-2" style="width:11%">Vorder_No (PO)</th>
-      <th class="px-1.5 py-2 text-right" style="width:9%">Dely_Mtr (+)</th>
-      <th class="px-1.5 py-2 text-right" style="width:7%">Rdly_mtr (+)</th>
-      <th class="px-1.5 py-2 text-right" style="width:9%">Inw_mtr (−)</th>
-      <th class="px-1.5 py-2 text-right" style="width:7%">Rinw (−)</th>
+      <th class="px-2 py-2" style="width:20%">Party / Mill</th>
+      <th class="px-2 py-2" style="width:12%">Design No</th>
+      <th class="px-2 py-2" style="width:11%">PO #</th>
+      <th class="px-1.5 py-2 text-right" style="width:9%">Delivered (+)</th>
+      <th class="px-1.5 py-2 text-right" style="width:7%">Re-Process (+)</th>
+      <th class="px-1.5 py-2 text-right" style="width:9%">Finished Recd (−)</th>
+      <th class="px-1.5 py-2 text-right" style="width:7%">Return (−)</th>
       <th class="px-2 py-2 text-right" style="width:10%">Balance (m)</th>
       <th class="px-1.5 py-2 text-right" style="width:8%">Shin %</th>
       <th class="px-2 py-2" style="width:7%">Status</th>
@@ -567,22 +567,22 @@ const ClothProcessStock = {
         </div>`;
 
       body.innerHTML =
-        tbl('1. Greigh Cloth Delivered — Dely_Mtr (+) (dbo.Cloth_Delivery)', 'indigo',
+        tbl('1. Greigh Cloth Delivered (+)', 'indigo',
           [{ lbl: 'Date' }, { lbl: 'DC #' }, { lbl: 'Type' }, { lbl: 'Process' }, { lbl: 'Lot #' }, { lbl: 'Mtr (+)', cls: 'text-right' }],
           (d.deliveries || []).map(x => `<tr><td class="px-2 py-1">${this.esc(x.dt)}</td><td class="px-2 py-1 font-mono">${this.esc(x.dcNo)}</td><td class="px-2 py-1">${this.esc(x.dcType)}</td><td class="px-2 py-1">${this.esc(x.processType)}</td><td class="px-2 py-1 font-mono">${this.esc(x.lotNo)}</td><td class="px-2 py-1 text-right font-bold text-indigo-800">+${this.fmtNum(x.mtr, 2)}</td></tr>`).join(''),
           `${(d.deliveries || []).length} rows`
         ) +
-        tbl('2. Finished Cloth Received — Inw_mtr (−) (dbo.Cloth_Pur_Inw)', 'emerald',
+        tbl('2. Finished Cloth Received (−)', 'emerald',
           [{ lbl: 'Date' }, { lbl: 'Ref #' }, { lbl: 'Inw Type' }, { lbl: 'Lot #' }, { lbl: 'TMtr (−)', cls: 'text-right' }],
           (d.finishedInward || []).map(x => `<tr><td class="px-2 py-1">${this.esc(x.dt)}</td><td class="px-2 py-1 font-mono">${this.esc(x.refNo)}</td><td class="px-2 py-1">${this.esc(x.inwType)}</td><td class="px-2 py-1 font-mono">${this.esc(x.lotNo)}</td><td class="px-2 py-1 text-right font-bold text-emerald-700">−${this.fmtNum(x.mtr, 2)}</td></tr>`).join(''),
           `${(d.finishedInward || []).length} rows`
         ) +
-        tbl('3. Re-Process Delivered — Rdly_mtr (+) (dbo.Cloth_Bale_Delivery)', 'orange',
+        tbl('3. Re-Process Delivered (+)', 'orange',
           [{ lbl: 'Date' }, { lbl: 'DC #' }, { lbl: 'Bale #' }, { lbl: 'Mtr (+)', cls: 'text-right' }],
           (d.reProcessDeliveries || []).map(x => `<tr><td class="px-2 py-1">${this.esc(x.dt)}</td><td class="px-2 py-1 font-mono">${this.esc(x.dcNo)}</td><td class="px-2 py-1 font-mono">${this.esc(x.baleNo)}</td><td class="px-2 py-1 text-right font-bold text-orange-800">+${this.fmtNum(x.mtr, 2)}</td></tr>`).join(''),
           `${(d.reProcessDeliveries || []).length} rows`
         ) +
-        tbl('4. Process Return Inward — Rinw (−) (dbo.Vendor_Cloth_Inw)', 'amber',
+        tbl('4. Process Return Inward (−)', 'amber',
           [{ lbl: 'Date' }, { lbl: 'Ref #' }, { lbl: 'Lot #' }, { lbl: 'TMtr (−)', cls: 'text-right' }],
           (d.processReturns || []).map(x => `<tr><td class="px-2 py-1">${this.esc(x.dt)}</td><td class="px-2 py-1 font-mono">${this.esc(x.refNo)}</td><td class="px-2 py-1 font-mono">${this.esc(x.lotNo)}</td><td class="px-2 py-1 text-right font-bold text-amber-800">−${this.fmtNum(x.mtr, 2)}</td></tr>`).join(''),
           `${(d.processReturns || []).length} rows`

@@ -93,7 +93,7 @@
 
         <button type="button" onclick="ClothProcessStock.toggleSchema()"
           class="h-[32px] px-2.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 text-[11px] font-bold cursor-pointer whitespace-nowrap hidden md:inline-flex items-center"
-          title="Show/hide all 8 columns of dbo.Cloth_Process_Stock">
+          title="Show/hide column details">
           Columns (8)
         </button>
 
@@ -120,11 +120,11 @@
     <!-- Formula & Read-Only Source Banner -->
     <section class="bg-gradient-to-r from-orange-50 via-white to-amber-50/70 rounded-xl border border-orange-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
       <div class="flex flex-wrap items-center gap-1.5 font-bold">
-        <span class="px-2 py-0.5 rounded-full bg-orange-600 text-white">dbo.Cloth_Process_Stock</span>
+        <span class="px-2 py-0.5 rounded-full bg-orange-600 text-white">Process Stock</span>
         <span class="text-slate-600 font-semibold">Balance (m) =</span>
-        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">(Dely_Mtr + Rdly_mtr)</span>
+        <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">(Delivered + Re-Process)</span>
         <span class="text-slate-400">−</span>
-        <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">(Inw_mtr + Rinw)</span>
+        <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">(Finished Recd + Return)</span>
         <span class="text-slate-400">•</span>
         <span class="px-2 py-0.5 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">Shin% = Balance ÷ Delivered × 100</span>
       </div>
@@ -137,7 +137,7 @@
     <!-- View Columns Drawer (8 exact columns from INFORMATION_SCHEMA.COLUMNS) -->
     <section id="cps-schema-panel" class="hidden bg-white rounded-xl border border-orange-200 shadow-2xs p-3">
       <div class="flex items-center justify-between gap-2 mb-2">
-        <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Columns in <span class="font-mono text-orange-700">Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock</span> (VIEW)</h2>
+        <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide">Cloth Processing Stock Fields</h2>
         <button type="button" onclick="ClothProcessStock.toggleSchema()" class="text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer">Close ✕</button>
       </div>
       <div id="cps-schema-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]"></div>
@@ -159,7 +159,7 @@
 
       <div class="bg-white rounded-xl border border-indigo-200 border-t-[3px] border-t-indigo-600 p-3 shadow-2xs flex flex-col justify-between">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-800">Delivered (Dely_Mtr)</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-800">Delivered</span>
           <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9.5px] font-bold">Outward</span>
         </div>
         <div class="mt-1">
@@ -171,19 +171,19 @@
 
       <div class="bg-white rounded-xl border border-emerald-200 border-t-[3px] border-t-emerald-600 p-3 shadow-2xs flex flex-col justify-between">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Finished Recd (Inw_mtr)</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Finished Recd</span>
           <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9.5px] font-bold">Inward</span>
         </div>
         <div class="mt-1">
           <div class="text-lg sm:text-xl font-black text-emerald-950 tabular-nums" id="kpi-cps-inw">0 m</div>
           <div class="text-[10px] font-semibold text-slate-500 tabular-nums" id="kpi-cps-pct">0% received back</div>
         </div>
-        <div class="mt-1 text-[9.5px] text-slate-500">From dbo.Cloth_Pur_Inw</div>
+        <div class="mt-1 text-[9.5px] text-slate-500">From Finished Cloth Inward</div>
       </div>
 
       <div class="bg-white rounded-xl border border-amber-200 border-t-[3px] border-t-amber-600 p-3 shadow-2xs flex flex-col justify-between">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Process Return (Rinw)</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Process Return</span>
           <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[9.5px] font-bold">Returns</span>
         </div>
         <div class="mt-1">
@@ -322,7 +322,7 @@
       </div>
       <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[10.5px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span>Click any row to inspect the <b>Cloth Delivery / Finished Inward / Re-Process / Process Return</b> ledger.</span>
-        <span class="font-mono text-[10px] text-slate-400" id="cps-source-note">Source: Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock</span>
+        <span class="text-[10px] text-slate-400" id="cps-source-note">Source: Cloth Processing Stock</span>
       </div>
     </section>
 
@@ -348,7 +348,7 @@
   <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
     <div class="w-full px-3 sm:px-4 lg:px-5 flex items-center justify-between">
       <span>Dinesh Exports Pvt Ltd</span>
-      <span class="text-slate-400">Cloth Processing Stock (dbo.Cloth_Process_Stock) • Strict Read-Only</span>
+      <span class="text-slate-400">Cloth Processing Stock • Strict Read-Only</span>
     </div>
   </footer>
 
@@ -357,8 +357,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.13"></script>
-  <script src="/js/cloth-process-stock.js?v=1.1"></script>
+  <script src="/js/components/header-nav.js?v=1.16"></script>
+  <script src="/js/cloth-process-stock.js?v=1.2"></script>
 </body>
 
 </html>

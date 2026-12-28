@@ -19,10 +19,10 @@
   const REPORT_PAGES = [
     { href: '/stock.html', label: 'Greigh Yarn Stock', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') && !p.includes('grey-stock') && !p.includes('final-stock') && !p.includes('dyed-color') && !p.includes('dyed-yarn-stock') && !p.includes('color-stock') },
     { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') },
-    { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey stock (Gry report)', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
-    { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished stock (Final report)', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
+    { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey fabric stock balance', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
+    { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished fabric stock balance', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
     { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
-    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L (AllExpAbs)', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') }
+    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') }
   ];
 
   const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';
@@ -40,16 +40,16 @@
   const PAGE_ASSETS = {
     '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
-    '/yarn.html': ['/js/yarn.js?v=1.26'],
+    '/yarn.html': ['/js/yarn.js?v=1.27'],
     '/greigh.html': ['/js/greigh.js?v=1.10'],
-    '/dyeing.html': ['/js/dyeing.js?v=1.7'],
-    '/finished.html': ['/js/finished.js?v=1.2', '/js/finished-transfers.js?v=1.6'],
-    '/stock.html': ['/js/stock.js?v=1.5'],
-    '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.1'],
-    '/grey-stock.html': ['/js/grey-stock.js?v=1.2'],
-    '/final-stock.html': ['/js/grey-stock.js?v=1.2'],
-    '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.0'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.14']
+    '/dyeing.html': ['/js/dyeing.js?v=1.9'],
+    '/finished.html': ['/js/finished.js?v=1.3', '/js/finished-transfers.js?v=1.7'],
+    '/stock.html': ['/js/stock.js?v=1.6'],
+    '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.2'],
+    '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
+    '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
+    '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.15']
   };
 
   function prefetchUrl(url, asType) {

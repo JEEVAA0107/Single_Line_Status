@@ -406,20 +406,13 @@
       <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="text-xs sm:text-sm font-black text-slate-900">Dyeing Tables &amp; Views in <code class="font-mono text-fuchsia-800">Dinesh_Weaving_ERP</code></h2>
-            <p class="text-[11px] text-slate-500">Live schema discovery • 100% Read-Only SELECT access. Click any browseable table card to view its records below.</p>
+            <h2 class="text-xs sm:text-sm font-black text-slate-900">Dyeing Registers &amp; Views</h2>
+            <p class="text-[11px] text-slate-500">Live inventory • 100% Read-Only access. Click any card to view its records below.</p>
           </div>
           <span id="dye-inv-summary" class="px-2.5 py-1 rounded-lg bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-900 text-[11px] font-bold">Loading inventory...</span>
         </div>
 
         <div id="dye-inv-browseable" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-2"></div>
-
-        <details class="pt-2 border-t border-slate-100">
-          <summary class="text-[11px] font-bold text-slate-600 cursor-pointer hover:text-fuchsia-800">
-            Show full discovered SQL Server objects list (all Dyeing-related Base Tables &amp; Views)
-          </summary>
-          <div id="dye-inv-all-list" class="mt-2 flex flex-wrap gap-1.5 text-[10.5px]"></div>
-        </details>
       </section>
 
       <!-- Table Controls Bar -->
@@ -518,8 +511,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.13"></script>
-  <script src="/js/dyeing.js?v=1.7"></script>
+  <script src="/js/components/header-nav.js?v=1.16"></script>
+  <script src="/js/dyeing.js?v=1.9"></script>
 </body>
 
 </html>

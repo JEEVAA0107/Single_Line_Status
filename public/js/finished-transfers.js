@@ -165,7 +165,7 @@ const FinishedTransfers = {
     document.getElementById('kpi-trf-all-dcs').textContent = `${this.fmtNum(s.totalDcs)} DCs`;
     document.getElementById('kpi-trf-all-mtr').textContent = this.fmtMtr(s.totalTrfMtr);
     document.getElementById('kpi-trf-all-rows').textContent = `${this.fmtNum(s.totalRows)} rows`;
-    document.getElementById('kpi-trf-date-range').textContent = `Cloth_Final_Dly • ${s.minDate || '-'} → ${s.maxDate || '-'}`;
+    document.getElementById('kpi-trf-date-range').textContent = `Design Transfers • ${s.minDate || '-'} → ${s.maxDate || '-'}`;
 
     const lot = s.lotTransfer || {};
     document.getElementById('kpi-trf-lot-dcs').textContent = `${this.fmtNum(lot.dcs)} DCs`;
@@ -511,7 +511,7 @@ const FinishedTransfers = {
       const allSalesTable = `
         <div class="rounded-xl border ${exactInvs.length > 0 ? 'border-slate-200' : 'border-emerald-200'} overflow-hidden">
           <div class="px-3 py-2 ${exactInvs.length > 0 ? 'bg-slate-100 text-slate-800' : 'bg-emerald-50 text-emerald-950'} font-extrabold flex items-center justify-between">
-            <span>${exactInvs.length > 0 ? `Other Sales Invoices for ${this.esc(r.toDesign)}` : `Sales Invoices for ${this.esc(r.toDesign)} (dbo.Cloth_Sales • Domestic + Export)`}</span>
+            <span>${exactInvs.length > 0 ? `Other Sales Invoices for ${this.esc(r.toDesign)}` : `Sales Invoices for ${this.esc(r.toDesign)} (Domestic + Export)`}</span>
             <span>${exactInvs.length > 0 ? `${otherSales.length} more` : `${d.sales.length} invoices • ${this.fmtMtr(totalSoldMtr)}`}</span>
           </div>
           <div class="overflow-x-auto max-h-56"><table class="w-full text-left text-[11px] erp-table">
@@ -553,7 +553,7 @@ const FinishedTransfers = {
 
         <div class="rounded-xl border border-teal-200 overflow-hidden">
           <div class="px-3 py-2 bg-teal-50 font-extrabold text-teal-950 flex items-center justify-between">
-            <span>Transfer Piece Details (dbo.Cloth_Final_Dly)</span>
+            <span>Transfer Piece Details</span>
             <span>${d.pieces.length} pcs • ${this.fmtMtr(totalPiecesMtr)}</span>
           </div>
           <div class="overflow-x-auto max-h-60"><table class="w-full text-left text-[10.5px] erp-table">
@@ -578,7 +578,7 @@ const FinishedTransfers = {
 
         ${d.inwards.length > 0 ? `
         <div class="rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-3 py-1.5 bg-slate-100 font-extrabold text-slate-800">Finished Inward for ${this.esc(r.toDesign)} (dbo.Cloth_Pur_Inw) • ${d.inwards.length}</div>
+          <div class="px-3 py-1.5 bg-slate-100 font-extrabold text-slate-800">Finished Inward for ${this.esc(r.toDesign)} • ${d.inwards.length}</div>
           <div class="overflow-x-auto max-h-44"><table class="w-full text-left text-[10.5px] erp-table">
             <thead><tr><th class="px-2 py-1">Ref #</th><th class="px-2 py-1">Date</th><th class="px-2 py-1">Type</th><th class="px-2 py-1">Party</th><th class="px-2 py-1">Lot</th><th class="px-2 py-1 text-right">Mtr</th></tr></thead>
             <tbody class="divide-y divide-slate-100">

@@ -370,7 +370,7 @@ const FinishedSection = {
       const res = await fetch(`/api/finished/inward?${p.toString()}`);
       const json = await res.json();
       if (seq !== this._loadSeq) return;
-      if (!json.success) throw new Error(json.error || 'Failed to load Cloth_Pur_Inw');
+      if (!json.success) throw new Error(json.error || 'Failed to load finished cloth inward');
 
       this.rows = json.rows || [];
       this.summary = json.summary || {};
@@ -407,7 +407,7 @@ const FinishedSection = {
     setText('kpi-fin-all-rows', `${this.fmtN(s.totalRows)} rows`);
     setText('kpi-fin-all-mtr', `${this.fmtM(s.totalMtr)} m`);
     setText('kpi-fin-all-pcs', `${this.fmtN(s.totalPcs)} pcs`);
-    setText('kpi-fin-date-range', s.minDate && s.minDate !== '-' ? `Cloth_Pur_Inw • ${s.minDate} → ${s.maxDate}` : 'Cloth_Pur_Inw');
+    setText('kpi-fin-date-range', s.minDate && s.minDate !== '-' ? `Finished Inward • ${s.minDate} → ${s.maxDate}` : 'Finished Inward');
 
     const proc = s.processInward || {};
     setText('kpi-fin-proc-rows', `${this.fmtN(proc.rows)} rows`);
@@ -495,7 +495,7 @@ const FinishedSection = {
     const mob = document.getElementById('fin-mobile-cards');
 
     if (!this.rows || this.rows.length === 0) {
-      const empty = 'No Cloth_Pur_Inw records found for the selected filters.';
+      const empty = 'No finished cloth inward records found for the selected filters.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
@@ -575,7 +575,7 @@ const FinishedSection = {
     const body = document.getElementById('fin-modal-body');
 
     modal?.classList.remove('hidden');
-    if (title) title.textContent = `Ref #${r.refno} • ${r.inwType || 'Cloth_Pur_Inw'}`;
+    if (title) title.textContent = `Ref #${r.refno} • ${r.inwType || 'Finished Inward'}`;
     if (sub) sub.textContent = `${r.designNo || '-'} • ${r.partyName || '-'} • ${r.inwDate}`;
     if (jLink) {
       const hasDn = Boolean(r.designNo && r.designNo !== '-');
@@ -651,7 +651,7 @@ const FinishedSection = {
 
         <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
-            All 41 Columns — dbo.Cloth_Pur_Inw
+            Record Details (All Fields)
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:gap-px bg-slate-200">
             ${fields.map(([k, v]) => `

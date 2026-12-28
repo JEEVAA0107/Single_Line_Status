@@ -889,6 +889,11 @@ const YarnDept = {
       `;
     };
 
+    const greyTakenTotal = (data.dyedInwardDcs || []).reduce((sum, r) => sum + (Number(r.ordQtyKg) || 0), 0);
+    const greyToDyeTotal = Number(s.greyToDyeingKg) || 0;
+    const greyBalTotal = greyToDyeTotal > 0 ? Math.round((greyToDyeTotal - greyTakenTotal) * 100) / 100 : 0;
+    const dyedShortTotal = Number(s.dyedShortKg) || 0;
+
     body.innerHTML = `
       <!-- Top Summary Tiles -->
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
@@ -907,10 +912,12 @@ const YarnDept = {
         <div class="rounded-lg bg-fuchsia-50 border border-fuchsia-200 p-2">
           <div class="text-[9.5px] font-bold text-fuchsia-800 uppercase">Dyed Inward</div>
           <div class="text-sm font-black text-fuchsia-900 mt-0.5">${this.fmtKg(s.dyedInwardKg)} kg</div>
+          ${greyTakenTotal > 0 ? `<div class="text-[9.5px] font-semibold text-fuchsia-700 tabular-nums mt-0.5">Taken: ${this.fmtKg(greyTakenTotal)} kg</div>` : ''}
         </div>
         <div class="rounded-lg bg-rose-50 border border-rose-200 p-2">
-          <div class="text-[9.5px] font-bold text-rose-700 uppercase">At Dyeing Bal</div>
-          <div class="text-sm font-black text-rose-800 mt-0.5">${this.fmtKg(s.dyeingPendingKg)} kg</div>
+          <div class="text-[9.5px] font-bold text-rose-700 uppercase">Grey Bal @ Dyeing</div>
+          <div class="text-sm font-black text-rose-800 mt-0.5">${this.fmtKg(greyTakenTotal > 0 ? greyBalTotal : s.dyeingPendingKg)} kg</div>
+          ${dyedShortTotal > 0 ? `<div class="text-[9.5px] font-semibold text-rose-600 tabular-nums mt-0.5">Loss: ${this.fmtKg(dyedShortTotal)} kg</div>` : ''}
         </div>
         <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-2">
           <div class="text-[9.5px] font-bold text-emerald-800 uppercase">Dyed Outward</div>
@@ -953,7 +960,7 @@ const YarnDept = {
         <div class="px-3 py-2 bg-purple-50 border-b border-purple-200 font-extrabold text-purple-900 text-xs">
           Dyed Yarn Inward DCs (${(data.dyedInwardDcs || []).length}) — Received from Dyeing
         </div>
-        ${this.renderDyeingLossSummary(data.dyedInwardDcs || [])}
+        ${this.renderDyeingLossSummary(data.dyedInwardDcs || [], (data.greyOutwardDcs || []).filter(r => String(r.deliveryType || '').toLowerCase().includes('dye')))}
         ${dcTable(data.dyedInwardDcs, [
           { label: 'Ref / Out DC', render: r => `<span class="font-bold text-slate-900">${this.escHtml(r.Dly_Dcno)}</span>` },
           { label: 'Date', render: r => this.escHtml(r.dcDate) },
@@ -962,7 +969,7 @@ const YarnDept = {
           { label: 'Count', render: r => this.escHtml(r.yarnCount) },
           { label: 'Shade / Color', render: r => this.escHtml(r.color) },
           { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600 align-bottom" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
-          { label: 'Sent (OrdKg)', align: 'right', render: r => this.fmtKg(r.ordQtyKg) },
+          { label: 'Grey Taken', align: 'right', render: r => this.fmtKg(r.ordQtyKg) },
           { label: 'Recd (kg)', align: 'right', render: r => `<span class="text-purple-700">${this.fmtKg(r.qtyKg)}</span>` },
           { label: 'Short (kg)', align: 'right', render: r => r.shortKg > 0 ? `<span class="text-rose-600">${this.fmtKg(r.shortKg)}</span>` : '0' },
           { label: 'Loss %', align: 'right', render: r => this.lossPctBadge(r.shortKg, r.ordQtyKg) }
@@ -1264,15 +1271,24 @@ const YarnDept = {
         </div>`;
     };
 
-    const buildInRows = (rows) => {
+    const buildInRows = (rows, sentRows = []) => {
+      const sentArr = Array.isArray(sentRows) ? sentRows : [];
       if (!rows.length) {
-        return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No dyed yarn received against this PO yet.</div>`;
+        const sentTot = sumKg(sentArr);
+        return `
+          ${sentTot > 0 ? `<div class="px-3 py-2 bg-amber-50/40 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-bold tabular-nums">
+            <span class="text-amber-900">Sent: ${this.fmtKg(sentTot)} kg</span>
+            <span class="text-slate-700">Grey Taken: 0 kg</span>
+            <span class="text-rose-700">Grey Balance: ${this.fmtKg(sentTot)} kg</span>
+            <span class="text-purple-800">Recd: 0 kg</span>
+          </div>` : ''}
+          <div class="px-3 py-2.5 text-[11px] text-slate-400">No dyed yarn received against this PO yet.</div>`;
       }
       const totOrd = rows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0);
       const totRec = sumKg(rows);
       const totShort = rows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0);
       return `
-        ${this.renderDyeingLossSummary(rows)}
+        ${this.renderDyeingLossSummary(rows, sentArr)}
         <div class="overflow-x-auto">
           <table class="w-full text-left text-[11px]">
             <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
@@ -1283,7 +1299,7 @@ const YarnDept = {
                 <th class="px-2.5 py-1.5 whitespace-nowrap">Count</th>
                 <th class="px-2.5 py-1.5 whitespace-nowrap">Shade / Color</th>
                 <th class="px-2.5 py-1.5 whitespace-nowrap">Remarks</th>
-                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Sent</th>
+                <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Grey Taken</th>
                 <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Recd (kg)</th>
                 <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Short</th>
                 <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Loss %</th>
@@ -1320,8 +1336,8 @@ const YarnDept = {
       const cardKey = `${po.poType}-${idx}`;
       const sentKg = sumKg(sentRows);
       const recdKg = recdRows ? sumKg(recdRows) : 0;
-      const balKg = recdRows ? Math.max(0, Math.round((sentKg - recdKg) * 100) / 100) : 0;
       const recdOrdKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0) : 0;
+      const greyBalKg = recdRows ? Math.round((sentKg - recdOrdKg) * 100) / 100 : 0;
       const recdShortKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0) : 0;
       const lossPctVal = recdOrdKg > 0 ? ((recdShortKg / recdOrdKg) * 100) : null;
       const lossPillCls = lossPctVal === null
@@ -1336,8 +1352,9 @@ const YarnDept = {
 
       const pillsHtml = recdRows
         ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">Sent: ${this.fmtKg(sentKg)} kg (${sentRows.length})</span>
+           <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-bold tabular-nums">Grey Taken: ${this.fmtKg(recdOrdKg)} kg</span>
+           <span class="px-1.5 py-0.5 rounded ${greyBalKg > 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-emerald-100 text-emerald-900 border border-emerald-200'} text-[10px] font-bold tabular-nums">Grey Bal: ${this.fmtKg(greyBalKg)} kg</span>
            <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 text-[10px] font-bold tabular-nums">Recd: ${this.fmtKg(recdKg)} kg (${recdRows.length})</span>
-           ${balKg > 0 ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold tabular-nums">Bal: ${this.fmtKg(balKg)} kg</span>` : ''}
            ${lossPctVal !== null ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${lossPillCls}">Loss: ${lossPctVal.toFixed(2)}%</span>` : ''}
            ${billPillHtml}`
         : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold tabular-nums">DCs: ${sentRows.length} • ${this.fmtKg(sentKg)} kg</span>
@@ -1410,7 +1427,7 @@ const YarnDept = {
             <div id="po-tab-pane-${cardKey}-sent">
               ${buildOutRows(sentRows, !recdRows ? false : true)}
             </div>
-            ${recdRows ? `<div id="po-tab-pane-${cardKey}-recd" class="hidden">${buildInRows(recdRows)}</div>` : ''}
+            ${recdRows ? `<div id="po-tab-pane-${cardKey}-recd" class="hidden">${buildInRows(recdRows, sentRows)}</div>` : ''}
             <div id="po-tab-pane-${cardKey}-bills" class="hidden">${buildBillRows(billRows, po.poType)}</div>
           </div>
         </div>`;
@@ -1513,7 +1530,7 @@ const YarnDept = {
              </span>
            </div>
            ${unlinkedOut.length ? buildOutRows(unlinkedOut, true) : ''}
-           ${unlinkedIn.length ? buildInRows(unlinkedIn) : ''}
+           ${unlinkedIn.length ? buildInRows(unlinkedIn, unlinkedOut.filter(r => String(r.deliveryType || '').toLowerCase().includes('dye'))) : ''}
            ${unlinkedDyeBills.length ? buildBillRows(unlinkedDyeBills, 'dyeing') : ''}
            ${unlinkedWarpBills.length ? buildBillRows(unlinkedWarpBills, 'warping') : ''}
            ${unlinkedWeaveBills.length ? buildBillRows(unlinkedWeaveBills, 'weaving') : ''}
@@ -1543,123 +1560,171 @@ const YarnDept = {
     return `<span class="inline-block px-1.5 py-0.5 rounded border text-[10px] font-bold tabular-nums ${cls}">${pct.toFixed(2)}%</span>`;
   },
 
-  renderDyeingLossSummary(rows) {
+  renderDyeingLossSummary(rows, sentRows = []) {
     if (!rows || !rows.length) return '';
-    const agg = (keyFn) => {
-      const m = new Map();
-      for (const r of rows) {
-        const k = keyFn(r) || '—';
-        if (!m.has(k)) m.set(k, { label: k, sent: 0, recd: 0, short: 0, cnt: 0 });
-        const e = m.get(k);
-        e.sent += Number(r.ordQtyKg) || 0;
-        e.recd += Number(r.qtyKg) || 0;
-        e.short += Number(r.shortKg) || 0;
-        e.cnt += 1;
-      }
-      return Array.from(m.values())
-        .map(e => ({ ...e, lossPct: e.sent > 0 ? (e.short / e.sent) * 100 : 0 }))
-        .sort((a, b) => b.lossPct - a.lossPct);
-    };
+    const sentArr = Array.isArray(sentRows) ? sentRows : [];
+    const hasSent = sentArr.length > 0;
+    const normCnt = (v) => String(v || '').trim().toLowerCase() || '—';
+
+    const sentByCount = new Map();
+    for (const sr of sentArr) {
+      const label = String(sr.yarnCount || '').trim() || '—';
+      const k = normCnt(label);
+      if (!sentByCount.has(k)) sentByCount.set(k, { label, sent: 0 });
+      sentByCount.get(k).sent += Number(sr.qtyKg) || 0;
+    }
 
     const aggColorWithCounts = () => {
       const m = new Map();
       for (const r of rows) {
         const col = String(r.color || '').trim() || '—';
         const cnt = String(r.yarnCount || '').trim() || '—';
-        if (!m.has(col)) m.set(col, { label: col, sent: 0, recd: 0, short: 0, counts: new Map() });
+        if (!m.has(col)) m.set(col, { label: col, taken: 0, recd: 0, short: 0, counts: new Map() });
         const g = m.get(col);
         const ord = Number(r.ordQtyKg) || 0;
         const rec = Number(r.qtyKg) || 0;
         const sh = Number(r.shortKg) || 0;
-        g.sent += ord;
+        g.taken += ord;
         g.recd += rec;
         g.short += sh;
-        if (!g.counts.has(cnt)) g.counts.set(cnt, { label: cnt, sent: 0, recd: 0, short: 0 });
+        if (!g.counts.has(cnt)) g.counts.set(cnt, { label: cnt, taken: 0, recd: 0, short: 0 });
         const c = g.counts.get(cnt);
-        c.sent += ord;
+        c.taken += ord;
         c.recd += rec;
         c.short += sh;
       }
       return Array.from(m.values())
         .map(g => ({
           label: g.label,
-          sent: g.sent,
+          taken: g.taken,
           recd: g.recd,
           short: g.short,
-          lossPct: g.sent > 0 ? (g.short / g.sent) * 100 : 0,
+          lossPct: g.taken > 0 ? (g.short / g.taken) * 100 : 0,
           subCounts: Array.from(g.counts.values())
-            .map(c => ({ ...c, lossPct: c.sent > 0 ? (c.short / c.sent) * 100 : 0 }))
+            .map(c => ({ ...c, lossPct: c.taken > 0 ? (c.short / c.taken) * 100 : 0 }))
             .sort((a, b) => b.lossPct - a.lossPct)
         }))
         .sort((a, b) => b.lossPct - a.lossPct);
     };
 
-    const totSent = rows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0);
+    const aggCountFlow = () => {
+      const m = new Map();
+      for (const [k, sEntry] of sentByCount.entries()) {
+        m.set(k, { label: sEntry.label, sent: sEntry.sent, taken: 0, recd: 0, short: 0 });
+      }
+      for (const r of rows) {
+        const label = String(r.yarnCount || '').trim() || '—';
+        const k = normCnt(label);
+        if (!m.has(k)) m.set(k, { label, sent: 0, taken: 0, recd: 0, short: 0 });
+        const e = m.get(k);
+        e.taken += Number(r.ordQtyKg) || 0;
+        e.recd += Number(r.qtyKg) || 0;
+        e.short += Number(r.shortKg) || 0;
+      }
+      return Array.from(m.values())
+        .map(e => ({
+          ...e,
+          greyBal: hasSent ? Math.round((e.sent - e.taken) * 100) / 100 : 0,
+          lossPct: e.taken > 0 ? (e.short / e.taken) * 100 : -1
+        }))
+        .sort((a, b) => {
+          if (hasSent) return b.sent - a.sent || b.taken - a.taken;
+          return b.lossPct - a.lossPct;
+        });
+    };
+
+    const totSent = hasSent ? sentArr.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0) : 0;
+    const totTaken = rows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0);
+    const totGreyBal = hasSent ? Math.round((totSent - totTaken) * 100) / 100 : 0;
     const totRecd = rows.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
     const totShort = rows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0);
-    const overallPct = totSent > 0 ? (totShort / totSent) * 100 : 0;
+    const overallPct = totTaken > 0 ? (totShort / totTaken) * 100 : 0;
     const byColor = aggColorWithCounts();
-    const byCount = agg(r => String(r.yarnCount || '').trim());
+    const byCount = aggCountFlow();
+
+    const balToneCls = (bal) => bal > 0.005 ? 'text-rose-700' : (bal < -0.005 ? 'text-amber-700' : 'text-emerald-700');
 
     const colorBreakdownTable = `
-      <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
+      <div class="bg-white rounded-lg border border-slate-200 overflow-hidden lg:col-span-5">
         <div class="px-2.5 py-1 bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wide text-slate-700">Color-Wise Loss (${byColor.length}) • Count Breakdown</div>
-        <table class="w-full text-left text-[10.5px]">
-          <thead class="text-[9.5px] uppercase text-slate-400 border-b border-slate-100">
-            <tr>
-              <th class="px-2 py-1">Color / Count</th>
-              <th class="px-2 py-1 text-right">Sent</th>
-              <th class="px-2 py-1 text-right">Recd</th>
-              <th class="px-2 py-1 text-right">Short</th>
-              <th class="px-2 py-1 text-right">Loss %</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${byColor.map(it => {
-              const cntBadge = `<span class="ml-1 px-1 py-0 rounded bg-purple-100 text-purple-800 text-[9px] font-bold">${it.subCounts.length} count${it.subCounts.length === 1 ? '' : 's'}</span>`;
-              const parentRow = `<tr class="bg-purple-50/40">
-                <td class="px-2 py-1 font-extrabold text-slate-900 whitespace-nowrap" title="${this.escHtml(it.label)}">${this.escHtml(it.label)}${cntBadge}</td>
-                <td class="px-2 py-1 text-right tabular-nums font-bold text-slate-700">${this.fmtKg(it.sent)}</td>
-                <td class="px-2 py-1 text-right tabular-nums font-bold text-purple-800">${this.fmtKg(it.recd)}</td>
-                <td class="px-2 py-1 text-right tabular-nums font-bold text-rose-700">${this.fmtKg(it.short)}</td>
-                <td class="px-2 py-1 text-right tabular-nums">${this.lossPctBadge(it.short, it.sent)}</td>
-              </tr>`;
-              const childRows = it.subCounts.map(sc => `<tr class="bg-white hover:bg-slate-50">
-                <td class="pl-5 pr-2 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap max-w-[180px] truncate border-l-2 border-purple-200" title="${this.escHtml(sc.label)}">↳ ${this.escHtml(sc.label)}</td>
-                <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-slate-500">${this.fmtKg(sc.sent)}</td>
-                <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-purple-700">${this.fmtKg(sc.recd)}</td>
-                <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-rose-600">${this.fmtKg(sc.short)}</td>
-                <td class="px-2 py-0.5 text-right tabular-nums">${this.lossPctBadge(sc.short, sc.sent)}</td>
-              </tr>`).join('');
-              return parentRow + childRows;
-            }).join('')}
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[10.5px]">
+            <thead class="text-[9.5px] uppercase text-slate-400 border-b border-slate-100">
+              <tr>
+                <th class="px-2 py-1">Color / Count</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Grey Taken</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Recd</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Short</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Loss %</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${byColor.map(it => {
+                const cntBadge = `<span class="ml-1 px-1 py-0 rounded bg-purple-100 text-purple-800 text-[9px] font-bold">${it.subCounts.length} count${it.subCounts.length === 1 ? '' : 's'}</span>`;
+                const parentRow = `<tr class="bg-purple-50/40">
+                  <td class="px-2 py-1 font-extrabold text-slate-900 whitespace-nowrap" title="${this.escHtml(it.label)}">${this.escHtml(it.label)}${cntBadge}</td>
+                  <td class="px-2 py-1 text-right tabular-nums font-bold text-slate-700">${this.fmtKg(it.taken)}</td>
+                  <td class="px-2 py-1 text-right tabular-nums font-bold text-purple-800">${this.fmtKg(it.recd)}</td>
+                  <td class="px-2 py-1 text-right tabular-nums font-bold text-rose-700">${this.fmtKg(it.short)}</td>
+                  <td class="px-2 py-1 text-right tabular-nums">${this.lossPctBadge(it.short, it.taken)}</td>
+                </tr>`;
+                const childRows = it.subCounts.map(sc => `<tr class="bg-white hover:bg-slate-50">
+                  <td class="pl-5 pr-2 py-0.5 text-[10px] font-semibold text-slate-600 whitespace-nowrap max-w-[170px] truncate border-l-2 border-purple-200" title="${this.escHtml(sc.label)}">↳ ${this.escHtml(sc.label)}</td>
+                  <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-slate-500">${this.fmtKg(sc.taken)}</td>
+                  <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-purple-700">${this.fmtKg(sc.recd)}</td>
+                  <td class="px-2 py-0.5 text-[10px] text-right tabular-nums text-rose-600">${this.fmtKg(sc.short)}</td>
+                  <td class="px-2 py-0.5 text-right tabular-nums">${this.lossPctBadge(sc.short, sc.taken)}</td>
+                </tr>`).join('');
+                return parentRow + childRows;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
       </div>`;
 
-    const miniTable = (title, items) => `
-      <div class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-        <div class="px-2.5 py-1 bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wide text-slate-700">${title} (${items.length})</div>
-        <table class="w-full text-left text-[10.5px]">
-          <thead class="text-[9.5px] uppercase text-slate-400 border-b border-slate-100">
-            <tr>
-              <th class="px-2 py-1">Name</th>
-              <th class="px-2 py-1 text-right">Sent</th>
-              <th class="px-2 py-1 text-right">Recd</th>
-              <th class="px-2 py-1 text-right">Short</th>
-              <th class="px-2 py-1 text-right">Loss %</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${items.map(it => `<tr>
-              <td class="px-2 py-1 font-bold text-slate-800 whitespace-nowrap max-w-[140px] truncate" title="${this.escHtml(it.label)}">${this.escHtml(it.label)}</td>
-              <td class="px-2 py-1 text-right tabular-nums text-slate-600">${this.fmtKg(it.sent)}</td>
-              <td class="px-2 py-1 text-right tabular-nums text-purple-700 font-semibold">${this.fmtKg(it.recd)}</td>
-              <td class="px-2 py-1 text-right tabular-nums text-rose-600 font-semibold">${this.fmtKg(it.short)}</td>
-              <td class="px-2 py-1 text-right tabular-nums">${this.lossPctBadge(it.short, it.sent)}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
+    const countFlowTable = `
+      <div class="bg-white rounded-lg border border-slate-200 overflow-hidden lg:col-span-7">
+        <div class="px-2.5 py-1 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-[10px] font-extrabold uppercase tracking-wide text-slate-700">
+          <span>Count-Wise Sent, Taken, Balance &amp; Loss (${byCount.length})</span>
+          ${hasSent ? `<span class="text-[9.5px] font-bold text-slate-500 normal-case tracking-normal">Grey Bal = Sent − Grey Taken</span>` : ''}
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[10.5px]">
+            <thead class="text-[9.5px] uppercase text-slate-400 border-b border-slate-100">
+              <tr>
+                <th class="px-2 py-1 whitespace-nowrap">Count</th>
+                ${hasSent ? '<th class="px-2 py-1 text-right whitespace-nowrap">Sent</th>' : ''}
+                <th class="px-2 py-1 text-right whitespace-nowrap">Grey Taken</th>
+                ${hasSent ? '<th class="px-2 py-1 text-right whitespace-nowrap">Grey Bal</th>' : ''}
+                <th class="px-2 py-1 text-right whitespace-nowrap">Recd</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Short</th>
+                <th class="px-2 py-1 text-right whitespace-nowrap">Loss %</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${byCount.map(it => `<tr class="hover:bg-slate-50">
+                <td class="px-2 py-1 font-bold text-slate-800 whitespace-nowrap max-w-[160px] truncate" title="${this.escHtml(it.label)}">${this.escHtml(it.label)}</td>
+                ${hasSent ? `<td class="px-2 py-1 text-right tabular-nums font-semibold text-amber-900 whitespace-nowrap">${this.fmtKg(it.sent)}</td>` : ''}
+                <td class="px-2 py-1 text-right tabular-nums text-slate-700 font-semibold whitespace-nowrap">${this.fmtKg(it.taken)}</td>
+                ${hasSent ? `<td class="px-2 py-1 text-right tabular-nums font-extrabold whitespace-nowrap ${balToneCls(it.greyBal)}">${this.fmtKg(it.greyBal)}</td>` : ''}
+                <td class="px-2 py-1 text-right tabular-nums text-purple-700 font-semibold whitespace-nowrap">${this.fmtKg(it.recd)}</td>
+                <td class="px-2 py-1 text-right tabular-nums text-rose-600 font-semibold whitespace-nowrap">${this.fmtKg(it.short)}</td>
+                <td class="px-2 py-1 text-right tabular-nums whitespace-nowrap">${this.lossPctBadge(it.short, it.taken)}</td>
+              </tr>`).join('')}
+            </tbody>
+            <tfoot class="bg-slate-50 border-t border-slate-200 text-[10.5px]">
+              <tr>
+                <td class="px-2 py-1 text-[9.5px] font-bold uppercase text-slate-500">Total</td>
+                ${hasSent ? `<td class="px-2 py-1 text-right tabular-nums font-black text-amber-900 whitespace-nowrap">${this.fmtKg(totSent)}</td>` : ''}
+                <td class="px-2 py-1 text-right tabular-nums font-black text-slate-900 whitespace-nowrap">${this.fmtKg(totTaken)}</td>
+                ${hasSent ? `<td class="px-2 py-1 text-right tabular-nums font-black whitespace-nowrap ${balToneCls(totGreyBal)}">${this.fmtKg(totGreyBal)}</td>` : ''}
+                <td class="px-2 py-1 text-right tabular-nums font-black text-purple-800 whitespace-nowrap">${this.fmtKg(totRecd)}</td>
+                <td class="px-2 py-1 text-right tabular-nums font-black text-rose-600 whitespace-nowrap">${this.fmtKg(totShort)}</td>
+                <td class="px-2 py-1 text-right tabular-nums font-black whitespace-nowrap">${this.lossPctBadge(totShort, totTaken)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </div>`;
 
     const overallTone = overallPct >= 5
@@ -1671,15 +1736,19 @@ const YarnDept = {
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border ${overallTone}">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-[10px] font-extrabold uppercase tracking-wider">Overall Dyeing Loss</span>
-            <span class="text-sm font-black tabular-nums">${totSent > 0 ? overallPct.toFixed(2) + '%' : '—'}</span>
+            <span class="text-sm font-black tabular-nums">${totTaken > 0 ? overallPct.toFixed(2) + '%' : '—'}</span>
           </div>
-          <div class="text-[10.5px] font-bold tabular-nums">
-            Sent: ${this.fmtKg(totSent)} kg • Recd: ${this.fmtKg(totRecd)} kg • Short: ${this.fmtKg(totShort)} kg
+          <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold tabular-nums">
+            ${hasSent ? `<span class="px-1.5 py-0.5 rounded bg-white border border-amber-300 text-amber-950">Sent: ${this.fmtKg(totSent)} kg</span>` : ''}
+            <span class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-900">Grey Taken: ${this.fmtKg(totTaken)} kg</span>
+            ${hasSent ? `<span class="px-1.5 py-0.5 rounded bg-white border ${totGreyBal > 0.005 ? 'border-rose-300 text-rose-800' : 'border-emerald-300 text-emerald-800'} font-extrabold">Grey Bal: ${this.fmtKg(totGreyBal)} kg</span>` : ''}
+            <span class="px-1.5 py-0.5 rounded bg-white border border-purple-300 text-purple-900">Recd: ${this.fmtKg(totRecd)} kg</span>
+            <span class="px-1.5 py-0.5 rounded bg-white border border-rose-200 text-rose-700">Short: ${this.fmtKg(totShort)} kg</span>
           </div>
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
           ${colorBreakdownTable}
-          ${miniTable('Count-Wise Loss', byCount)}
+          ${countFlowTable}
         </div>
       </div>`;
   },

@@ -725,8 +725,8 @@ const OcrPnl = {
         <th data-tip="Fabric Type & Quality">Fabric</th>
         <th data-tip="Result Status, Running/Completed, Market & Order Type">Status</th>
         <th class="text-right" data-tip="Order Mtr (top) / Dispatched Mtr (bottom)">Ord/Desp</th>
-        <th class="text-right" data-tip="Grey Yarn (Yarn_Delivery)">Grey Yarn</th>
-        <th class="text-right" data-tip="Dyeing (Dyeing_Bill)">Dyeing</th>
+        <th class="text-right" data-tip="Grey Yarn Cost">Grey Yarn</th>
+        <th class="text-right" data-tip="Dyeing Cost">Dyeing</th>
         <th class="text-right" data-tip="Warping/Sizing + Weaving (Vendor + DL Bulk)">Size+Wve</th>
         <th class="text-right" data-tip="Washing + Cloth Purchase + Cloth Transfer In + Sales Charges + Other Expenses">Wash/Pur+</th>
         <th class="text-right" data-tip="Less: Yarn Return + Debit Note + Cloth Transfer Out">Less</th>
@@ -851,7 +851,7 @@ const OcrPnl = {
     document.getElementById('ocr-modal-title').textContent = `${designNo} • OCR Profit & Loss Breakdown`;
     document.getElementById('ocr-modal-sub').textContent = 'Loading full per-meter costing & voucher ledger...';
     document.getElementById('ocr-modal-journey-link').href = `/order/${encodeURIComponent(designNo)}`;
-    body.innerHTML = `<div class="py-10 text-center text-slate-400">Loading dbo.BuyOrd_AllExpDetails...</div>`;
+    body.innerHTML = `<div class="py-10 text-center text-slate-400">Loading voucher &amp; bill details...</div>`;
     modal.classList.remove('hidden');
 
     try {
@@ -898,16 +898,16 @@ const OcrPnl = {
         : '';
 
       const heads = s ? [
-        ['Grey Yarn (Yarn_Delivery)', s.gryYnAmt, '#0891b2', ''],
-        ['Cloth Purchase (Cloth_Purch_Bill)', s.clothPurOnlyAmt, '#6366f1', ''],
+        ['Grey Yarn', s.gryYnAmt, '#0891b2', ''],
+        ['Cloth Purchase', s.clothPurOnlyAmt, '#6366f1', ''],
         ['Cloth Transfer', s.trfInAmt || 0, '#c026d3', trfInNote],
-        ['Dyeing (Dyeing_Bill)', s.dyeingAmt, '#ec4899', ''],
-        ['Warping / Sizing (WarpSizing_Bill)', s.sizingAmt, '#d97706', ''],
-        ['Weaving (Vendor_bill)', s.vendorWeaveAmt, '#059669', ''],
-        ['DL Bulk Dev (DLBulkDevelopment_Entry)', s.dlBulkAmt, '#10b981', ''],
-        ['Washing / Process (Washing_Bill)', s.washingAmt, '#ea580c', ''],
+        ['Dyeing', s.dyeingAmt, '#ec4899', ''],
+        ['Warping / Sizing', s.sizingAmt, '#d97706', ''],
+        ['Weaving', s.vendorWeaveAmt, '#059669', ''],
+        ['DL Bulk Dev', s.dlBulkAmt, '#10b981', ''],
+        ['Washing / Process', s.washingAmt, '#ea580c', ''],
         ['Sales Other Charges (GRA)', salesChgAmt, '#0284c7', salesChgNote],
-        ['Other Expenses (OtherGeneral_IBPO)', s.othAmt, '#64748b', exclOthNote]
+        ['Other Expenses', s.othAmt, '#64748b', exclOthNote]
       ] : [];
 
       const grossRows = heads.map(([lbl, amt, color, subNote]) => {
@@ -916,7 +916,7 @@ const OcrPnl = {
         const pOrd = s.orMtr > 0 ? amt / s.orMtr : 0;
         const isTrfHighlight = lbl === 'Cloth Transfer' && amt > 0;
         const isChgHighlight = lbl === 'Sales Other Charges (GRA)' && amt > 0;
-        const isExclNote = lbl === 'Other Expenses (OtherGeneral_IBPO)' && Boolean(subNote);
+        const isExclNote = lbl === 'Other Expenses' && Boolean(subNote);
         const rowBg = isTrfHighlight ? 'bg-fuchsia-50/60' : (isChgHighlight ? 'bg-sky-50/60' : '');
         const labelCls = isTrfHighlight ? 'text-fuchsia-950 font-bold' : (isChgHighlight ? 'text-sky-950 font-bold' : 'text-slate-800');
         const noteCls = isChgHighlight ? 'text-sky-700' : (isExclNote ? 'text-amber-700' : 'text-fuchsia-700');
@@ -1034,7 +1034,7 @@ const OcrPnl = {
       const ledgerHtml = `
         <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <span class="font-black text-slate-800 text-[11px]">Voucher &amp; Bill Ledger (dbo.BuyOrd_AllExpDetails • ${json.ledger.length})</span>
+            <span class="font-black text-slate-800 text-[11px]">Voucher &amp; Bill Ledger (${json.ledger.length})</span>
             ${typePills}
           </div>
           <div class="overflow-x-auto max-h-80">
