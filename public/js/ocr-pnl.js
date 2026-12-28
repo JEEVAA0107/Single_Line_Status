@@ -231,10 +231,12 @@ const OcrPnl = {
 
   async loadReport(page = 1, force = false) {
     const seq = ++this._seq;
+    if (this._abortCtrl) { try { this._abortCtrl.abort(); } catch {} }
+    this._abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     this.setLoading(true);
     try {
       const qs = this.buildParams(page, force);
-      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`);
+      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`, this._abortCtrl ? { signal: this._abortCtrl.signal } : undefined);
       const json = await res.json();
       if (seq !== this._seq) return;
       if (!json.success) throw new Error(json.error || 'Failed to load OCR Profit & Loss');
@@ -249,7 +251,7 @@ const OcrPnl = {
       }
       this.renderAll(json);
     } catch (err) {
-      if (seq !== this._seq) return;
+      if ((err && err.name === 'AbortError') || seq !== this._seq) return;
       document.getElementById('ocr-tbody').innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
       document.getElementById('ocr-showing-info').textContent = 'Error loading OCR P&L';
     } finally {

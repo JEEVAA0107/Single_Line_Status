@@ -1869,7 +1869,7 @@ async function getOrderJourney(identifier) {
       ISNULL(GRA.GRAQt, 0) AS GRAQt,
       GRA.GRADT AS GRADT
     FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-    LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
+    LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON WF.DESIGNNO = BP.Designno
     OUTER APPLY (
       SELECT SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT
       FROM dbo.Cloth_GRA

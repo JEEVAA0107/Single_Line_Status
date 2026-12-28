@@ -37,13 +37,54 @@
     all: 'All Dates'
   };
 
-  function prefetchPage(href) {
-    if (!href || prefetched.has(href)) return;
-    prefetched.add(href);
+  const PAGE_ASSETS = {
+    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.2'],
+    '/orders-status.html': ['/js/orders-status.js?v=3.2'],
+    '/yarn.html': ['/js/yarn.js?v=1.26'],
+    '/greigh.html': ['/js/greigh.js?v=1.10'],
+    '/dyeing.html': ['/js/dyeing.js?v=1.7'],
+    '/finished.html': ['/js/finished.js?v=1.1', '/js/finished-transfers.js?v=1.6'],
+    '/stock.html': ['/js/stock.js?v=1.5'],
+    '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.1'],
+    '/grey-stock.html': ['/js/grey-stock.js?v=1.2'],
+    '/final-stock.html': ['/js/grey-stock.js?v=1.2'],
+    '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.0'],
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.10']
+  };
+
+  function prefetchUrl(url, asType) {
+    if (!url || prefetched.has(url)) return;
+    prefetched.add(url);
     const link = document.createElement('link');
     link.rel = 'prefetch';
-    link.href = href;
+    if (asType) link.as = asType;
+    link.href = url;
     document.head.appendChild(link);
+  }
+
+  function prefetchPage(href) {
+    if (!href) return;
+    prefetchUrl(href, 'document');
+    const assets = PAGE_ASSETS[href];
+    if (assets) {
+      assets.forEach(a => prefetchUrl(a, 'script'));
+    }
+  }
+
+  function scheduleIdlePrefetch() {
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || /2g/.test(conn.effectiveType || ''))) return;
+    const cur = (window.location.pathname || '/').toLowerCase();
+    const run = () => {
+      PAGES.forEach(p => {
+        if (p.href.toLowerCase() !== cur) prefetchUrl(p.href, 'document');
+      });
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(run, { timeout: 2500 });
+    } else {
+      setTimeout(run, 1800);
+    }
   }
 
   function closeDdTemporarily(ddEl) {
@@ -396,6 +437,7 @@
     syncScopeDropdowns();
     syncOverviewDropdowns();
     bindClickToggles();
+    scheduleIdlePrefetch();
   }
 
   window.HeaderNav = { init, refreshAll, navigate, closeAll, prefetchPage };

@@ -43,7 +43,12 @@ router.get('/designs', async (req, res) => {
     const q = String(req.query.q || '').trim();
     const cacheKey = `designs:${q.toLowerCase()}`;
     const result = await fetchWithDedupe(cacheKey, FILTERS_FRESH_MS, FILTERS_STALE_MS, () => searchDesigns(q));
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error searching designs:', err);
     res.status(500).json({ success: false, error: err.message });

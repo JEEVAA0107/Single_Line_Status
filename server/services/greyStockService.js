@@ -164,7 +164,13 @@ function buildGroups(rows, keyFn) {
  */
 async function loadIbpoStock(forceRefresh = false) {
   const res = await fetchWithDedupe('greyStock:raw', GS_FRESH_MS, GS_STALE_MS, async () => {
-    const raw = await executeReadOnlyQuery(`SELECT * FROM Dinesh_Weaving_ERP.dbo.Stock_Report_IBPO`);
+    const raw = await executeReadOnlyQuery(`
+      SELECT refno, refdt, pnam, Merchandiser, Designno, Print_name, Patten, Fabric_type,
+             Order_Mtr, Des_Mtr, Bal, Gry_Unchk_Mtr, Gry_Unpack_Mtr, Gry_Unbilled_Mtr,
+             Unchked_Mtr, Unpacked_Mtr, Unbilled_Mtr, Rate, Total_Mtr, Value,
+             Weaving_Mtr, Gry_Dly_mtr, Inw_mtr, Rdly_mtr, PRTN_Mtr, Org_sh
+      FROM Dinesh_Weaving_ERP.dbo.Stock_Report_IBPO
+    `);
     let minDt = '';
     let maxDt = '';
     const rows = raw.map(r => {

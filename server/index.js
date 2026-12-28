@@ -39,6 +39,9 @@ const server = app.listen(PORT, async () => {
   }
 });
 
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
 server.on('error', (err) => {
   console.error('[Server Listen Error]:', err.message);
 });

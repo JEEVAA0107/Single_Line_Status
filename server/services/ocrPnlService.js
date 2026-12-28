@@ -979,7 +979,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
           ISNULL(Rate, 0) AS rate,
           ISNULL(OrdAmt, 0) AS amt
         FROM Dinesh_Weaving_ERP.dbo.BuyOrd_AllExpDetails
-        WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
+        WHERE Designno = @dn
         ORDER BY Sid ASC, refdt DESC, refno DESC
       `, { dn }),
     forceRefresh),
@@ -995,14 +995,14 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
           LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
           ISNULL(Amt, 0) AS amt
         FROM Dinesh_Weaving_ERP.dbo.OtherGeneral_IBPOExpenses
-        WHERE LTRIM(RTRIM(ISNULL(DesignNo, ''))) = @dn
+        WHERE DesignNo = @dn
       `, { dn }),
     forceRefresh),
     fetchWithDedupe(`ocrPnl:gras:${dn.toUpperCase()}`, DATASET_FRESH_MS, DATASET_STALE_MS, () =>
       executeReadOnlyQuery(`
         SELECT DISTINCT GRANo AS graNo
         FROM Dinesh_Weaving_ERP.dbo.Cloth_GRA_ALL
-        WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn AND GRANo IS NOT NULL
+        WHERE Designno = @dn AND GRANo IS NOT NULL
       `, { dn }),
     forceRefresh)
   ]);

@@ -665,6 +665,8 @@ const StockReports = {
 
   async loadReport(page = 1, forceRefresh = false) {
     const seq = ++this._seq;
+    if (this._abortCtrl) { try { this._abortCtrl.abort(); } catch {} }
+    this._abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     this.setLoading(true);
     try {
       const qs = new URLSearchParams({
@@ -683,7 +685,7 @@ const StockReports = {
       });
       if (forceRefresh) qs.set('refresh', '1');
 
-      const res = await fetch(`/api/stock/report/${this.activeTab}?${qs.toString()}`);
+      const res = await fetch(`/api/stock/report/${this.activeTab}?${qs.toString()}`, this._abortCtrl ? { signal: this._abortCtrl.signal } : undefined);
       const json = await res.json();
       if (seq !== this._seq) return;
       if (!json.success) throw new Error(json.error || 'Failed to load stock report');
@@ -719,7 +721,7 @@ const StockReports = {
       this.renderTopChart(json);
       this.renderTable();
     } catch (err) {
-      if (seq !== this._seq) return;
+      if ((err && err.name === 'AbortError') || seq !== this._seq) return;
       document.getElementById('stk-tbody').innerHTML = `<tr><td colspan="9" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;
     } finally {
       if (seq === this._seq) this.setLoading(false);

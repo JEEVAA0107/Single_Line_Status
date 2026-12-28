@@ -231,7 +231,7 @@ async function fetchOrdersByYarnMovement(filters = {}) {
       LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
       BP.Com
     FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-    WHERE LTRIM(RTRIM(BP.Designno)) IN (${ph})
+    WHERE BP.Designno IN (${ph})
     ORDER BY BP.refno DESC
   `);
 
@@ -392,7 +392,7 @@ async function getYarnDepartmentSummary({
               ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%warp%' THEN Req_kg ELSE 0 END), 0) AS warpKg,
               ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%weft%' THEN Req_kg ELSE 0 END), 0) AS weftKg
             FROM Dinesh_Weaving_Master.dbo.Design_Req
-            WHERE LTRIM(RTRIM(Designno)) IN (${ph})
+            WHERE Designno IN (${ph})
             GROUP BY LTRIM(RTRIM(Designno))
           `),
           () => queryByDesignChunks(uniqueDns, ph => `
@@ -404,7 +404,7 @@ async function getYarnDepartmentSummary({
               COUNT(DISTINCT Dly_Dcno) AS dcs,
               MAX(Dcdt) AS maxDt
             FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
-            WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
+            WHERE DesignNo IN (${ph})
             GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
           `),
           () => queryByDesignChunks(uniqueDns, ph => `
@@ -417,7 +417,7 @@ async function getYarnDepartmentSummary({
               COUNT(DISTINCT Dly_Dcno) AS dcs,
               MAX(Dcdt) AS maxDt
             FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
-            WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
+            WHERE DesignNo IN (${ph})
             GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Received_Type, 'Other')))
           `),
           () => queryByDesignChunks(uniqueDns, ph => `
@@ -429,7 +429,7 @@ async function getYarnDepartmentSummary({
               COUNT(DISTINCT Dly_Dcno) AS dcs,
               MAX(Dcdt) AS maxDt
             FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery
-            WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
+            WHERE DesignNo IN (${ph})
             GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
           `),
           () => queryByDesignChunks(uniqueDns, ph => `
@@ -437,7 +437,7 @@ async function getYarnDepartmentSummary({
               LTRIM(RTRIM(DesignNo)) AS DN,
               ISNULL(SUM(Tot_kg), 0) AS kg
             FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
-            WHERE Intyp = 'Return' AND LTRIM(RTRIM(DesignNo)) IN (${ph})
+            WHERE Intyp = 'Return' AND DesignNo IN (${ph})
             GROUP BY LTRIM(RTRIM(DesignNo))
           `)
         ]
@@ -775,7 +775,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
       BP.Fabric_type, BP.Merchandiser,
       LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy
     FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-    WHERE LTRIM(RTRIM(BP.Designno)) = @dnKey
+    WHERE BP.Designno = @dnKey
        ${isInt ? 'OR BP.refno = @ordNum' : ''}
     ORDER BY BP.refno DESC
   `, isInt ? { dnKey: key, ordNum: num } : { dnKey: key });
@@ -783,12 +783,12 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
   const order = orderRows[0] || null;
   const designNo = cleanStr(order?.Designno) || key;
 
-  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs, dyeingPoRows, warpingPoRows, weavingPoRows] = await Promise.all([
+  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs, dyeingPoRows, warpingPoRows, weavingPoRows, dyeingBillRows, warpingBillRows, weavingBillRows] = await Promise.all([
     executeReadOnlyQuery(`
       SELECT Sno, LTRIM(RTRIM(ISNULL(Ytype, ''))) AS Ytype, LTRIM(RTRIM(ISNULL(Ynam, ''))) AS Ynam,
              LTRIM(RTRIM(ISNULL(DSColor, ''))) AS DSColor, Order_Mtr, Req_kg
       FROM Dinesh_Weaving_Master.dbo.Design_Req
-      WHERE LTRIM(RTRIM(Designno)) = @dn
+      WHERE Designno = @dn
       ORDER BY Sno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -805,7 +805,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              LTRIM(RTRIM(ISNULL(Gdn_Name, ''))) AS godown,
              LTRIM(RTRIM(ISNULL(rem, ''))) AS remarks
       FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY Dcdt ASC, Dly_Dcno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -822,7 +822,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              ISNULL(ShortQty, 0) AS shortKg,
              LTRIM(RTRIM(ISNULL(rem, ''))) AS remarks
       FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY Dcdt ASC, Dly_Dcno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -837,7 +837,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              ISNULL(qty, 0) AS qtyKg,
              LTRIM(RTRIM(ISNULL(rem, ''))) AS remarks
       FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY Dcdt ASC, Dly_Dcno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -852,7 +852,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              ISNULL(Tot_kg, 0) AS qtyKg,
              LTRIM(RTRIM(ISNULL(rem, ''))) AS remarks
       FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
-      WHERE Intyp = 'Return' AND LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE Intyp = 'Return' AND DesignNo = @dn
       ORDER BY inw_dat ASC, refno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -901,7 +901,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
         LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
         CONVERT(varchar(10), Approved_On, 120) AS approvedOn
       FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY podt DESC, OrdNo DESC, ycnt ASC, col ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -946,7 +946,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
         LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
         CONVERT(varchar(10), Approved_On, 120) AS approvedOn
       FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Order
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY podt DESC, OrdNo DESC, GrdSno ASC
     `, { dn: designNo }),
     executeReadOnlyQuery(`
@@ -989,8 +989,101 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
         LTRIM(RTRIM(ISNULL(Order_Com_Remarks, ''))) AS orderComRemarks,
         CONVERT(varchar(10), Order_Com_On, 120) AS orderComOn
       FROM Dinesh_Weaving_ERP.dbo.Vendor_Order
-      WHERE LTRIM(RTRIM(DesignNo)) = @dn
+      WHERE DesignNo = @dn
       ORDER BY OrDt DESC, CNo DESC, Sno ASC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        year_id, Refno,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(BillNo, ''))) AS billNo,
+        CONVERT(varchar(10), BillDt, 120) AS billDate,
+        LTRIM(RTRIM(ISNULL(Pty_Dcno, ''))) AS partyDcNo,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
+        ISNULL(tqty, 0) AS qtyKg,
+        ISNULL(rate, 0) AS rate,
+        ISNULL(Amt, 0) AS amt,
+        ISNULL(GrsAmt, 0) AS grsAmt,
+        ISNULL(Less, 0) AS lessAmt,
+        ISNULL(oth, 0) AS othAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst_amt, 0) AS cgstAmt,
+        ISNULL(sgst_amt, 0) AS sgstAmt,
+        ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        ISNULL(TDS_Amt, 0) AS tdsAmt,
+        ISNULL(TotPayAmt, 0) AS totPayAmt,
+        ISNULL(BillPass, 0) AS billPass,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark
+      FROM Dinesh_Weaving_ERP.dbo.Dyeing_Bill
+      WHERE DesignNo = @dn
+      ORDER BY BillDt DESC, Refno DESC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        year_id, Refno,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+        LTRIM(RTRIM(ISNULL(BillNo, ''))) AS billNo,
+        CONVERT(varchar(10), BillDt, 120) AS billDate,
+        LTRIM(RTRIM(ISNULL(Dcnos, ''))) AS dcNos,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Ycnt, ''))) AS yarnCount,
+        ISNULL(SizMtrs, 0) AS sizMtrs,
+        ISNULL(Tkn_kgs, 0) AS tknKgs,
+        ISNULL(Con_kgs, 0) AS conKgs,
+        ISNULL(TotBeam, 0) AS totBeam,
+        ISNULL(Rate, 0) AS rate,
+        LTRIM(RTRIM(ISNULL(RatePer, ''))) AS ratePer,
+        ISNULL(Amt, 0) AS amt,
+        ISNULL(GrsAmt, 0) AS grsAmt,
+        ISNULL(Less, 0) AS lessAmt,
+        ISNULL(oth, 0) AS othAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(cgst_amt, 0) AS cgstAmt,
+        ISNULL(sgst_amt, 0) AS sgstAmt,
+        ISNULL(igst_amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        ISNULL(TDS_Amt, 0) AS tdsAmt,
+        ISNULL(TotPayAmt, 0) AS totPayAmt,
+        ISNULL(BillPass, 0) AS billPass,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark
+      FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Bill
+      WHERE OrdNo IN (
+        SELECT DISTINCT OrdNo
+        FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Order
+        WHERE DesignNo = @dn AND OrdNo IS NOT NULL AND OrdNo <> ''
+      )
+      ORDER BY BillDt DESC, Refno DESC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        year_id, Rno AS Refno,
+        CAST(ISNULL(Ven_OrdNo, '') AS nvarchar(50)) AS poNo,
+        LTRIM(RTRIM(ISNULL(Billno, ''))) AS billNo,
+        CONVERT(varchar(10), Billdt, 120) AS billDate,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(wnam, ''))) AS partyName,
+        ISNULL(BillMtr, 0) AS billMtr,
+        ISNULL(okmtr, 0) AS okMtr,
+        ISNULL(Rate, 0) AS rate,
+        ISNULL(Amt, 0) AS amt,
+        ISNULL(GrsAmt, 0) AS grsAmt,
+        ISNULL(Less, 0) AS lessAmt,
+        ISNULL(Oth, 0) AS othAmt,
+        ISNULL(Tax_Val, 0) AS taxVal,
+        ISNULL(BillCGST_Amt, 0) AS cgstAmt,
+        ISNULL(BillSGST_Amt, 0) AS sgstAmt,
+        ISNULL(BillIGST_Amt, 0) AS igstAmt,
+        ISNULL(NettAmt, 0) AS nettAmt,
+        ISNULL(TDS_Amt, 0) AS tdsAmt,
+        ISNULL(TotPayAmt, 0) AS totPayAmt,
+        ISNULL(BillPass, 0) AS billPass,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark
+      FROM Dinesh_Weaving_ERP.dbo.Vendor_bill
+      WHERE DesignNo = @dn
+      ORDER BY Billdt DESC, Rno DESC
     `, { dn: designNo })
   ]);
 
@@ -1099,8 +1192,95 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
       dyeing: groupDyeingPos(dyeingPoRows),
       warping: groupWarpingPos(warpingPoRows),
       weaving: groupWeavingPos(weavingPoRows)
+    },
+    poBills: {
+      dyeing: groupDeptBills(dyeingBillRows, 'dyeing'),
+      warping: groupDeptBills(warpingBillRows, 'warping'),
+      weaving: groupDeptBills(weavingBillRows, 'weaving')
     }
   };
+}
+
+function groupDeptBills(rows, billType) {
+  const map = new Map();
+  for (const r of rows || []) {
+    const key = `${cleanStr(r.year_id)}|${r.Refno}`;
+    if (!map.has(key)) {
+      const gst = round2((Number(r.cgstAmt) || 0) + (Number(r.sgstAmt) || 0) + (Number(r.igstAmt) || 0));
+      map.set(key, {
+        billType,
+        refno: r.Refno,
+        yearId: cleanStr(r.year_id),
+        poNo: cleanStr(r.poNo),
+        billNo: cleanStr(r.billNo) || `REF-${r.Refno}`,
+        billDate: r.billDate || '-',
+        partyName: cleanStr(r.partyName) || '-',
+        partyDcNo: cleanStr(r.partyDcNo || r.dcNos || r.lotNo),
+        ratePer: cleanStr(r.ratePer),
+        counts: new Set(),
+        colors: new Set(),
+        rates: new Set(),
+        qty: 0,
+        okMtr: 0,
+        billMtr: Number(r.billMtr) || 0,
+        lineAmt: 0,
+        grsAmt: round2(r.grsAmt),
+        lessAmt: round2(r.lessAmt),
+        othAmt: round2(r.othAmt),
+        taxVal: round2(r.taxVal),
+        gstAmt: gst,
+        tdsAmt: round2(r.tdsAmt),
+        nettAmt: round2(r.nettAmt),
+        totPayAmt: round2(r.totPayAmt),
+        billPass: Boolean(r.billPass),
+        remark: cleanStr(r.remark),
+        lineCount: 0
+      });
+    }
+    const g = map.get(key);
+    g.lineCount += 1;
+    g.lineAmt = round2(g.lineAmt + (Number(r.amt) || 0));
+    if (Number(r.rate) > 0) g.rates.add(round2(r.rate));
+    if (billType === 'dyeing') {
+      g.qty = round2(g.qty + (Number(r.qtyKg) || 0));
+      if (cleanStr(r.yarnCount)) g.counts.add(cleanStr(r.yarnCount));
+      if (cleanStr(r.color)) g.colors.add(cleanStr(r.color));
+    } else if (billType === 'warping') {
+      g.qty = round2(g.qty + (Number(r.sizMtrs) || 0));
+      if (cleanStr(r.yarnCount)) g.counts.add(cleanStr(r.yarnCount));
+    } else {
+      g.okMtr = round2(g.okMtr + (Number(r.okMtr) || 0));
+      g.qty = round2(g.okMtr);
+    }
+  }
+  return Array.from(map.values()).map(g => ({
+    billType: g.billType,
+    refno: g.refno,
+    yearId: g.yearId,
+    poNo: g.poNo,
+    billNo: g.billNo,
+    billDate: g.billDate,
+    partyName: g.partyName,
+    refSub: g.partyDcNo,
+    ratePer: g.ratePer,
+    counts: Array.from(g.counts),
+    colors: Array.from(g.colors),
+    rates: Array.from(g.rates),
+    qty: g.qty,
+    billMtr: round2(g.billMtr),
+    lineAmt: g.lineAmt,
+    grsAmt: g.grsAmt,
+    lessAmt: g.lessAmt,
+    othAmt: g.othAmt,
+    taxVal: g.taxVal,
+    gstAmt: g.gstAmt,
+    tdsAmt: g.tdsAmt,
+    nettAmt: g.nettAmt,
+    totPayAmt: g.totPayAmt,
+    billPass: g.billPass,
+    remark: g.remark,
+    lineCount: g.lineCount
+  }));
 }
 
 function cleanQuoted(v) {
@@ -1384,7 +1564,7 @@ async function getPoDetail(poType, poNo, designNo = '') {
         LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
         CONVERT(varchar(10), Approved_On, 120) AS approvedOn
       FROM Dinesh_Weaving_ERP.dbo.Dyeing_Order
-      WHERE LTRIM(RTRIM(OrdNo)) = @po
+      WHERE OrdNo = @po
       ORDER BY ycnt ASC, col ASC
     `, { po });
     return groupDyeingPos(rows)[0] || null;
@@ -1433,7 +1613,7 @@ async function getPoDetail(poType, poNo, designNo = '') {
         LTRIM(RTRIM(ISNULL(Approved_By, ''))) AS approvedBy,
         CONVERT(varchar(10), Approved_On, 120) AS approvedOn
       FROM Dinesh_Weaving_ERP.dbo.WarpSizing_Order
-      WHERE LTRIM(RTRIM(OrdNo)) = @po
+      WHERE OrdNo = @po
       ORDER BY GrdSno ASC
     `, { po });
     return groupWarpingPos(rows)[0] || null;
@@ -1483,7 +1663,7 @@ async function getPoDetail(poType, poNo, designNo = '') {
         CONVERT(varchar(10), Order_Com_On, 120) AS orderComOn
       FROM Dinesh_Weaving_ERP.dbo.Vendor_Order
       WHERE CNo = @cno
-        ${dn ? 'AND LTRIM(RTRIM(DesignNo)) = @dn' : ''}
+        ${dn ? 'AND DesignNo = @dn' : ''}
       ORDER BY OrDt DESC, Sno ASC
     `, dn ? { cno, dn } : { cno });
     return groupWeavingPos(rows)[0] || null;

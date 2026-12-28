@@ -93,7 +93,12 @@ router.get('/yarn/design/:designNo', async (req, res) => {
     if (!result.data) {
       return res.status(404).json({ success: false, error: `No yarn records found for ${id}.` });
     }
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching yarn detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -114,7 +119,12 @@ router.get('/yarn/po', async (req, res) => {
     if (!result.data) {
       return res.status(404).json({ success: false, error: `No ${type} PO details found for ${poNo}.` });
     }
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching yarn PO detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -248,7 +258,12 @@ router.get('/greigh/design/:designNo', async (req, res) => {
     if (!result.data) {
       return res.status(404).json({ success: false, error: `No greigh fabric records found for ${id}.` });
     }
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching greigh design detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -347,7 +362,12 @@ router.get('/finished/transfer-detail', async (req, res) => {
     const force = req.query.refresh === '1';
     const cacheKey = `finishedTrfDtl:${dcNoFull}:${fromDesign}:${toDesign}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedTransferDetail({ dcNoFull, fromDesign, toDesign }), force);
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching finished transfer detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -406,7 +426,12 @@ router.get('/dyeing/order/:designNo', async (req, res) => {
     if (!result.data) {
       return res.status(404).json({ success: false, error: `No dyeing records found for ${designNo}.` });
     }
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching dyeing order detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -443,7 +468,12 @@ router.get('/dyeing/table/:tableKey', async (req, res) => {
     const force = req.query.refresh === '1';
     const cacheKey = `dyeingTbl:${JSON.stringify(params)}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyeingTableRows(params), force);
-    res.json({ success: true, cached: result.cached, ...result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching dyeing table rows:', err);
     const status = /Invalid or unsupported/i.test(err.message) ? 400 : 500;
@@ -526,7 +556,12 @@ router.get('/stock/detail', async (req, res) => {
     }
     const cacheKey = `stock:dtl:${type}:${key}:${yarnCount}:${godown}:${orgSh}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getStockMovementDetail({ type, key, yarnCount, godown, orgSh }), req.query.refresh === '1');
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching stock movement detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -577,7 +612,12 @@ router.get('/cloth-process-stock/detail', async (req, res) => {
       () => getClothProcessStockDetail({ vendorName, designNo }),
       req.query.refresh === '1'
     );
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching cloth process stock detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -661,7 +701,12 @@ router.get('/dyed-color-stock/detail', async (req, res) => {
     };
     const cacheKey = `dcs:dtl:${JSON.stringify(params)}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getDyedColorStockDetail(params), req.query.refresh === '1');
-    res.json({ success: true, cached: result.cached, data: result.data });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching dyed color stock detail:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -711,9 +756,15 @@ router.get('/ocr-pnl/detail/:designNo', async (req, res) => {
     const designNo = String(req.params.designNo || '').trim();
     if (!designNo) return res.status(400).json({ success: false, error: 'Design No is required.' });
     const force = req.query.refresh === '1';
-    const data = await getOcrOrderDetail(designNo, force);
-    if (!data) return res.status(404).json({ success: false, error: `No OCR P&L records found for ${designNo}.` });
-    res.json({ success: true, ...data });
+    const cacheKey = `ocrPnl:detailResp:${designNo.toUpperCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getOcrOrderDetail(designNo, force), force);
+    if (!result.data) return res.status(404).json({ success: false, error: `No OCR P&L records found for ${designNo}.` });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching OCR P&L detail:', err);
     res.status(500).json({ success: false, error: err.message });

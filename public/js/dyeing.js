@@ -197,6 +197,8 @@ const DyeingDept = {
 
   async loadSummary(forceRefresh = false) {
     const seq = ++this.fetchSeq;
+    if (this._abortCtrl) { try { this._abortCtrl.abort(); } catch {} }
+    this._abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     this.setLoading(true);
     try {
       const mode = this.lastDataMode || 'yarn';
@@ -215,7 +217,7 @@ const DyeingDept = {
       });
       if (forceRefresh) qs.set('refresh', '1');
 
-      const res = await fetch(`/api/dyeing/summary?${qs.toString()}`);
+      const res = await fetch(`/api/dyeing/summary?${qs.toString()}`, this._abortCtrl ? { signal: this._abortCtrl.signal } : undefined);
       const json = await res.json();
       if (seq !== this.fetchSeq) return;
       if (!json.success) throw new Error(json.error || 'Failed to load dyeing summary');
@@ -226,7 +228,7 @@ const DyeingDept = {
       this.renderSplitDistribution(json.splitDistribution || [], json.kpis || {});
       this.applyLocalFiltersAndRender();
     } catch (err) {
-      if (seq !== this.fetchSeq) return;
+      if ((err && err.name === 'AbortError') || seq !== this.fetchSeq) return;
       const errHtml = `<div class="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center text-rose-800 text-xs font-semibold">Failed to load dyeing data: ${this.esc(err.message)}</div>`;
       document.getElementById('dye-orders-mobile').innerHTML = errHtml;
       document.getElementById('dye-orders-tbody').innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-700 font-semibold">${this.esc(err.message)}</td></tr>`;

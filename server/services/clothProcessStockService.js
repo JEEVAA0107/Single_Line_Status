@@ -127,7 +127,10 @@ function buildPartyGroups(rows) {
 async function loadClothProcessStock(forceRefresh = false) {
   const res = await fetchWithDedupe('cps:raw', CPS_FRESH_MS, CPS_STALE_MS, async () => {
     const [rawRows, colRows] = await Promise.all([
-      executeReadOnlyQuery(`SELECT * FROM Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock`),
+      executeReadOnlyQuery(`
+        SELECT Vendor_Name, DesignNo, yname, Vorder_No, Dely_Mtr, Inw_mtr, Rdly_mtr, Rinw
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Process_Stock
+      `),
       executeReadOnlyQuery(`
         SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE, ORDINAL_POSITION
         FROM Dinesh_Weaving_ERP.INFORMATION_SCHEMA.COLUMNS
