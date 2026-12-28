@@ -436,8 +436,17 @@ async function loadOcrDataset(forceRefresh = false) {
 
       const othInfo = othMap.get(key) || { amt: 0, fabCostAmt: 0 };
       const rawOthAmt = round2(othInfo.amt);
-      // Do not retrieve/double-count manual Grey Stock / FABRIC COST from OtherGeneral_IBPOExpenses when Cloth Transfer In is present & valued
-      const excludedOthFabricAmt = (trfInMtr > 0.01 && trfInAmt > 0.01) ? round2(othInfo.fabCostAmt) : 0;
+      // Do not retrieve/double-count manual Grey Stock / FABRIC COST from OtherGeneral_IBPOExpenses
+      // when valued Cloth Transfer In, Cloth Purchase, OR in-house Production (Yarn/Dyeing/Sizing/Weaving) is present.
+      const hasValuedTrfIn = trfInMtr > 0.01 && trfInAmt > 0.01;
+      const hasClothPurchase = clothPurOnlyAmt > 0.01;
+      const hasProduction = gryYnAmt > 0.01 || dyeingAmt > 0.01 || sizingAmt > 0.01 || weavingAmt > 0.01;
+      const exclReasons = [];
+      if (hasValuedTrfIn) exclReasons.push('Cloth Transfer');
+      if (hasClothPurchase) exclReasons.push('Cloth Purchase');
+      if (hasProduction) exclReasons.push('Production');
+      const excludedOthFabricAmt = exclReasons.length > 0 ? round2(othInfo.fabCostAmt) : 0;
+      const excludedOthReason = excludedOthFabricAmt > 0 ? exclReasons.join(' & ') : '';
       const othAmt = round2(rawOthAmt - excludedOthFabricAmt);
       const ynRtnAmt = yarnRetMap.get(key) || 0;
       const debtAmt = debitMap.get(key) || 0;
@@ -560,6 +569,7 @@ async function loadOcrDataset(forceRefresh = false) {
         othAmt: round2(othAmt),
         rawOthAmt,
         excludedOthFabricAmt,
+        excludedOthReason,
         ynRtnAmt: ynRtnR,
         debtAmt: debtR,
         expen: grossExpen,
@@ -1236,7 +1246,16 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   const keyUpper = dn.toUpperCase();
   const transfersIn = (ds.trfInByDesign && ds.trfInByDesign.get(keyUpper)) || [];
   const transfersOut = (ds.trfOutByDesign && ds.trfOutByDesign.get(keyUpper)) || [];
-  const hasValuedTrfIn = Boolean(summary && summary.trfInMtr > 0.01 && summary.trfInAmt > 0.01);
+  const shouldExcludeOthFabCost = Boolean(
+    summary && (
+      (summary.trfInMtr > 0.01 && summary.trfInAmt > 0.01) ||
+      summary.clothPurOnlyAmt > 0.01 ||
+      summary.gryYnAmt > 0.01 ||
+      summary.dyeingAmt > 0.01 ||
+      summary.sizingAmt > 0.01 ||
+      summary.weavingAmt > 0.01
+    )
+  );
   const excludedOthRows = [];
 
   const mergedLedger = [
@@ -1258,8 +1277,8 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
           itemDesc = rawDesc ? `${rawInfo} • ${rawDesc}` : rawInfo;
         }
         if (hit && hit.userName && !docNo) docNo = hit.userName;
-        // Skip duplicate manual Grey Stock / FABRIC COST rows when Cloth Transfer In is used
-        if (hasValuedTrfIn && hit && hit.isFabCost) {
+        // Skip duplicate manual Grey Stock / FABRIC COST rows when Cloth Transfer In or Cloth Purchase is used
+        if (shouldExcludeOthFabCost && hit && hit.isFabCost) {
           excludedOthRows.push({ docDate: r.docDate || '', refNo: r.refNo, itemDesc, amt: round2(r.amt) });
           return [];
         }

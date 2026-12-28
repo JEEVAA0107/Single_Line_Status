@@ -86,7 +86,7 @@ const OcrPnl = {
 
     // Instant client paint from sessionStorage SWR cache if available
     try {
-      const cached = sessionStorage.getItem('ocr_pnl_last_v4');
+      const cached = sessionStorage.getItem('ocr_pnl_last_v5');
       if (cached && !q && this.resultFilter === 'ALL' && this.orderScope === 'ALL') {
         const parsed = JSON.parse(cached);
         if (parsed && parsed.success && parsed.kpis) {
@@ -257,7 +257,7 @@ const OcrPnl = {
       this.rows = json.rows || [];
 
       if (page === 1 && !force && !(document.getElementById('ocr-search').value || '').trim() && json.viewMode === 'orders' && json.orderScope === 'ALL') {
-        try { sessionStorage.setItem('ocr_pnl_last_v4', JSON.stringify(json)); } catch {}
+        try { sessionStorage.setItem('ocr_pnl_last_v5', JSON.stringify(json)); } catch {}
       }
       this.renderAll(json);
     } catch (err) {
@@ -892,8 +892,9 @@ const OcrPnl = {
       const totalLess = s ? ((s.ynRtnAmt || 0) + (s.debtAmt || 0) + (s.trfOutAmt || 0)) : 0;
 
       const exclOthAmt = s ? (s.excludedOthFabricAmt || 0) : 0;
+      const exclOthReason = (s && s.excludedOthReason) || 'Cloth Transfer / Cloth Purchase';
       const exclOthNote = exclOthAmt > 0
-        ? `Excluded ${this.fmtMoney(exclOthAmt, false)} manual Grey Stock / FABRIC COST (Cloth Transfer used instead)`
+        ? `Excluded ${this.fmtMoney(exclOthAmt, false)} manual Grey Stock / FABRIC COST (${exclOthReason} used instead)`
         : '';
 
       const heads = s ? [

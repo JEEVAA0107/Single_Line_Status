@@ -49,7 +49,7 @@
     '/grey-stock.html': ['/js/grey-stock.js?v=1.2'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.2'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.0'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.13']
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.14']
   };
 
   function prefetchUrl(url, asType) {
