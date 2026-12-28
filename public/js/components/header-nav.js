@@ -38,18 +38,18 @@
   };
 
   const PAGE_ASSETS = {
-    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.2'],
-    '/orders-status.html': ['/js/orders-status.js?v=3.2'],
+    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
+    '/orders-status.html': ['/js/orders-status.js?v=3.3'],
     '/yarn.html': ['/js/yarn.js?v=1.26'],
     '/greigh.html': ['/js/greigh.js?v=1.10'],
     '/dyeing.html': ['/js/dyeing.js?v=1.7'],
-    '/finished.html': ['/js/finished.js?v=1.1', '/js/finished-transfers.js?v=1.6'],
+    '/finished.html': ['/js/finished.js?v=1.2', '/js/finished-transfers.js?v=1.6'],
     '/stock.html': ['/js/stock.js?v=1.5'],
     '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.1'],
     '/grey-stock.html': ['/js/grey-stock.js?v=1.2'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.2'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.0'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.10']
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.13']
   };
 
   function prefetchUrl(url, asType) {
@@ -90,13 +90,17 @@
   function closeDdTemporarily(ddEl) {
     if (!ddEl) return;
     ddEl.classList.remove('is-open');
+    ddEl.querySelectorAll('.dd-sub').forEach(s => s.classList.remove('is-sub-open', 'is-pinned'));
     ddEl.classList.add('dd-closing');
     setTimeout(() => ddEl.classList.remove('dd-closing'), 220);
   }
 
   function closeAll(exceptEl = null) {
     document.querySelectorAll('.dd.is-open').forEach(el => {
-      if (el !== exceptEl) el.classList.remove('is-open');
+      if (el !== exceptEl) {
+        el.classList.remove('is-open');
+        el.querySelectorAll('.dd-sub').forEach(s => s.classList.remove('is-sub-open', 'is-pinned'));
+      }
     });
   }
 
@@ -194,16 +198,84 @@
           </div>
         </div>`;
 
-      host.querySelectorAll('[data-dd-sub-toggle]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
+      host.querySelectorAll('.dd-sub').forEach(sub => {
+        const trigger = sub.querySelector('[data-dd-sub-toggle]');
+        const panel = sub.querySelector('.dd-sub-panel');
+        const parentCard = sub.closest('.dd-card');
+        if (!trigger || !panel) return;
+
+        let closeTimer = null;
+        let lastX = null;
+        const isDesktop = () => window.matchMedia && window.matchMedia('(min-width: 768px)').matches;
+        const cancelClose = () => {
+          if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+        };
+        const openSub = () => {
+          cancelClose();
+          sub.classList.add('is-sub-open');
+        };
+        const scheduleClose = (delayMs = 450) => {
+          cancelClose();
+          closeTimer = setTimeout(() => {
+            sub.classList.remove('is-sub-open');
+            closeTimer = null;
+            lastX = null;
+          }, delayMs);
+        };
+
+        trigger.addEventListener('click', (e) => {
           e.stopPropagation();
-          btn.closest('.dd-sub')?.classList.toggle('is-sub-open');
+          if (isDesktop()) {
+            // Desktop click pins open (or closes only if user wasn't just hovering)
+            if (sub.classList.contains('is-pinned')) {
+              sub.classList.remove('is-pinned', 'is-sub-open');
+            } else {
+              sub.classList.add('is-pinned');
+              openSub();
+            }
+          } else {
+            sub.classList.toggle('is-sub-open');
+          }
+        });
+
+        trigger.addEventListener('mouseenter', () => {
+          if (isDesktop()) openSub();
+        });
+        trigger.addEventListener('mouseleave', () => {
+          if (isDesktop() && !sub.classList.contains('is-pinned')) scheduleClose(450);
+        });
+        panel.addEventListener('mouseenter', () => {
+          if (isDesktop()) openSub();
+        });
+        panel.addEventListener('mouseleave', () => {
+          if (isDesktop() && !sub.classList.contains('is-pinned')) scheduleClose(220);
+        });
+
+        // Keep Reports open while cursor glides diagonally rightward across sibling items
+        if (parentCard) {
+          parentCard.addEventListener('mousemove', (e) => {
+            if (!isDesktop() || !sub.classList.contains('is-sub-open')) return;
+            if (lastX !== null && e.clientX > lastX + 1) {
+              scheduleClose(450);
+            }
+            lastX = e.clientX;
+          });
+        }
+
+        host.addEventListener('mouseleave', () => {
+          if (!isDesktop()) return;
+          sub.classList.remove('is-pinned');
+          scheduleClose(180);
+        });
+        host.addEventListener('mouseenter', () => {
+          if (isDesktop() && sub.classList.contains('is-sub-open')) cancelClose();
         });
       });
 
       host.querySelectorAll('.dd-page-link').forEach(a => {
         a.addEventListener('mouseenter', () => prefetchPage(a.getAttribute('data-nav-href')));
         a.addEventListener('click', (e) => {
+          host.querySelectorAll('.dd-sub').forEach(s => s.classList.remove('is-sub-open', 'is-pinned'));
           closeDdTemporarily(host);
           navigate(a.getAttribute('data-nav-href'), e);
         });

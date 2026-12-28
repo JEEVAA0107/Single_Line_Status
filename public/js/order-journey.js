@@ -151,7 +151,7 @@ const OrderPage = {
 
   getCachedOrder(identifier) {
     try {
-      const raw = sessionStorage.getItem('otd_order_journey_swr_v2');
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v3');
       if (!raw) return null;
       const map = JSON.parse(raw);
       const entry = map[String(identifier).trim().toLowerCase()];
@@ -164,7 +164,7 @@ const OrderPage = {
 
   saveCachedOrder(identifier, rawData) {
     try {
-      const raw = sessionStorage.getItem('otd_order_journey_swr_v2');
+      const raw = sessionStorage.getItem('otd_order_journey_swr_v3');
       const map = raw ? JSON.parse(raw) : {};
       const keys = Object.keys(map);
       if (keys.length >= 15) {
@@ -173,7 +173,7 @@ const OrderPage = {
       const key = String(identifier).trim().toLowerCase();
       map[key] = { ts: Date.now(), data: rawData };
       if (rawData?.designNo) map[String(rawData.designNo).trim().toLowerCase()] = { ts: Date.now(), data: rawData };
-      sessionStorage.setItem('otd_order_journey_swr_v2', JSON.stringify(map));
+      sessionStorage.setItem('otd_order_journey_swr_v3', JSON.stringify(map));
     } catch {}
   },
 
@@ -382,15 +382,19 @@ const OrderPage = {
     const o = this.activeOrder;
     if (!o) return;
 
-    const isDone = !!o.deliveryActualDateRaw || ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus);
+    const isDone = !o.isPartialDispatch && ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus);
     let lastDoneIdx = -1;
-    o.stages.forEach((s, idx) => { if (s.actualDateRaw) lastDoneIdx = idx; });
-    const activeStage = isDone ? null : (o.stages.find((s, idx) => idx > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !s.actualDateRaw) || null);
+    o.stages.forEach((s, idx) => { if (s.actualDateRaw && !s.isPartialDispatch) lastDoneIdx = idx; });
+    const activeStage = isDone ? null : (o.stages.find((s, idx) => (o.isPartialDispatch || idx > lastDoneIdx) && !s.isNotApplicable && !s.isBypassed && (!s.actualDateRaw || s.isPartialDispatch)) || null);
+    const delPctCopy = (Number(o.orderQty) || 0) > 0 ? Math.min(100, Math.round(((Number(o.deliveredQty) || 0) / Number(o.orderQty)) * 100)) : 0;
+    const statusLineCopy = o.isPartialDispatch && !isDone
+      ? `PARTIAL DISPATCH (${delPctCopy}%) — ${o.orderStatus}${o.orderDelayDays > 0 ? ` (+${o.orderDelayDays}d)` : ''}`
+      : `${o.orderStatus}${o.orderDelayDays > 0 ? ` (+${o.orderDelayDays}d)` : ''}`;
     const lines = [
       `*ORDER #${o.orderNo}* (${o.designNo})`,
       `Party: ${o.partyName}`,
-      `Fabric: ${o.fabricType || '-'} | Order Qty: ${(Number(o.orderQty) || 0).toLocaleString()} m | Dispatched: ${(Number(o.deliveredQty) || 0).toLocaleString()} m`,
-      `PO Date: ${o.poDate} | Target Del: ${o.partyDeliveryPlan} | Total Days: ${o.effectiveTotalDays}d (Plan ${o.totalAllocatedDays}d${o.overdueAddedDays > 0 ? ` + ${o.overdueAddedDays}d Overdue` : (o.earlyRemainingDays > 0 ? ` | ${o.earlyRemainingDays}d Early Saved` : '')}) | Status: ${o.orderStatus}${o.orderDelayDays > 0 ? ` (+${o.orderDelayDays}d)` : ''}`,
+      `Fabric: ${o.fabricType || '-'} | Order Qty: ${(Number(o.orderQty) || 0).toLocaleString()} m | Dispatched: ${(Number(o.deliveredQty) || 0).toLocaleString()} m (${delPctCopy}%)`,
+      `PO Date: ${o.poDate} | Target Del: ${o.partyDeliveryPlan} | Total Days: ${o.effectiveTotalDays}d (Plan ${o.totalAllocatedDays}d${o.overdueAddedDays > 0 ? ` + ${o.overdueAddedDays}d Overdue` : (o.earlyRemainingDays > 0 ? ` | ${o.earlyRemainingDays}d Early Saved` : '')}) | Status: ${statusLineCopy}`,
       isDone ? `Current Stage: Order Completed & Dispatched (${o.deliveryActualDate})` : (activeStage ? `Current Stage: ${activeStage.shortName} (${activeStage.isExcess ? `+${activeStage.excessDays}d Overdue` : `Plan ${activeStage.planDate}`})` : `Current Stage: In Progress`),
       '',
       '*Stage Breakdown:*',
@@ -469,6 +473,18 @@ const OrderPage = {
         textClass: 'text-slate-500'
       };
     }
+    if (stg.isPartialDispatch) {
+      const isLate = stg.status === 'OVERDUE';
+      return {
+        label: `PARTIAL (${stg.dcProgressPct || 0}%)`,
+        badgeClass: isLate ? 'badge-overdue' : 'badge-pending',
+        dotClass: isLate ? 'dot-overdue' : 'bg-amber-100 text-amber-800 border-2 border-amber-400',
+        dotIcon: isLate ? '!' : '◐',
+        stepBg: isLate ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-amber-50/70 border-amber-300 text-amber-900',
+        barBg: isLate ? 'bg-rose-500' : 'bg-amber-500',
+        textClass: isLate ? 'text-rose-700' : 'text-amber-700'
+      };
+    }
     const map = {
       'EARLY': {
         label: `EARLY (-${stg.earlyDays}d)`,
@@ -542,9 +558,9 @@ const OrderPage = {
    * Build 3-line human-readable Story & Recovery Verdict Banner
    */
   buildStoryAndRecoveryHtml(order, context) {
-    const { isOrderCompleted, activeStage, worstStage, pctStagesDone, remQty, ordQty, delQty } = context;
+    const { isOrderCompleted, activeStage, worstStage, pctStagesDone, remQty, ordQty, delQty, delPct } = context;
     const trackedStages = order.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
-    const remainingStages = trackedStages.filter(s => !s.actualDateRaw);
+    const remainingStages = trackedStages.filter(s => !s.actualDateRaw || s.isPartialDispatch);
     const remainingPlanDays = remainingStages.reduce((sum, s) => sum + (s.stagePlanDays || 0), 0);
 
     // 1. Where it is
@@ -570,6 +586,8 @@ const OrderPage = {
       } else {
         impactHtml = `Delivered <strong>right on time</strong> matching target date <strong>${order.partyDeliveryPlan}</strong>.`;
       }
+    } else if (order.isPartialDispatch && !isOrderCompleted) {
+      impactHtml = `Sample/partial <strong>${delQty.toLocaleString()} / ${ordQty.toLocaleString()} m (${delPct}%)</strong> dispatched on <strong>${order.deliveryActualDate}</strong> — <strong>${remQty.toLocaleString()} m</strong> bulk balance still pending.${order.orderStatus === 'OVERDUE' ? ` Target delivery crossed by <strong class="text-rose-700">+${order.orderDelayDays}d</strong>.` : ''}`;
     } else if (order.orderStatus === 'OVERDUE') {
       impactHtml = `Target delivery date (<strong>${order.partyDeliveryPlan}</strong>) already crossed by <strong class="text-rose-700">+${order.orderDelayDays}d</strong>.${worstStage ? ` Main bottleneck: <strong>${worstStage.shortName} (+${worstStage.stageExcessDays}d excess)</strong>.` : ''}`;
     } else if (order.isAtRisk && order.riskDelayDays > 0) {
@@ -593,6 +611,11 @@ const OrderPage = {
       actionHtml = remQty > 0 && delQty < ordQty
         ? `Check final dispatch meter balance: <strong>${remQty.toLocaleString()} m</strong> difference vs booked quantity.`
         : `No pending floor action — full journey closed cleanly.`;
+    } else if (order.isPartialDispatch && !isOrderCompleted) {
+      const isLate = order.orderStatus === 'OVERDUE';
+      toneClass = isLate ? 'bg-rose-50/70 border-rose-300' : 'bg-amber-50/70 border-amber-300';
+      titleBadge = `<span class="px-2 py-0.5 rounded ${isLate ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'} text-[10px] font-extrabold uppercase">Partial Dispatch (${delPct}%)</span>`;
+      actionHtml = `Only <strong>${delQty.toLocaleString()} / ${ordQty.toLocaleString()} m (${delPct}%)</strong> dispatched on <strong>${order.deliveryActualDate}</strong> — <strong>${remQty.toLocaleString()} m</strong> bulk balance still pending!`;
     } else if (order.orderStatus === 'OVERDUE') {
       toneClass = 'bg-rose-50/70 border-rose-300';
       titleBadge = '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold uppercase">Urgent Recovery</span>';
@@ -617,7 +640,7 @@ const OrderPage = {
       <div class="rounded-xl border px-3.5 py-2 mb-3 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs ${toneClass}">
         <div class="flex flex-wrap items-center gap-2">
           ${titleBadge}
-          <span class="font-bold text-slate-800">${activeStage ? `${activeStage.shortName}: ${activeStage.status === 'OVERDUE' ? `+${activeStage.overdueDays}d late` : `${activeStage.daysRemaining}d left`}` : (isOrderCompleted ? `Delivered ${order.deliveryActualDate}` : 'Completed')}</span>
+          <span class="font-bold text-slate-800">${order.isPartialDispatch && !isOrderCompleted ? `Sample/Partial ${delQty.toLocaleString()} m (${order.deliveryActualDate}) • Balance ${remQty.toLocaleString()} m${activeStage ? ` • Next: ${activeStage.shortName}${activeStage.status === 'OVERDUE' ? ` (+${activeStage.overdueDays}d late)` : ` (${activeStage.daysRemaining}d left)`}` : ''}` : (activeStage ? `${activeStage.shortName}: ${activeStage.status === 'OVERDUE' ? `+${activeStage.overdueDays}d late` : `${activeStage.daysRemaining}d left`}` : (isOrderCompleted ? `Delivered ${order.deliveryActualDate}` : 'Completed'))}</span>
           <span class="text-slate-400">•</span>
           <span class="text-slate-600">${order.overdueAddedDays > 0 ? `+${order.overdueAddedDays}d overdue` : (order.earlyRemainingDays > 0 ? `-${order.earlyRemainingDays}d saved` : 'On pace')}</span>
         </div>
@@ -744,7 +767,7 @@ const OrderPage = {
       let cardRing = 'border-slate-200 bg-white';
       let deltaTag = '';
 
-      if (stg.actualDateRaw) {
+      if (stg.actualDateRaw && !stg.isPartialDispatch) {
         if (stg.stageExcessDays > 0) {
           cardRing = 'border-rose-200 bg-rose-50/25';
           deltaTag = `<span class="text-[10px] font-extrabold text-rose-600">+${stg.stageExcessDays}d</span>`;
@@ -788,7 +811,7 @@ const OrderPage = {
                 ${isActive ? '<span class="px-1.5 py-0 rounded bg-indigo-600 text-white text-[9px] font-extrabold uppercase">NOW</span>' : ''}
                 ${deltaTag}
               </div>
-              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.status}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.isPartialDispatch ? `PARTIAL (${stg.dcProgressPct || 0}%)` : stg.status}</span>
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-3 text-[10.5px] text-slate-500">
               <span>Plan: <strong class="text-slate-700">${stg.planDate}</strong> (${stg.stagePlanDays}d)</span>
@@ -903,19 +926,24 @@ const OrderPage = {
     if (!content) return;
 
     const mode = this.viewMode || 'tracking';
-    const isOrderCompleted = !!order.deliveryActualDateRaw || ['EARLY', 'ON TIME', 'DELAYED'].includes(order.orderStatus);
+    const ordQty = Number(order.orderQty) || 0;
+    const delQty = Number(order.deliveredQty) || 0;
+    const remQty = Math.max(0, Number((ordQty - delQty).toFixed(2)));
+    const delPct = ordQty > 0 ? Math.min(100, Math.round((delQty / ordQty) * 100)) : 0;
+
+    const isOrderCompleted = !order.isPartialDispatch && ['EARLY', 'ON TIME', 'DELAYED'].includes(order.orderStatus);
     const trackedStages = order.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
-    const doneStages = trackedStages.filter(s => !!s.actualDateRaw);
+    const doneStages = trackedStages.filter(s => !!s.actualDateRaw && !s.isPartialDispatch);
     const bypassedCount = order.stages.filter(s => s.isBypassed).length;
 
     let lastDoneIdx = -1;
     order.stages.forEach((s, idx) => {
-      if (s.actualDateRaw) lastDoneIdx = idx;
+      if (s.actualDateRaw && !s.isPartialDispatch) lastDoneIdx = idx;
     });
 
     const activeStage = isOrderCompleted
       ? null
-      : (order.stages.find((s, idx) => idx > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !s.actualDateRaw) || null);
+      : (order.stages.find((s, idx) => (order.isPartialDispatch || idx > lastDoneIdx) && !s.isNotApplicable && !s.isBypassed && (!s.actualDateRaw || s.isPartialDispatch)) || null);
     const pctStagesDone = isOrderCompleted
       ? 100
       : (trackedStages.length > 0 ? Math.round((doneStages.length / trackedStages.length) * 100) : 0);
@@ -924,7 +952,13 @@ const OrderPage = {
     const worstStage = delayedStages.length > 0 ? delayedStages[0] : null;
 
     let overallBadge = '';
-    if (order.orderStatus === 'EARLY') overallBadge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-early">EARLY COMPLETED</span>';
+    if (order.isPartialDispatch && !isOrderCompleted) {
+      const pCls = order.orderStatus === 'OVERDUE' ? 'badge-overdue' : 'badge-pending';
+      overallBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${pCls}">PARTIAL DISPATCH (${delPct}%)</span>`;
+      if (order.orderStatus === 'OVERDUE') {
+        overallBadge += ` <span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-overdue">OVERDUE (+${order.orderDelayDays}d)</span>`;
+      }
+    } else if (order.orderStatus === 'EARLY') overallBadge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-early">EARLY COMPLETED</span>';
     else if (order.orderStatus === 'ON TIME') overallBadge = '<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-ontime">ON TIME</span>';
     else if (order.orderStatus === 'DELAYED') overallBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-delayed">DELAYED (+${order.orderDelayDays}d)</span>`;
     else if (order.orderStatus === 'OVERDUE') overallBadge = `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold badge-overdue">OVERDUE (+${order.orderDelayDays}d)</span>`;
@@ -936,10 +970,10 @@ const OrderPage = {
     if (order.orderDelayDays > 0) {
       schedStatusText = `+${order.orderDelayDays}d Excess`;
       schedStatusColor = 'text-red-400';
-    } else if (order.orderVarianceDays < 0) {
+    } else if (order.orderVarianceDays < 0 && isOrderCompleted) {
       schedStatusText = `-${Math.abs(order.orderVarianceDays)}d Early`;
       schedStatusColor = 'text-emerald-400';
-    } else if (!order.deliveryActualDateRaw) {
+    } else if (!isOrderCompleted) {
       if (order.isAtRisk && order.riskDelayDays > 0) {
         schedStatusText = `At Risk (+${order.riskDelayDays}d lag)`;
         schedStatusColor = 'text-amber-300';
@@ -949,11 +983,6 @@ const OrderPage = {
         schedStatusColor = 'text-emerald-300';
       }
     }
-
-    const ordQty = Number(order.orderQty) || 0;
-    const delQty = Number(order.deliveredQty) || 0;
-    const remQty = Math.max(0, Number((ordQty - delQty).toFixed(2)));
-    const delPct = ordQty > 0 ? Math.min(100, Math.round((delQty / ordQty) * 100)) : 0;
 
     // Connected Horizontal Pipeline Stepper
     const pipelineStepperHtml = order.stages.map((stg, idx) => {
@@ -967,10 +996,11 @@ const OrderPage = {
       let shortStat = 'Queued';
       if (stg.isNotApplicable) shortStat = 'N/A';
       else if (stg.isBypassed) shortStat = 'Skipped';
+      else if (stg.isPartialDispatch) shortStat = stg.status === 'OVERDUE' ? `+${stg.overdueDays}d` : `Part ${stg.dcProgressPct || 0}%`;
       else if (stg.stageExcessDays > 0) shortStat = `+${stg.stageExcessDays}d`;
       else if (stg.stageEarlyDays > 0) shortStat = `-${stg.stageEarlyDays}d`;
       else if (stg.actualDateRaw) shortStat = '0d';
-      else if (isActive) shortStat = `${stg.daysRemaining}d left`;
+      else if (isActive) shortStat = stg.status === 'OVERDUE' ? `+${stg.overdueDays}d` : `${stg.daysRemaining}d left`;
 
       return `
         <div onclick="OrderPage.focusStage('${stg.stageId}')" role="button" tabindex="0" class="h-full min-h-[76px] text-left relative rounded-lg border p-2 flex flex-col justify-between transition-all cursor-pointer hover:shadow-xs ${meta.stepBg} ${activeRing}" title="${stg.stageName} (${stg.stagePlanDays}d)">
@@ -1117,7 +1147,7 @@ const OrderPage = {
             <td class="px-3 py-2.5">${qtyHtml}</td>
             <td class="px-3 py-2.5 text-right whitespace-nowrap text-xs">${balHtml}</td>
             <td class="px-3 py-2.5 text-center whitespace-nowrap">
-              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.status}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.isPartialDispatch ? `PARTIAL (${stg.dcProgressPct || 0}%)` : stg.status}</span>
             </td>
           </tr>
         `;
@@ -1138,7 +1168,7 @@ const OrderPage = {
           <div class="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5 text-xs ${this.focusedStageId === stg.stageId ? 'bg-slate-50 shadow-sm' : ''}">
             <div class="flex items-center justify-between gap-2">
               <span class="font-extrabold text-slate-900">${idx + 1}. ${stg.shortName}</span>
-              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.status}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-extrabold ${meta.badgeClass}">${stg.isPartialDispatch ? `PARTIAL (${stg.dcProgressPct || 0}%)` : stg.status}</span>
             </div>
             <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
               <div>Plan: <strong class="text-slate-800">${stg.planDate}</strong> (${stg.stagePlanDays}d)</div>
@@ -1402,13 +1432,14 @@ const OrderPage = {
       pctStagesDone,
       remQty,
       ordQty,
-      delQty
+      delQty,
+      delPct
     });
 
     const stageRingSvg = this.buildRingSvg(pctStagesDone, pctStagesDone >= 100 ? '#10b981' : '#4f46e5', `${pctStagesDone}%`);
     const dispatchRingSvg = this.buildRingSvg(delPct, delPct >= 100 ? '#10b981' : '#0284c7', `${delPct}%`);
 
-    const sharedTags = (typeof SharedFilters !== 'undefined') ? SharedFilters.activeTags(SharedFilters.load()) : [];
+    const sharedTags = (typeof SharedFilters !== 'undefined' && SharedFilters.hasSaved()) ? SharedFilters.activeTags(SharedFilters.load()) : [];
     const staticFilterBarHtml = sharedTags.length > 0
       ? `<div class="no-print lg:sticky lg:top-[56px] lg:z-20 mb-2.5 bg-white/95 backdrop-blur border border-slate-200 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shadow-2xs">
            <div class="flex flex-wrap items-center gap-1.5">

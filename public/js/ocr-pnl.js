@@ -6,6 +6,7 @@ const OcrPnl = {
   viewMode: 'orders',       // 'orders' | 'buyer' | 'merch' | 'monthly'
   basis: 'des',             // 'des' (per Dispatched Mtr) | 'ord' (per Ordered Mtr)
   chartGroup: 'buyers',     // 'buyers' | 'merch' | 'divisions' | 'monthly'
+  orderScope: 'ALL',        // 'ALL' | 'REAL_BUYER' | 'BULK_ONLY' | 'NON_BUYER'
   resultFilter: 'ALL',
   page: 1,
   totalPages: 1,
@@ -85,8 +86,8 @@ const OcrPnl = {
 
     // Instant client paint from sessionStorage SWR cache if available
     try {
-      const cached = sessionStorage.getItem('ocr_pnl_last');
-      if (cached && !q && this.resultFilter === 'ALL') {
+      const cached = sessionStorage.getItem('ocr_pnl_last_v4');
+      if (cached && !q && this.resultFilter === 'ALL' && this.orderScope === 'ALL') {
         const parsed = JSON.parse(cached);
         if (parsed && parsed.success && parsed.kpis) {
           this.renderAll(parsed);
@@ -128,6 +129,13 @@ const OcrPnl = {
         : 'px-2 py-0.5 rounded text-slate-600 cursor-pointer';
     });
     if (this.lastData) this.renderPnlChart(this.lastData.charts || {});
+  },
+
+  setOrderScope(scope) {
+    this.orderScope = ['ALL', 'REAL_BUYER', 'BULK_ONLY', 'NON_BUYER'].includes(scope) ? scope : 'ALL';
+    this.selectedDesign = null;
+    this.selectedSummary = null;
+    this.loadReport(1, false);
   },
 
   setResultFilter(rf) {
@@ -189,6 +197,7 @@ const OcrPnl = {
     document.getElementById('ocr-to-date').value = '';
     document.getElementById('ocr-min-spend').value = '';
     document.getElementById('ocr-sort').value = 'loss_asc';
+    this.orderScope = 'ALL';
     this.resultFilter = 'ALL';
     this.loadReport(1, false);
   },
@@ -208,6 +217,7 @@ const OcrPnl = {
   buildParams(page = 1, force = false, limitOverride = null) {
     const qs = new URLSearchParams({
       viewMode: this.viewMode,
+      orderScope: this.orderScope || 'ALL',
       resultFilter: document.getElementById('ocr-filter-result').value || 'ALL',
       ostStatus: document.getElementById('ocr-filter-status').value || 'ALL',
       division: document.getElementById('ocr-filter-div').value || 'ALL',
@@ -246,8 +256,8 @@ const OcrPnl = {
       this.totalPages = json.totalPages || 1;
       this.rows = json.rows || [];
 
-      if (page === 1 && !force && !(document.getElementById('ocr-search').value || '').trim() && json.viewMode === 'orders') {
-        try { sessionStorage.setItem('ocr_pnl_last', JSON.stringify(json)); } catch {}
+      if (page === 1 && !force && !(document.getElementById('ocr-search').value || '').trim() && json.viewMode === 'orders' && json.orderScope === 'ALL') {
+        try { sessionStorage.setItem('ocr_pnl_last_v4', JSON.stringify(json)); } catch {}
       }
       this.renderAll(json);
     } catch (err) {
@@ -269,12 +279,12 @@ const OcrPnl = {
         list.map(v => `<option value="${this.esc(v)}">${this.esc(v)}</option>`).join('');
       if (list.includes(prev)) el.value = prev;
     };
-    fill('ocr-filter-div', 'All Div', opts.divisions);
-    fill('ocr-filter-year', 'All Years', opts.years);
-    fill('ocr-filter-ordtype', 'All Ord Types', opts.orderTypes);
-    fill('ocr-filter-fabric', 'All Fabrics', opts.fabricTypes);
-    fill('ocr-filter-buyer', 'All Buyers', opts.buyers);
-    fill('ocr-filter-merch', 'All Merch', opts.merchandisers);
+    fill('ocr-filter-div', 'Div', opts.divisions);
+    fill('ocr-filter-year', 'Years', opts.years);
+    fill('ocr-filter-ordtype', 'Ord Type', opts.orderTypes);
+    fill('ocr-filter-fabric', 'Fabric', opts.fabricTypes);
+    fill('ocr-filter-buyer', 'Buyers', opts.buyers);
+    fill('ocr-filter-merch', 'Merch', opts.merchandisers);
     this.optionsPopulated = true;
   },
 
@@ -283,6 +293,7 @@ const OcrPnl = {
     this.populateDesignDatalist(data.rows || []);
     this.renderKpis(this.selectedSummary ? this.buildSingleDesignKpis(this.selectedSummary) : (data.kpis || {}), data);
     this.renderScopeBadge(data);
+    this.renderScopeTabs(data.scopeCounts || {});
     this.renderResultPills(data.pillCounts || {});
     this.renderExpenseChart(data.expenseBreakdown || [], data.kpis || {});
     this.renderPnlChart(data.charts || {});
@@ -308,33 +319,45 @@ const OcrPnl = {
     const sales = Number(s.salesValue) || 0;
     const desMtr = Number(s.desMtr) || 0;
     const orMtr = Number(s.orMtr) || 0;
-    const gross = (Number(s.expen) || 0) + (Number(s.trfInAmt) || 0) + (Number(s.salesOtherChgAmt) || 0);
-    const less = (Number(s.ynRtnAmt) || 0) + (Number(s.debtAmt) || 0) + (Number(s.trfOutAmt) || 0);
+    const gross = Number(s.adjGrossExpen ?? ((Number(s.expen) || 0) + (Number(s.trfInAmt) || 0) + (Number(s.salesOtherChgAmt) || 0))) || 0;
+    const less = Number(s.totalLess ?? ((Number(s.ynRtnAmt) || 0) + (Number(s.debtAmt) || 0) + (Number(s.trfOutAmt) || 0))) || 0;
     const isDesp = desMtr > 0.01;
-    const isProfit = pnl > 0.01;
-    const isLoss = isDesp && pnl < -0.01;
-    const isPending = !isDesp && sales <= 0.01 && spend > 0.01;
-    const marginPct = sales > 0.01 ? (pnl / sales) * 100 : (spend > 0.01 ? -100 : 0);
+    const hasSales = sales > 0.01;
+    const st = (!hasSales && Math.abs(spend) <= 0.01)
+      ? 'ZERO'
+      : (!isDesp && !hasSales && spend > 0.01)
+        ? 'PENDING_SALES'
+        : (!hasSales && spend < -0.01)
+          ? 'CREDIT_ONLY'
+          : (pnl > 0.01 ? 'PROFIT' : (pnl < -0.01 ? 'LOSS' : 'BREAKEVEN'));
+    const marginPct = hasSales ? (pnl / sales) * 100 : (spend > 0.01 ? -100 : (spend < -0.01 ? 100 : 0));
     return {
       totalOrders: 1,
       dispatchedOrders: isDesp ? 1 : 0,
-      profitOrders: isProfit ? 1 : 0,
-      lossOrders: isLoss ? 1 : 0,
-      pendingSalesOrders: isPending ? 1 : 0,
+      profitOrders: st === 'PROFIT' ? 1 : 0,
+      lossOrders: st === 'LOSS' ? 1 : 0,
+      breakevenOrders: st === 'BREAKEVEN' ? 1 : 0,
+      pendingSalesOrders: st === 'PENDING_SALES' ? 1 : 0,
+      creditOnlyOrders: st === 'CREDIT_ONLY' ? 1 : 0,
+      zeroOrders: st === 'ZERO' ? 1 : 0,
       orMtr,
       desMtr,
       ordAmt: Number(s.ordAmt) || 0,
       salesValue: sales,
       expen: gross,
+      totalLess: less,
       netExpen: spend,
       profitLoss: pnl,
       realizedSales: isDesp ? sales : 0,
       realizedPnl: isDesp ? pnl : 0,
-      ynRtnAmt: less,
-      debtAmt: 0,
-      totalProfitAmt: isProfit ? pnl : 0,
-      totalLossRealizedAmt: isLoss ? pnl : 0,
-      totalPendingSpendAmt: isPending ? spend : 0,
+      ynRtnAmt: Number(s.ynRtnAmt) || 0,
+      debtAmt: Number(s.debtAmt) || 0,
+      trfOutAmt: Number(s.trfOutAmt) || 0,
+      totalProfitAmt: st === 'PROFIT' ? pnl : 0,
+      totalLossRealizedAmt: st === 'LOSS' ? pnl : 0,
+      totalPendingSpendAmt: st === 'PENDING_SALES' ? spend : 0,
+      totalCreditOnlyAmt: st === 'CREDIT_ONLY' ? spend : 0,
+      totalCreditOnlyPnlAmt: st === 'CREDIT_ONLY' ? pnl : 0,
       marginPct,
       realizedMarginPct: isDesp ? marginPct : 0,
       avgCostPerDesMtr: isDesp ? spend / desMtr : 0,
@@ -373,7 +396,8 @@ const OcrPnl = {
 
     document.getElementById('kpi-ocr-cost-mtr').textContent = `${this.fmtRate(costMtr)} /${isDes ? 'des' : 'ord'} m`;
     document.getElementById('kpi-ocr-spend').textContent = this.fmtMoney(k.netExpen);
-    document.getElementById('kpi-ocr-spend-sub').textContent = `Gross: ${this.fmtMoney(k.expen)} • Ret/DN/TrfOut: ${this.fmtMoney((k.ynRtnAmt || 0) + (k.debtAmt || 0) + (k.trfOutAmt || 0))}`;
+    const totalLessVal = k.totalLess ?? ((k.ynRtnAmt || 0) + (k.debtAmt || 0) + (k.trfOutAmt || 0));
+    document.getElementById('kpi-ocr-spend-sub').textContent = `Gross: ${this.fmtMoney(k.expen)} • Ret/DN/TrfOut: ${this.fmtMoney(totalLessVal)}`;
 
     const pnlEl = document.getElementById('kpi-ocr-pnl');
     const pnlCard = document.getElementById('kpi-ocr-pnl-card');
@@ -389,22 +413,41 @@ const OcrPnl = {
     document.getElementById('kpi-ocr-profit-cnt').textContent = `${this.fmtNum(k.profitOrders)} ord`;
     document.getElementById('kpi-ocr-profit-amt').textContent = this.fmtMoney(k.totalProfitAmt);
     const pctProfit = k.dispatchedOrders > 0 ? ((k.profitOrders / k.dispatchedOrders) * 100).toFixed(0) : 0;
-    document.getElementById('kpi-ocr-profit-sub').textContent = `${pctProfit}% of dispatched orders`;
+    document.getElementById('kpi-ocr-profit-sub').textContent = `${pctProfit}% of dispatched${k.breakevenOrders > 0 ? ` • Even: ${this.fmtNum(k.breakevenOrders)}` : ''}`;
 
     document.getElementById('kpi-ocr-loss-cnt').textContent = `${this.fmtNum(k.lossOrders)} ord`;
     document.getElementById('kpi-ocr-loss-amt').textContent = this.fmtMoney(k.totalLossRealizedAmt);
-    document.getElementById('kpi-ocr-loss-sub').textContent = `Pending sales: ${this.fmtNum(k.pendingSalesOrders)} ord (${this.fmtMoney(k.totalPendingSpendAmt)} spent)`;
+    const creditNote = k.creditOnlyOrders > 0 ? ` • TrfOut Credit: ${this.fmtNum(k.creditOnlyOrders)} (+${this.fmtMoney(k.totalCreditOnlyPnlAmt)})` : '';
+    document.getElementById('kpi-ocr-loss-sub').textContent = `No Sales Yet: ${this.fmtNum(k.pendingSalesOrders)} (${this.fmtMoney(k.totalPendingSpendAmt)})${creditNote}`;
+  },
+
+  renderScopeTabs(sc = {}) {
+    const el = document.getElementById('ocr-scope-tabs');
+    if (!el) return;
+    const cur = this.orderScope || 'ALL';
+    const defs = [
+      ['ALL', 'All Orders', sc.ALL, 'bg-slate-900 text-white border border-slate-900', 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'],
+      ['REAL_BUYER', 'Real Buyer Orders', sc.REAL_BUYER, 'bg-indigo-700 text-white border border-indigo-700', 'bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100'],
+      ['BULK_ONLY', 'Bulk Orders Only', sc.BULK_ONLY, 'bg-emerald-700 text-white border border-emerald-700', 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'],
+      ['NON_BUYER', 'Sample / Mgmt / Internal', sc.NON_BUYER, 'bg-amber-700 text-white border border-amber-700', 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100']
+    ];
+    el.innerHTML = defs.map(([key, lbl, cnt, actCls, idleCls]) => `
+      <button type="button" data-ocr-scope="${key}" onclick="OcrPnl.setOrderScope('${key}')"
+        class="px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${cur === key ? actCls : idleCls}">
+        ${lbl}${cnt !== undefined ? ` (${this.fmtNum(cnt)})` : ''}
+      </button>`).join('');
   },
 
   renderResultPills(c) {
     const cur = document.getElementById('ocr-filter-result').value || 'ALL';
     const defs = [
-      ['ALL', 'All Orders', c.ALL, 'bg-slate-900 text-white', 'bg-slate-100 text-slate-700 hover:bg-slate-200'],
+      ['ALL', 'All Results', c.ALL, 'bg-slate-900 text-white', 'bg-slate-100 text-slate-700 hover:bg-slate-200'],
       ['PROFIT', 'Profit', c.PROFIT, 'bg-emerald-700 text-white', 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'],
       ['LOSS_REALIZED', 'True Loss (Desp)', c.LOSS_REALIZED, 'bg-rose-700 text-white', 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'],
       ['HEAVY_LOSS', 'Heavy Loss ≤−10%', c.HEAVY_LOSS, 'bg-red-800 text-white', 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'],
       ['HIGH_MARGIN', 'High Margin ≥20%', c.HIGH_MARGIN, 'bg-teal-700 text-white', 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'],
-      ['PENDING_SALES', 'Pending Sales (0 Desp)', c.PENDING_SALES, 'bg-amber-600 text-white', 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'],
+      ['PENDING_SALES', 'No Sales Yet (0 Desp)', c.PENDING_SALES, 'bg-amber-600 text-white', 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'],
+      ['CREDIT_ONLY', 'Trf Out Credit', c.CREDIT_ONLY, 'bg-cyan-700 text-white', 'bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100'],
       ['DISPATCHED', 'Dispatched', c.DISPATCHED, 'bg-indigo-700 text-white', 'bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100'],
       ['TRF_IN', '← Grey Trf In', c.TRF_IN, 'bg-fuchsia-700 text-white', 'bg-fuchsia-50 text-fuchsia-800 border border-fuchsia-200 hover:bg-fuchsia-100'],
       ['TRF_OUT', '→ Grey Trf Out', c.TRF_OUT, 'bg-purple-700 text-white', 'bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100'],
@@ -563,10 +606,15 @@ const OcrPnl = {
 
   resultBadge(r) {
     if (r.resultStatus === 'PROFIT') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10.5px] font-bold">Profit</span>`;
-    if (r.resultStatus === 'LOSS') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] font-bold">Loss</span>`;
-    if (r.resultStatus === 'PENDING_SALES') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold">Pending</span>`;
-    if (r.resultStatus === 'BREAKEVEN') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10.5px] font-bold">Even</span>`;
-    return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10.5px] font-bold">Zero</span>`;
+    if (r.resultStatus === 'LOSS') {
+      const noSalesTag = r.salesValue <= 0.01 ? ` • 0 Sales` : '';
+      const tip = r.salesValue <= 0.01 ? `Dispatched ${this.fmtM(r.desMtr)}, but ₹0 sales invoice in ERP (all spend shows as loss)` : 'Dispatched & invoiced sales < Net Spend';
+      return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10.5px] font-bold" data-tip="${this.esc(tip)}">Loss${noSalesTag}</span>`;
+    }
+    if (r.resultStatus === 'PENDING_SALES') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold" data-tip="Spend booked, 0 m dispatched / billed in ERP yet">No Sales Yet</span>`;
+    if (r.resultStatus === 'CREDIT_ONLY') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-cyan-50 text-cyan-800 border border-cyan-200 text-[10.5px] font-bold" data-tip="0 sales; net credit from Cloth Transfer Out / Returns">Trf Out Credit</span>`;
+    if (r.resultStatus === 'BREAKEVEN') return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10.5px] font-bold">Even (₹0)</span>`;
+    return `<span class="inline-flex px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10.5px] font-bold">No Activity</span>`;
   },
 
   fabricBadge(ft) {
@@ -600,7 +648,7 @@ const OcrPnl = {
     if (data.viewMode !== 'orders') {
       const labelTitle = data.viewMode === 'buyer' ? 'Buyer' : (data.viewMode === 'merch' ? 'Merchandiser' : 'Month');
       if (colgroup) {
-        const gw = ['17%', '5.5%', '8.5%', '8.5%', '7%', '6.5%', '7.5%', '8%', '8.5%', '8.5%', '8.5%', '6%'];
+        const gw = ['15%', '5%', '8%', '8%', '6.8%', '6.5%', '7%', '7.5%', '6.2%', '8%', '8%', '8%', '6%'];
         colgroup.innerHTML = gw.map(w => `<col style="width:${w}">`).join('');
       }
       thead.innerHTML = `
@@ -612,19 +660,22 @@ const OcrPnl = {
           <th class="text-right">Grey Yarn</th>
           <th class="text-right">Dyeing</th>
           <th class="text-right" data-tip="Sizing + Weaving">Size+Wve</th>
-          <th class="text-right" data-tip="Washing + Cloth Purchase + Other Expenses">Wash/Pur+</th>
+          <th class="text-right" data-tip="Washing + Cloth Purchase + Cloth Transfer In + Sales Charges + Other Expenses">Wash/Pur+</th>
+          <th class="text-right" data-tip="Less: Yarn Return + Debit Note + Cloth Transfer Out">Less</th>
           <th class="text-right">Net Spend</th>
           <th class="text-right">Sales</th>
           <th class="text-right">P&amp;L</th>
           <th class="text-right">Margin</th>
         </tr>`;
       if (!data.rows || data.rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400">No matching groups.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-slate-400">No matching groups.</td></tr>`;
         return;
       }
       tbody.innerHTML = data.rows.map(g => {
         const isPos = g.profitLoss >= 0;
         const costPm = isDes ? g.costPerDesMtr : g.costPerOrdMtr;
+        const washPurPlus = (g.washingAmt || 0) + (g.clothPurOnlyAmt || 0) + (g.trfInAmt || 0) + (g.salesOtherChgAmt || 0) + (g.othAmt || 0);
+        const lessAmt = g.totalLess ?? ((g.ynRtnAmt || 0) + (g.debtAmt || 0) + (g.trfOutAmt || 0));
         const clickAttr = data.viewMode === 'buyer'
           ? `onclick="OcrPnl.filterByBuyer('${this.esc(g.key).replace(/'/g, "\\'")}')"`
           : (data.viewMode === 'merch' ? `onclick="OcrPnl.filterByMerch('${this.esc(g.key).replace(/'/g, "\\'")}')"` : '');
@@ -642,7 +693,8 @@ const OcrPnl = {
             <td class="text-right tabular-nums whitespace-nowrap font-semibold">${this.fmtMoney(g.gryYnAmt)}</td>
             <td class="text-right tabular-nums whitespace-nowrap font-semibold">${this.fmtMoney(g.dyeingAmt)}</td>
             <td class="text-right tabular-nums whitespace-nowrap font-semibold">${this.fmtMoney(g.sizingAmt + g.weavingAmt)}</td>
-            <td class="text-right tabular-nums whitespace-nowrap font-semibold">${this.fmtMoney(g.washingAmt + g.clothPurOnlyAmt + g.othAmt)}</td>
+            <td class="text-right tabular-nums whitespace-nowrap font-semibold">${this.fmtMoney(washPurPlus)}</td>
+            <td class="text-right tabular-nums whitespace-nowrap ${lessAmt > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">${lessAmt > 0 ? `−${this.fmtMoney(lessAmt)}` : '—'}</td>
             <td class="text-right tabular-nums whitespace-nowrap bg-amber-50/30">
               <div class="font-black text-amber-950 ocr-main">${this.fmtMoney(g.netExpen)}</div>
               <div class="ocr-sub text-amber-800 font-semibold">${this.fmtRate(costPm)}/m</div>
@@ -700,13 +752,24 @@ const OcrPnl = {
       const dispPos = dispPnl >= 0;
       const dispSpendPm = denom > 0 ? dispSpend / denom : 0;
       const dispPnlPm = denom > 0 ? dispPnl / denom : 0;
-      const dispMargin = r.salesValue > 0.01 ? r.adjMarginPct : r.marginPct;
+      const dispMargin = r.adjMarginPct;
       const trfInText = r.trfInMtr > 0 ? `← Trf: ${this.fmtM(r.trfInMtr)}${r.trfInRate > 0 ? ` @${this.fmtRate(r.trfInRate)}` : ''}` : '';
       const trfInTip = r.trfInMtr > 0 ? `Cloth Transfer In: ${this.fmtM(r.trfInMtr)}${r.trfInRate > 0 ? ` @ ${this.fmtRate(r.trfInRate)}/m` : ''} = ${this.fmtMoney(r.trfInAmt, false)}${(r.trfInDesigns || []).length ? ` • From ${r.trfInDesigns.join(', ')}` : ''}` : '';
       const trfOutText = r.trfOutMtr > 0 ? `→ Out: ${this.fmtM(r.trfOutMtr)}${r.trfOutRate > 0 ? ` @${this.fmtRate(r.trfOutRate)}` : ''}` : '';
       const trfOutTip = r.trfOutMtr > 0 ? `Cloth Transfer Out: ${this.fmtM(r.trfOutMtr)}${r.trfOutRate > 0 ? ` @ ${this.fmtRate(r.trfOutRate)}/m` : ''} = ${this.fmtMoney(r.trfOutAmt, false)}${(r.trfOutDesigns || []).length ? ` • To ${r.trfOutDesigns.join(', ')}` : ''}` : '';
-      const statusMeta = `${r.ostStatus} • ${r.countryType === 'Export' ? 'Exp' : 'Dom'}`;
-      const statusTip = `${r.ostStatus} • ${r.countryType}${r.orderType && r.orderType !== '-' ? ` • ${r.orderType}` : ''}`;
+      const erpFlag = r.ostStatus === 'Completed' ? 'ERP: Closed' : 'ERP: Open';
+      const statusMeta = `${erpFlag} • ${r.countryType === 'Export' ? 'Exp' : 'Dom'}`;
+      const statusTip = r.ostStatus === 'Completed'
+        ? `ERP Order Close flag (Com=1) — manually closed in ERP; may still have 0 sales. • ${r.countryType}${r.orderType && r.orderType !== '-' ? ` • ${r.orderType}` : ''}`
+        : `ERP Order Open flag (Com=0) • ${r.countryType}${r.orderType && r.orderType !== '-' ? ` • ${r.orderType}` : ''}`;
+      const isLowDesp = r.desMtr > 0.01 && r.orMtr > 0.01 && (r.desMtr / r.orMtr) < 0.1;
+      const despPct = r.orMtr > 0.01 ? ((r.desMtr / r.orMtr) * 100) : 0;
+      const lowDespTip = isLowDesp
+        ? `Only ${despPct.toFixed(2)}% dispatched (${this.fmtM(r.desMtr)} of ${this.fmtM(r.orMtr)}). Full spend ÷ dispatched m looks high (${this.fmtRate(dispSpend / r.desMtr)}/m); per ordered m = ${this.fmtRate(dispSpend / r.orMtr)}/m.`
+        : '';
+      const marginText = r.salesValue > 0.01
+        ? `${dispMargin >= 0 ? '+' : ''}${dispMargin.toFixed(1)}%`
+        : (r.resultStatus === 'CREDIT_ONLY' ? 'Credit' : (dispSpend > 0.01 ? (r.desMtr > 0.01 ? '0 Sales' : 'No Sales') : '—'));
 
       return `
         <tr onclick="OcrPnl.openDetail('${this.esc(r.designNo)}')" class="cursor-pointer hover:bg-indigo-50/40 transition-colors">
@@ -714,6 +777,7 @@ const OcrPnl = {
             <div class="flex items-center gap-1 min-w-0">
               <span class="px-1 rounded bg-slate-100 text-slate-700 text-[9.5px] font-bold shrink-0">${this.esc(r.orgSh)}</span>
               <span class="ocr-main text-slate-900 hover:text-indigo-700 ocr-trunc">${this.esc(r.designNo)}</span>
+              ${r.isInternalBuyer ? `<span class="px-1 rounded bg-slate-200/80 text-slate-700 text-[9px] font-bold shrink-0" data-tip="Internal house order (Dinesh Exports)">Internal</span>` : ''}
             </div>
             <div class="ocr-sub text-slate-700 font-medium ocr-trunc" data-tip="${this.esc(r.buyerName)}">${this.esc(r.buyerName)}</div>
             <div class="ocr-sub text-slate-400 ocr-trunc" data-tip="${this.esc(`${r.merchandiser} • ${r.orderDate}`)}">${this.esc(r.merchandiser)} • ${this.esc(r.orderDate)}</div>
@@ -731,7 +795,7 @@ const OcrPnl = {
           </td>
           <td class="text-right tabular-nums whitespace-nowrap">
             <div class="ocr-main text-slate-800">${this.fmtM(r.orMtr)}</div>
-            <div class="ocr-sub font-bold ${r.desMtr > 0 ? 'text-indigo-700' : 'text-slate-400'}">${this.fmtM(r.desMtr)}</div>
+            <div class="ocr-sub font-bold ${isLowDesp ? 'text-amber-700' : (r.desMtr > 0 ? 'text-indigo-700' : 'text-slate-400')}" ${isLowDesp ? `data-tip="${this.esc(lowDespTip)}"` : ''}>${this.fmtM(r.desMtr)}${isLowDesp ? ` (${despPct < 1 ? despPct.toFixed(2) : despPct.toFixed(1)}%)` : ''}</div>
           </td>
           <td class="text-right tabular-nums whitespace-nowrap">
             <div class="text-slate-800 font-semibold ocr-main">${r.gryYnAmt > 0 ? this.fmtMoney(r.gryYnAmt) : '—'}</div>
@@ -754,7 +818,7 @@ const OcrPnl = {
           </td>
           <td class="text-right tabular-nums whitespace-nowrap bg-amber-50/30">
             <div class="font-black text-amber-950 ocr-main">${this.fmtMoney(dispSpend)}</div>
-            <div class="ocr-sub font-bold text-amber-800">${dispSpendPm > 0 ? `${this.fmtRate(dispSpendPm)}/m` : '—'}</div>
+            <div class="ocr-sub font-bold text-amber-800" ${isLowDesp ? `data-tip="${this.esc(lowDespTip)}"` : ''}>${isDes && isLowDesp ? `ord ${this.fmtRate(dispSpend / r.orMtr)}/m` : (dispSpendPm > 0 ? `${this.fmtRate(dispSpendPm)}/m` : '—')}</div>
           </td>
           <td class="text-right tabular-nums whitespace-nowrap bg-indigo-50/30">
             <div class="font-black text-indigo-950 ocr-main">${r.salesValue > 0 ? this.fmtMoney(r.salesValue) : '—'}</div>
@@ -762,10 +826,10 @@ const OcrPnl = {
           </td>
           <td class="text-right tabular-nums whitespace-nowrap ${dispPos ? 'bg-emerald-50/30' : 'bg-rose-50/30'}">
             <div class="font-black ocr-main ${dispPos ? 'text-emerald-700' : 'text-rose-700'}">${this.fmtMoney(dispPnl)}</div>
-            <div class="ocr-sub font-bold ${dispPos ? 'text-emerald-600' : 'text-rose-600'}">${dispPnlPm !== 0 ? `${this.fmtRate(dispPnlPm)}/m` : '—'}</div>
+            <div class="ocr-sub font-bold ${dispPos ? 'text-emerald-600' : 'text-rose-600'}" ${isLowDesp ? `data-tip="${this.esc(lowDespTip)}"` : ''}>${isDes && isLowDesp ? `ord ${this.fmtRate(dispPnl / r.orMtr)}/m` : (dispPnlPm !== 0 ? `${this.fmtRate(dispPnlPm)}/m` : '—')}</div>
           </td>
           <td class="text-right font-black tabular-nums whitespace-nowrap ocr-main ${dispPos ? 'text-emerald-700' : 'text-rose-700'}">
-            ${r.salesValue > 0 ? `${dispMargin >= 0 ? '+' : ''}${dispMargin.toFixed(1)}%` : (dispSpend > 0 ? 'Pend' : '—')}
+            ${marginText}
           </td>
         </tr>`;
     }).join('');
@@ -823,9 +887,14 @@ const OcrPnl = {
       const grossInclTrf = s ? (s.expen + (s.trfInAmt || 0) + salesChgAmt) : 0;
       const netSpendFinal = s ? s.adjNetExpen : 0;
       const pnlFinal = s ? s.adjProfitLoss : 0;
-      const marginFinal = s ? (s.salesValue > 0.01 ? s.adjMarginPct : s.marginPct) : 0;
+      const marginFinal = s ? s.adjMarginPct : 0;
       const estOrdPnlFinal = s ? (s.ordAmt - netSpendFinal) : 0;
       const totalLess = s ? ((s.ynRtnAmt || 0) + (s.debtAmt || 0) + (s.trfOutAmt || 0)) : 0;
+
+      const exclOthAmt = s ? (s.excludedOthFabricAmt || 0) : 0;
+      const exclOthNote = exclOthAmt > 0
+        ? `Excluded ${this.fmtMoney(exclOthAmt, false)} manual Grey Stock / FABRIC COST (Cloth Transfer used instead)`
+        : '';
 
       const heads = s ? [
         ['Grey Yarn (Yarn_Delivery)', s.gryYnAmt, '#0891b2', ''],
@@ -837,7 +906,7 @@ const OcrPnl = {
         ['DL Bulk Dev (DLBulkDevelopment_Entry)', s.dlBulkAmt, '#10b981', ''],
         ['Washing / Process (Washing_Bill)', s.washingAmt, '#ea580c', ''],
         ['Sales Other Charges (GRA)', salesChgAmt, '#0284c7', salesChgNote],
-        ['Other Expenses (OtherGeneral_IBPO)', s.othAmt, '#64748b', '']
+        ['Other Expenses (OtherGeneral_IBPO)', s.othAmt, '#64748b', exclOthNote]
       ] : [];
 
       const grossRows = heads.map(([lbl, amt, color, subNote]) => {
@@ -846,9 +915,10 @@ const OcrPnl = {
         const pOrd = s.orMtr > 0 ? amt / s.orMtr : 0;
         const isTrfHighlight = lbl === 'Cloth Transfer' && amt > 0;
         const isChgHighlight = lbl === 'Sales Other Charges (GRA)' && amt > 0;
+        const isExclNote = lbl === 'Other Expenses (OtherGeneral_IBPO)' && Boolean(subNote);
         const rowBg = isTrfHighlight ? 'bg-fuchsia-50/60' : (isChgHighlight ? 'bg-sky-50/60' : '');
         const labelCls = isTrfHighlight ? 'text-fuchsia-950 font-bold' : (isChgHighlight ? 'text-sky-950 font-bold' : 'text-slate-800');
-        const noteCls = isChgHighlight ? 'text-sky-700' : 'text-fuchsia-700';
+        const noteCls = isChgHighlight ? 'text-sky-700' : (isExclNote ? 'text-amber-700' : 'text-fuchsia-700');
         return `
           <tr class="${rowBg}">
             <td class="px-2.5 py-1.5 font-semibold ${labelCls}">
@@ -1049,20 +1119,22 @@ const OcrPnl = {
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       let headers, lines;
       if (this.viewMode === 'orders') {
-        headers = ['DesignNo', 'Division', 'OrderDate', 'Buyer', 'Merchandiser', 'Status', 'Market', 'OrderType', 'FabricType', 'OrdMtr', 'DespMtr', 'OrderRate', 'OrdAmt', 'SalesValue', 'GreyYarn', 'ClothPurchase', 'Dyeing', 'Sizing', 'Weaving', 'Washing', 'OtherExp', 'GrossExpen', 'YarnReturn', 'DebitNote', 'NetSpend', 'ProfitLoss', 'CostPerDesMtr', 'CostPerOrdMtr', 'SalesPerDesMtr', 'MarginPct', 'Result'];
+        headers = ['DesignNo', 'Division', 'OrderDate', 'Buyer', 'Merchandiser', 'Status', 'Market', 'OrderType', 'FabricType', 'OrdMtr', 'DespMtr', 'OrderRate', 'OrdAmt', 'SalesValue', 'GreyYarn', 'ClothPurchase', 'TrfInMtr', 'ClothTransferIn', 'Dyeing', 'Sizing', 'Weaving', 'Washing', 'SalesOtherCharges', 'OtherExp', 'GrossSpendAdj', 'YarnReturn', 'DebitNote', 'TrfOutMtr', 'ClothTransferOut', 'TotalLess', 'NetSpendAdj', 'ProfitLossAdj', 'CostPerDesMtrAdj', 'CostPerOrdMtrAdj', 'SalesPerDesMtr', 'MarginPctAdj', 'ResultAdj', 'ErpNetSpend', 'ErpProfitLoss', 'ErpResult'];
         lines = [headers.map(esc).join(',')];
         json.rows.forEach(r => lines.push([
           r.designNo, r.orgSh, r.orderDate, r.buyerName, r.merchandiser, r.ostStatus, r.countryType, r.orderType, r.fabricType,
-          r.orMtr, r.desMtr, r.rate, r.ordAmt, r.salesValue, r.gryYnAmt, r.clothPurOnlyAmt, r.dyeingAmt, r.sizingAmt, r.weavingAmt,
-          r.washingAmt, r.othAmt, r.expen, r.ynRtnAmt, r.debtAmt, r.netExpen, r.profitLoss, r.costPerDesMtr, r.costPerOrdMtr,
-          r.salesPerDesMtr, r.marginPct, r.resultStatus
+          r.orMtr, r.desMtr, r.rate, r.ordAmt, r.salesValue, r.gryYnAmt, r.clothPurOnlyAmt, r.trfInMtr, r.trfInAmt, r.dyeingAmt, r.sizingAmt, r.weavingAmt,
+          r.washingAmt, r.salesOtherChgAmt, r.othAmt, r.adjGrossExpen, r.ynRtnAmt, r.debtAmt, r.trfOutMtr, r.trfOutAmt, r.totalLess,
+          r.adjNetExpen, r.adjProfitLoss, r.adjCostPerDesMtr, r.adjCostPerOrdMtr, r.salesPerDesMtr, r.adjMarginPct, r.resultStatus,
+          r.netExpen, r.profitLoss, r.erpResultStatus
         ].map(esc).join(',')));
       } else {
-        headers = ['Group', 'Orders', 'ProfitOrders', 'LossOrders', 'PendingOrders', 'OrdMtr', 'DespMtr', 'GreyYarn', 'Dyeing', 'Sizing', 'Weaving', 'Washing', 'ClothPurchase', 'OtherExp', 'NetSpend', 'SalesValue', 'ProfitLoss', 'CostPerDesMtr', 'SalesPerDesMtr', 'MarginPct'];
+        headers = ['Group', 'Orders', 'ProfitOrders', 'LossOrders', 'BreakevenOrders', 'PendingOrders', 'CreditOnlyOrders', 'ZeroOrders', 'OrdMtr', 'DespMtr', 'GreyYarn', 'ClothPurchase', 'ClothTransferIn', 'Dyeing', 'Sizing', 'Weaving', 'Washing', 'SalesOtherCharges', 'OtherExp', 'GrossSpendAdj', 'YarnReturn', 'DebitNote', 'ClothTransferOut', 'TotalLess', 'NetSpendAdj', 'SalesValue', 'ProfitLossAdj', 'CostPerDesMtr', 'SalesPerDesMtr', 'MarginPct'];
         lines = [headers.map(esc).join(',')];
         json.rows.forEach(g => lines.push([
-          g.label, g.orders, g.profitOrders, g.lossOrders, g.pendingOrders, g.orMtr, g.desMtr,
-          g.gryYnAmt, g.dyeingAmt, g.sizingAmt, g.weavingAmt, g.washingAmt, g.clothPurOnlyAmt, g.othAmt,
+          g.label, g.orders, g.profitOrders, g.lossOrders, g.breakevenOrders || 0, g.pendingOrders, g.creditOrders || 0, g.zeroOrders || 0,
+          g.orMtr, g.desMtr, g.gryYnAmt, g.clothPurOnlyAmt, g.trfInAmt || 0, g.dyeingAmt, g.sizingAmt, g.weavingAmt,
+          g.washingAmt, g.salesOtherChgAmt || 0, g.othAmt, g.expen, g.ynRtnAmt || 0, g.debtAmt || 0, g.trfOutAmt || 0, g.totalLess || 0,
           g.netExpen, g.salesValue, g.profitLoss, g.costPerDesMtr, g.salesPerDesMtr, g.marginPct
         ].map(esc).join(',')));
       }

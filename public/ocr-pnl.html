@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="/images/logo.png">
   <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <script src="/vendor/chart.umd.min.js?v=4.4.1" defer></script>
-  <link rel="stylesheet" href="/css/style.css?v=3.9">
+  <link rel="stylesheet" href="/css/style.css?v=3.10">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -96,16 +96,16 @@
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
         <div class="bg-white rounded-lg border border-indigo-100 p-2">
-          <div class="font-bold text-slate-900">Gross Expense (Expen)</div>
-          <div class="text-slate-600 mt-0.5">Grey Yarn + Cloth Purchase + Sizing + Weaving (Vendor + DL Bulk) + Washing/Process + Dyeing + Other Expenses</div>
+          <div class="font-bold text-slate-900">Gross Spend (Adjusted)</div>
+          <div class="text-slate-600 mt-0.5">Grey Yarn + Cloth Purchase + Cloth Transfer In + Dyeing + Sizing + Weaving + Washing + Sales Other Charges + Other Expenses</div>
         </div>
         <div class="bg-white rounded-lg border border-indigo-100 p-2">
           <div class="font-bold text-slate-900">Net Spend &amp; Profit / Loss</div>
-          <div class="text-slate-600 mt-0.5">Net Spend = Expen − Yarn Return − Debit Note. Profit / Loss = Sales Value (Des_Value) − Net Spend.</div>
+          <div class="text-slate-600 mt-0.5">Net Spend = Gross Spend − (Yarn Return + Debit Note + Cloth Transfer Out). Profit / Loss = Sales Value − Net Spend.</div>
         </div>
         <div class="bg-white rounded-lg border border-indigo-100 p-2">
-          <div class="font-bold text-slate-900">Note on Running Orders</div>
-          <div class="text-slate-600 mt-0.5">Orders with 0 dispatched mtrs show spend as negative P&amp;L in ERP until invoiced. Use <b>Profit</b> / <b>True Loss</b> pills for realized P&amp;L.</div>
+          <div class="font-bold text-slate-900">Exact Order Classification</div>
+          <div class="text-slate-600 mt-0.5">Every card, pill, group view &amp; CSV uses Adjusted values: Profit, True Loss (Dispatched), Even, Pending Sales (0 Desp), Credit/Trf Out Only &amp; Zero.</div>
         </div>
       </div>
     </section>
@@ -125,6 +125,114 @@
         <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">STRICT READ-ONLY</span>
       </div>
     </div>
+
+    <!-- Rich Multi-Filter Bar -->
+    <section class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs space-y-2">
+      <!-- Quick Order Scope Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+        <div id="ocr-scope-tabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+          <button type="button" data-ocr-scope="ALL" onclick="OcrPnl.setOrderScope('ALL')"
+            class="px-2.5 py-1 rounded-lg bg-slate-900 text-white cursor-pointer transition-colors">All Orders</button>
+          <button type="button" data-ocr-scope="REAL_BUYER" onclick="OcrPnl.setOrderScope('REAL_BUYER')"
+            class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 cursor-pointer transition-colors">Real Buyer Orders</button>
+          <button type="button" data-ocr-scope="BULK_ONLY" onclick="OcrPnl.setOrderScope('BULK_ONLY')"
+            class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition-colors">Bulk Orders Only</button>
+          <button type="button" data-ocr-scope="NON_BUYER" onclick="OcrPnl.setOrderScope('NON_BUYER')"
+            class="px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">Sample / Mgmt / Internal</button>
+        </div>
+        <span class="text-[10.5px] text-slate-500"><b>Tip:</b> ERP <b>Closed</b> means order closed manually — it may still have <b>0 sales</b>. Use <b>Real Buyer Orders</b> for actual buyer P&amp;L.</span>
+      </div>
+
+      <form onsubmit="OcrPnl.onSearch(event)" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-1.5 items-center">
+        <select id="ocr-filter-result" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">All Results</option>
+          <option value="ACTIVE">Active (Sales or Spend)</option>
+          <option value="DISPATCHED">Dispatched (&gt; 0 m)</option>
+          <option value="PROFIT">Profit (&gt; ₹0)</option>
+          <option value="HIGH_MARGIN">High Margin (≥ 20%)</option>
+          <option value="LOSS_REALIZED">True Loss (Dispatched &amp; &lt; 0)</option>
+          <option value="HEAVY_LOSS">Heavy Loss (≤ −10%)</option>
+          <option value="LOSS_ALL">All Negative (&lt; ₹0)</option>
+          <option value="PENDING_SALES">No Sales Yet (0 Desp, Has Spend)</option>
+          <option value="CREDIT_ONLY">Trf Out Credit (0 Sales)</option>
+          <option value="BREAKEVEN">Even (₹0 P&amp;L)</option>
+          <option value="TRF_IN">Grey Transfer In (From Other Design)</option>
+          <option value="TRF_OUT">Grey Transfer Out (To Other Design)</option>
+          <option value="HAS_TRF">Has Any Grey Transfer</option>
+          <option value="ZERO">No Activity (₹0)</option>
+        </select>
+
+        <select id="ocr-filter-status" onchange="OcrPnl.loadReport(1)" title="ERP Order Close flag (BuyOrd_Posting.Com) — does not guarantee sales invoice" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">All ERP Status</option>
+          <option value="Running">ERP: Open (Running)</option>
+          <option value="Completed">ERP: Closed (Completed)</option>
+        </select>
+
+        <select id="ocr-filter-div" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">Div</option>
+        </select>
+
+        <select id="ocr-filter-market" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">Market</option>
+          <option value="Export">Export</option>
+          <option value="Domestic">Domestic</option>
+        </select>
+
+        <select id="ocr-filter-year" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">Years</option>
+        </select>
+
+        <select id="ocr-filter-ordtype" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">Ord Type</option>
+        </select>
+
+        <select id="ocr-filter-fabric" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">Fabric</option>
+        </select>
+
+        <select id="ocr-filter-buyer" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">Buyers</option>
+        </select>
+
+        <select id="ocr-filter-merch" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="ALL">Merchandisers</option>
+        </select>
+
+        <select id="ocr-preset" onchange="OcrPnl.applyPreset(this.value)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
+          <option value="all">All Dates</option>
+          <option value="year">This Year</option>
+          <option value="90d">Last 90 Days</option>
+          <option value="month">This Month</option>
+        </select>
+
+        <div class="col-span-2 lg:col-span-3 flex items-center gap-1 h-8 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="ocr-from-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400">–</span>
+          <input id="ocr-to-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <input id="ocr-min-spend" type="number" min="0" step="10000" placeholder="Min ₹" onchange="OcrPnl.loadReport(1)"
+          class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+
+        <select id="ocr-sort" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 font-semibold cursor-pointer lg:col-span-3">
+          <option value="loss_asc">Sort: Worst Loss First</option>
+          <option value="profit_desc">Sort: Top Profit First</option>
+          <option value="spend_desc">Sort: Highest Spend ₹</option>
+          <option value="sales_desc">Sort: Highest Sales ₹</option>
+          <option value="cost_mtr_desc">Sort: Highest Spend / m</option>
+          <option value="margin_asc">Sort: Lowest Margin %</option>
+          <option value="margin_desc">Sort: Highest Margin %</option>
+          <option value="date_desc">Sort: Latest Order Date</option>
+          <option value="design_asc">Sort: Design No A–Z</option>
+        </select>
+
+        <button type="button" onclick="OcrPnl.resetFilters()"
+          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold border border-slate-200 cursor-pointer">Reset</button>
+      </form>
+
+      <!-- Result Pills -->
+      <div id="ocr-result-pills" class="flex flex-wrap items-center gap-1.5 text-[10.5px]"></div>
+    </section>
 
     <!-- KPI Cards (5) -->
     <section class="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -209,97 +317,6 @@
       </div>
     </section>
 
-    <!-- Rich Multi-Filter Bar -->
-    <section class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-2xs space-y-2">
-      <form onsubmit="OcrPnl.onSearch(event)" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-12 gap-1.5 items-center">
-        <select id="ocr-filter-result" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
-          <option value="ALL">All Results</option>
-          <option value="ACTIVE">Active (Sales or Spend)</option>
-          <option value="DISPATCHED">Dispatched (&gt; 0 m)</option>
-          <option value="PROFIT">Profit (&gt; ₹0)</option>
-          <option value="HIGH_MARGIN">High Margin (≥ 20%)</option>
-          <option value="LOSS_REALIZED">True Loss (Dispatched &amp; &lt; 0)</option>
-          <option value="HEAVY_LOSS">Heavy Loss (≤ −10%)</option>
-          <option value="LOSS_ALL">All Negative (&lt; ₹0)</option>
-          <option value="PENDING_SALES">Pending Sales (0 Desp, Has Spend)</option>
-          <option value="TRF_IN">Grey Transfer In (From Other Design)</option>
-          <option value="TRF_OUT">Grey Transfer Out (To Other Design)</option>
-          <option value="HAS_TRF">Has Any Grey Transfer</option>
-          <option value="ZERO">Zero Activity</option>
-        </select>
-
-        <select id="ocr-filter-status" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Status</option>
-          <option value="Running">Running</option>
-          <option value="Completed">Completed</option>
-        </select>
-
-        <select id="ocr-filter-div" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Div</option>
-        </select>
-
-        <select id="ocr-filter-market" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Markets</option>
-          <option value="Export">Export</option>
-          <option value="Domestic">Domestic</option>
-        </select>
-
-        <select id="ocr-filter-year" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Years</option>
-        </select>
-
-        <select id="ocr-filter-ordtype" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Ord Types</option>
-        </select>
-
-        <select id="ocr-filter-fabric" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="ALL">All Fabrics</option>
-        </select>
-
-        <select id="ocr-filter-buyer" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-3">
-          <option value="ALL">All Buyers</option>
-        </select>
-
-        <select id="ocr-filter-merch" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer lg:col-span-2">
-          <option value="ALL">All Merchandisers</option>
-        </select>
-
-        <select id="ocr-preset" onchange="OcrPnl.applyPreset(this.value)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
-          <option value="all">All Dates</option>
-          <option value="year">This Year</option>
-          <option value="90d">Last 90 Days</option>
-          <option value="month">This Month</option>
-        </select>
-
-        <div class="col-span-2 flex items-center gap-1 h-8 bg-slate-50 border border-slate-200 rounded-lg px-2">
-          <input id="ocr-from-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
-          <span class="text-[10px] text-slate-400">–</span>
-          <input id="ocr-to-date" type="date" onchange="OcrPnl.onDateChange()" class="w-full text-[11px] bg-transparent focus:outline-none min-w-0">
-        </div>
-
-        <input id="ocr-min-spend" type="number" min="0" step="10000" placeholder="Min Spend ₹" onchange="OcrPnl.loadReport(1)"
-          class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
-
-        <select id="ocr-sort" onchange="OcrPnl.loadReport(1)" class="h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 font-semibold cursor-pointer lg:col-span-2">
-          <option value="loss_asc">Sort: Worst Loss First</option>
-          <option value="profit_desc">Sort: Top Profit First</option>
-          <option value="spend_desc">Sort: Highest Spend ₹</option>
-          <option value="sales_desc">Sort: Highest Sales ₹</option>
-          <option value="cost_mtr_desc">Sort: Highest Spend / m</option>
-          <option value="margin_asc">Sort: Lowest Margin %</option>
-          <option value="margin_desc">Sort: Highest Margin %</option>
-          <option value="date_desc">Sort: Latest Order Date</option>
-          <option value="design_asc">Sort: Design No A–Z</option>
-        </select>
-
-        <button type="button" onclick="OcrPnl.resetFilters()"
-          class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold border border-slate-200 cursor-pointer">Reset</button>
-      </form>
-
-      <!-- Result Pills -->
-      <div id="ocr-result-pills" class="flex flex-wrap items-center gap-1.5 text-[10.5px]"></div>
-    </section>
-
     <!-- Data Table + Pagination -->
     <section class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
       <div class="px-3 py-2 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -369,8 +386,8 @@
   <button id="ocr-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg cursor-pointer">↑ Top</button>
 
-  <script src="/js/components/header-nav.js?v=1.9"></script>
-  <script src="/js/ocr-pnl.js?v=1.10"></script>
+  <script src="/js/components/header-nav.js?v=1.14"></script>
+  <script src="/js/ocr-pnl.js?v=1.13"></script>
 </body>
 
 </html>

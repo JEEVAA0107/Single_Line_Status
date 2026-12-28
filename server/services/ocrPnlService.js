@@ -192,7 +192,10 @@ async function loadOcrDataset(forceRefresh = false) {
         GROUP BY LTRIM(RTRIM(DesignNo))
       `),
       executeReadOnlyQuery(`
-        SELECT LTRIM(RTRIM(DesignNo)) AS dn, SUM(ISNULL(Amt, 0)) AS amt
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS dn,
+          SUM(ISNULL(Amt, 0)) AS amt,
+          SUM(CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(Exp_Head, '')))) = 'FABRIC COST' THEN ISNULL(Amt, 0) ELSE 0 END) AS fabCostAmt
         FROM Dinesh_Weaving_ERP.dbo.OtherGeneral_IBPOExpenses
         WHERE DesignNo IS NOT NULL
         GROUP BY LTRIM(RTRIM(DesignNo))
@@ -251,15 +254,15 @@ async function loadOcrDataset(forceRefresh = false) {
         SELECT dn, SUM(totChg) AS amt FROM (
           SELECT
             LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
-            ISNULL(Year_id, '') AS yr,
-            ISNULL(Org_sh, '') AS org,
+            LTRIM(RTRIM(ISNULL(Year_id, ''))) AS yr,
+            LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS org,
             GRANo,
             INVNo,
             MAX(ISNULL(Insur_Chr,0)+ISNULL(Packing_Chr,0)+ISNULL(Tranch_Chr,0)+ISNULL(Courier_Chr,0)+ISNULL(Others,0)
                 +ISNULL(other1_amt,0)+ISNULL(other2_amt,0)+ISNULL(other3_amt,0)+ISNULL(other4_amt,0)+ISNULL(other5_amt,0)+ISNULL(other6_amt,0)) AS totChg
           FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
           WHERE ISNULL(cancel, 0) = 0 AND Designno IS NOT NULL
-          GROUP BY LTRIM(RTRIM(ISNULL(Designno, ''))), ISNULL(Year_id, ''), ISNULL(Org_sh, ''), GRANo, INVNo
+          GROUP BY LTRIM(RTRIM(ISNULL(Designno, ''))), LTRIM(RTRIM(ISNULL(Year_id, ''))), LTRIM(RTRIM(ISNULL(Org_sh, ''))), GRANo, INVNo
         ) x
         WHERE totChg <> 0
         GROUP BY dn
@@ -268,15 +271,15 @@ async function loadOcrDataset(forceRefresh = false) {
         SELECT dn, SUM(totChg) AS amt FROM (
           SELECT
             LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
-            ISNULL(Year_id, '') AS yr,
-            ISNULL(Org_sh, '') AS org,
+            LTRIM(RTRIM(ISNULL(Year_id, ''))) AS yr,
+            LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS org,
             GRANo,
             INVNo,
             MAX(ISNULL(Insur_Chr,0)+ISNULL(Packing_Chr,0)+ISNULL(Tranch_Chr,0)+ISNULL(Courier_Chr,0)+ISNULL(Others,0)
                 +ISNULL(other1_amt,0)+ISNULL(other2_amt,0)+ISNULL(other3_amt,0)+ISNULL(other4_amt,0)+ISNULL(other5_amt,0)+ISNULL(other6_amt,0)) AS totChg
           FROM Dinesh_Weaving_ERP.dbo.Gry_Cloth_Sales
           WHERE ISNULL(cancel, 0) = 0 AND Designno IS NOT NULL
-          GROUP BY LTRIM(RTRIM(ISNULL(Designno, ''))), ISNULL(Year_id, ''), ISNULL(Org_sh, ''), GRANo, INVNo
+          GROUP BY LTRIM(RTRIM(ISNULL(Designno, ''))), LTRIM(RTRIM(ISNULL(Year_id, ''))), LTRIM(RTRIM(ISNULL(Org_sh, ''))), GRANo, INVNo
         ) x
         WHERE totChg <> 0
         GROUP BY dn
@@ -297,7 +300,7 @@ async function loadOcrDataset(forceRefresh = false) {
     const packMap = buildMap(packRows, r => Number(r.mtr) || 0);
     const yarnRetMap = buildMap(yarnRetRows, r => Number(r.amt) || 0);
     const debitMap = buildMap(debitRows, r => Number(r.amt) || 0);
-    const othMap = buildMap(othRows, r => Number(r.amt) || 0);
+    const othMap = buildMap(othRows, r => ({ amt: Number(r.amt) || 0, fabCostAmt: Number(r.fabCostAmt) || 0 }));
     const vciInwMap = buildMap(vciInwRows, r => Number(r.inwMtr) || 0);
     const salesChgMap = new Map();
     for (const r of [...salesChgRows, ...grySalesChgRows]) {
@@ -424,51 +427,63 @@ async function loadOcrDataset(forceRefresh = false) {
       const weavingAmt = vendorWeaveAmt + dlBulkAmt;
       const washingAmt = washingMap.get(key) || 0;
       const dyeingAmt = dyeingMap.get(key) || 0;
-      const othAmt = othMap.get(key) || 0;
+      const tInList = trfInByDesign.get(key) || [];
+      const tOutList = trfOutByDesign.get(key) || [];
+      const trfInMtr = round2(tInList.reduce((s, x) => s + x.mtr, 0));
+      const trfInAmt = round2(tInList.reduce((s, x) => s + x.totalAmt, 0));
+      const trfOutMtr = round2(tOutList.reduce((s, x) => s + x.mtr, 0));
+      const trfOutAmt = round2(tOutList.reduce((s, x) => s + x.totalAmt, 0));
+
+      const othInfo = othMap.get(key) || { amt: 0, fabCostAmt: 0 };
+      const rawOthAmt = round2(othInfo.amt);
+      // Do not retrieve/double-count manual Grey Stock / FABRIC COST from OtherGeneral_IBPOExpenses when Cloth Transfer In is present & valued
+      const excludedOthFabricAmt = (trfInMtr > 0.01 && trfInAmt > 0.01) ? round2(othInfo.fabCostAmt) : 0;
+      const othAmt = round2(rawOthAmt - excludedOthFabricAmt);
       const ynRtnAmt = yarnRetMap.get(key) || 0;
       const debtAmt = debitMap.get(key) || 0;
 
-      const grossExpen = clPurAmt + sizingAmt + weavingAmt + washingAmt + dyeingAmt + othAmt;
-      const netExpen = grossExpen - ynRtnAmt - debtAmt;
-      const profitLoss = desValue - netExpen;
-      const estOrdPnl = ordAmt - netExpen;
+      const grossExpen = round2(clPurAmt + sizingAmt + weavingAmt + washingAmt + dyeingAmt + othAmt);
+      const ynRtnR = round2(ynRtnAmt);
+      const debtR = round2(debtAmt);
+      const netExpen = round2(grossExpen - ynRtnR - debtR);
+      const salesValue = round2(desValue);
+      const profitLoss = round2(salesValue - netExpen);
+      const estOrdPnl = round2(ordAmt - netExpen);
       const prsStkMtr = (inwChkMap.get(key) || 0) + (packMap.get(key) || 0);
       const bpDesTot = (Number(b.bpDesMtr) || 0) + (Number(b.bpGryDesMtr) || 0);
       const balMtr = orMtr - bpDesTot;
       const disper = orMtr > 0 ? round2((balMtr / orMtr) * 100) : 0;
 
       const costPerDesMtr = desMtr > 0.01 ? netExpen / desMtr : 0;
-      const salesPerDesMtr = desMtr > 0.01 ? desValue / desMtr : 0;
+      const salesPerDesMtr = desMtr > 0.01 ? salesValue / desMtr : 0;
       const pnlPerDesMtr = desMtr > 0.01 ? profitLoss / desMtr : 0;
       const costPerOrdMtr = orMtr > 0.01 ? netExpen / orMtr : 0;
       const pnlPerOrdMtr = orMtr > 0.01 ? profitLoss / orMtr : 0;
-      const marginPct = desValue > 0.01 ? (profitLoss / desValue) * 100 : (netExpen > 0.01 ? -100 : 0);
+      const marginPct = salesValue > 0.01 ? (profitLoss / salesValue) * 100 : (netExpen > 0.01 ? -100 : (netExpen < -0.01 ? 100 : 0));
 
-      const tInList = trfInByDesign.get(key) || [];
-      const tOutList = trfOutByDesign.get(key) || [];
-      const trfInMtr = tInList.reduce((s, x) => s + x.mtr, 0);
-      const trfInAmt = tInList.reduce((s, x) => s + x.totalAmt, 0);
-      const trfOutMtr = tOutList.reduce((s, x) => s + x.mtr, 0);
-      const trfOutAmt = tOutList.reduce((s, x) => s + x.totalAmt, 0);
-      const salesOtherChgAmt = salesChgMap.get(key) || 0;
-      const adjNetExpen = netExpen + trfInAmt + salesOtherChgAmt - trfOutAmt;
-      const adjProfitLoss = desValue - adjNetExpen;
+      const salesOtherChgAmt = round2(salesChgMap.get(key) || 0);
+      const adjGrossExpen = round2(grossExpen + trfInAmt + salesOtherChgAmt);
+      const totalLess = round2(ynRtnR + debtR + trfOutAmt);
+      const adjNetExpen = round2(adjGrossExpen - totalLess);
+      const adjProfitLoss = round2(salesValue - adjNetExpen);
       const adjCostPerDesMtr = desMtr > 0.01 ? adjNetExpen / desMtr : 0;
       const adjCostPerOrdMtr = orMtr > 0.01 ? adjNetExpen / orMtr : 0;
-      const adjMarginPct = desValue > 0.01 ? (adjProfitLoss / desValue) * 100 : (adjNetExpen > 0.01 ? -100 : 0);
+      const adjPnlPerDesMtr = desMtr > 0.01 ? adjProfitLoss / desMtr : 0;
+      const adjPnlPerOrdMtr = orMtr > 0.01 ? adjProfitLoss / orMtr : 0;
+      const adjMarginPct = salesValue > 0.01 ? (adjProfitLoss / salesValue) * 100 : (adjNetExpen > 0.01 ? -100 : (adjNetExpen < -0.01 ? 100 : 0));
 
-      let resultStatus = 'ZERO';
-      if (desValue <= 0.01 && netExpen <= 0.01) {
-        resultStatus = 'ZERO';
-      } else if (desMtr <= 0.01 && desValue <= 0.01 && netExpen > 0.01) {
-        resultStatus = 'PENDING_SALES';
-      } else if (profitLoss > 0.01) {
-        resultStatus = 'PROFIT';
-      } else if (profitLoss < -0.01) {
-        resultStatus = 'LOSS';
-      } else {
-        resultStatus = 'BREAKEVEN';
-      }
+      const hasDesp = desMtr > 0.01;
+      const hasSales = salesValue > 0.01;
+      const classifyStatus = (spendVal, pnlVal) => {
+        if (!hasSales && Math.abs(spendVal) <= 0.01) return 'ZERO';
+        if (!hasDesp && !hasSales && spendVal > 0.01) return 'PENDING_SALES';
+        if (!hasSales && spendVal < -0.01) return 'CREDIT_ONLY';
+        if (pnlVal > 0.01) return 'PROFIT';
+        if (pnlVal < -0.01) return 'LOSS';
+        return 'BREAKEVEN';
+      };
+      const erpResultStatus = classifyStatus(netExpen, profitLoss);
+      const resultStatus = classifyStatus(adjNetExpen, adjProfitLoss);
 
       const orgSh = cleanStr(b.orgSh) || (key.startsWith('MTM') ? 'MTM' : 'DEPL');
       const yearId = cleanStr(b.yearId) || '-';
@@ -478,6 +493,12 @@ async function loadOcrDataset(forceRefresh = false) {
       const fabricType = cleanStr(b.fabricType) || '-';
       const orderDate = b.orderDate || '';
       const monthKey = orderDate ? orderDate.slice(0, 7) : '';
+      const isInternalBuyer = buyerName.toUpperCase().startsWith('DINESH EXPORTS');
+      const NON_BUYER_TYPES = ['SAMPLE', 'EXPORT SAMPLE', 'DESK LOOM', 'MANAGEMENT ORDER', 'OPENING', 'JOB-WORK'];
+      const otUpper = orderType.toUpperCase();
+      const isNonBuyerType = NON_BUYER_TYPES.includes(otUpper);
+      const isBulkOrder = otUpper === 'BULK ORDER' || otUpper === 'EXPORT BULK';
+      const orderScope = (isInternalBuyer || isNonBuyerType) ? 'NON_BUYER' : 'REAL_BUYER';
 
       if (buyerName && buyerName !== '-') buyersSet.add(buyerName);
       if (merchandiser && merchandiser !== '-') merchSet.add(merchandiser);
@@ -501,6 +522,9 @@ async function loadOcrDataset(forceRefresh = false) {
         orderType,
         fabricType,
         buyerName,
+        isInternalBuyer,
+        isBulkOrder,
+        orderScope,
         merchandiser,
         agentName: cleanStr(b.agentName),
         certified: cleanStr(b.certified),
@@ -520,7 +544,7 @@ async function loadOcrDataset(forceRefresh = false) {
         orMtr: round2(orMtr),
         ordAmt: round2(ordAmt),
         desMtr: round2(desMtr),
-        salesValue: round2(desValue),
+        salesValue,
         balMtr: round2(balMtr),
         disper,
         prsStkMtr: round2(prsStkMtr),
@@ -534,34 +558,41 @@ async function loadOcrDataset(forceRefresh = false) {
         washingAmt: round2(washingAmt),
         dyeingAmt: round2(dyeingAmt),
         othAmt: round2(othAmt),
-        ynRtnAmt: round2(ynRtnAmt),
-        debtAmt: round2(debtAmt),
-        expen: round2(grossExpen),
-        netExpen: round2(netExpen),
-        profitLoss: round2(profitLoss),
-        estOrdPnl: round2(estOrdPnl),
+        rawOthAmt,
+        excludedOthFabricAmt,
+        ynRtnAmt: ynRtnR,
+        debtAmt: debtR,
+        expen: grossExpen,
+        netExpen,
+        profitLoss,
+        estOrdPnl,
         costPerDesMtr: round2(costPerDesMtr),
         salesPerDesMtr: round2(salesPerDesMtr),
         pnlPerDesMtr: round2(pnlPerDesMtr),
         costPerOrdMtr: round2(costPerOrdMtr),
         pnlPerOrdMtr: round2(pnlPerOrdMtr),
         marginPct: round2(marginPct),
+        erpResultStatus,
         resultStatus,
         trfInCount: tInList.length,
-        trfInMtr: round2(trfInMtr),
-        trfInAmt: round2(trfInAmt),
+        trfInMtr,
+        trfInAmt,
         trfInRate: trfInMtr > 0.01 ? round2(trfInAmt / trfInMtr) : 0,
         trfInDesigns: Array.from(new Set(tInList.map(x => x.fromDesign))),
         trfOutCount: tOutList.length,
-        trfOutMtr: round2(trfOutMtr),
-        trfOutAmt: round2(trfOutAmt),
+        trfOutMtr,
+        trfOutAmt,
         trfOutRate: trfOutMtr > 0.01 ? round2(trfOutAmt / trfOutMtr) : 0,
         trfOutDesigns: Array.from(new Set(tOutList.map(x => x.toDesign))),
-        salesOtherChgAmt: round2(salesOtherChgAmt),
-        adjNetExpen: round2(adjNetExpen),
-        adjProfitLoss: round2(adjProfitLoss),
+        salesOtherChgAmt,
+        adjGrossExpen,
+        totalLess,
+        adjNetExpen,
+        adjProfitLoss,
         adjCostPerDesMtr: round2(adjCostPerDesMtr),
         adjCostPerOrdMtr: round2(adjCostPerOrdMtr),
+        adjPnlPerDesMtr: round2(adjPnlPerDesMtr),
+        adjPnlPerOrdMtr: round2(adjPnlPerOrdMtr),
         adjMarginPct: round2(adjMarginPct)
       };
     });
@@ -598,16 +629,23 @@ function aggregateGroup(rows, keyFn, labelFn) {
         orders: 0,
         profitOrders: 0,
         lossOrders: 0,
+        breakevenOrders: 0,
         pendingOrders: 0,
+        creditOrders: 0,
+        zeroOrders: 0,
         orMtr: 0,
         desMtr: 0,
         ordAmt: 0,
         salesValue: 0,
         netExpen: 0,
         expen: 0,
+        totalLess: 0,
         profitLoss: 0,
         gryYnAmt: 0,
         clothPurOnlyAmt: 0,
+        trfInAmt: 0,
+        trfOutAmt: 0,
+        salesOtherChgAmt: 0,
         dyeingAmt: 0,
         sizingAmt: 0,
         weavingAmt: 0,
@@ -624,16 +662,23 @@ function aggregateGroup(rows, keyFn, labelFn) {
     g.orders += 1;
     if (r.resultStatus === 'PROFIT') g.profitOrders += 1;
     else if (r.resultStatus === 'LOSS') g.lossOrders += 1;
+    else if (r.resultStatus === 'BREAKEVEN') g.breakevenOrders += 1;
     else if (r.resultStatus === 'PENDING_SALES') g.pendingOrders += 1;
+    else if (r.resultStatus === 'CREDIT_ONLY') g.creditOrders += 1;
+    else if (r.resultStatus === 'ZERO') g.zeroOrders += 1;
     g.orMtr += r.orMtr;
     g.desMtr += r.desMtr;
     g.ordAmt += r.ordAmt;
     g.salesValue += r.salesValue;
-    g.netExpen += r.netExpen;
-    g.expen += r.expen;
-    g.profitLoss += r.profitLoss;
+    g.netExpen += r.adjNetExpen;
+    g.expen += r.adjGrossExpen;
+    g.totalLess += r.totalLess;
+    g.profitLoss += r.adjProfitLoss;
     g.gryYnAmt += r.gryYnAmt;
     g.clothPurOnlyAmt += r.clothPurOnlyAmt;
+    g.trfInAmt += r.trfInAmt;
+    g.trfOutAmt += r.trfOutAmt;
+    g.salesOtherChgAmt += r.salesOtherChgAmt;
     g.dyeingAmt += r.dyeingAmt;
     g.sizingAmt += r.sizingAmt;
     g.weavingAmt += r.weavingAmt;
@@ -643,29 +688,50 @@ function aggregateGroup(rows, keyFn, labelFn) {
     g.debtAmt += r.debtAmt;
     if (r.desMtr > 0.01) {
       g.realizedSales += r.salesValue;
-      g.realizedExpen += r.netExpen;
-      g.realizedPnl += r.profitLoss;
+      g.realizedExpen += r.adjNetExpen;
+      g.realizedPnl += r.adjProfitLoss;
     }
   }
-  return Array.from(m.values()).map(g => ({
-    ...g,
-    orMtr: round2(g.orMtr),
-    desMtr: round2(g.desMtr),
-    ordAmt: round2(g.ordAmt),
-    salesValue: round2(g.salesValue),
-    netExpen: round2(g.netExpen),
-    expen: round2(g.expen),
-    profitLoss: round2(g.profitLoss),
-    realizedSales: round2(g.realizedSales),
-    realizedExpen: round2(g.realizedExpen),
-    realizedPnl: round2(g.realizedPnl),
-    costPerDesMtr: g.desMtr > 0.01 ? round2(g.netExpen / g.desMtr) : 0,
-    costPerOrdMtr: g.orMtr > 0.01 ? round2(g.netExpen / g.orMtr) : 0,
-    salesPerDesMtr: g.desMtr > 0.01 ? round2(g.salesValue / g.desMtr) : 0,
-    pnlPerDesMtr: g.desMtr > 0.01 ? round2(g.profitLoss / g.desMtr) : 0,
-    marginPct: g.salesValue > 0.01 ? round2((g.profitLoss / g.salesValue) * 100) : 0,
-    realizedMarginPct: g.realizedSales > 0.01 ? round2((g.realizedPnl / g.realizedSales) * 100) : 0
-  }));
+  return Array.from(m.values()).map(g => {
+    const salesValue = round2(g.salesValue);
+    const netExpen = round2(g.netExpen);
+    const profitLoss = round2(salesValue - netExpen);
+    const realizedSales = round2(g.realizedSales);
+    const realizedExpen = round2(g.realizedExpen);
+    const realizedPnl = round2(realizedSales - realizedExpen);
+    return {
+      ...g,
+      orMtr: round2(g.orMtr),
+      desMtr: round2(g.desMtr),
+      ordAmt: round2(g.ordAmt),
+      salesValue,
+      netExpen,
+      expen: round2(g.expen),
+      totalLess: round2(g.totalLess),
+      profitLoss,
+      gryYnAmt: round2(g.gryYnAmt),
+      clothPurOnlyAmt: round2(g.clothPurOnlyAmt),
+      trfInAmt: round2(g.trfInAmt),
+      trfOutAmt: round2(g.trfOutAmt),
+      salesOtherChgAmt: round2(g.salesOtherChgAmt),
+      dyeingAmt: round2(g.dyeingAmt),
+      sizingAmt: round2(g.sizingAmt),
+      weavingAmt: round2(g.weavingAmt),
+      washingAmt: round2(g.washingAmt),
+      othAmt: round2(g.othAmt),
+      ynRtnAmt: round2(g.ynRtnAmt),
+      debtAmt: round2(g.debtAmt),
+      realizedSales,
+      realizedExpen,
+      realizedPnl,
+      costPerDesMtr: g.desMtr > 0.01 ? round2(netExpen / g.desMtr) : 0,
+      costPerOrdMtr: g.orMtr > 0.01 ? round2(netExpen / g.orMtr) : 0,
+      salesPerDesMtr: g.desMtr > 0.01 ? round2(salesValue / g.desMtr) : 0,
+      pnlPerDesMtr: g.desMtr > 0.01 ? round2(profitLoss / g.desMtr) : 0,
+      marginPct: salesValue > 0.01 ? round2((profitLoss / salesValue) * 100) : 0,
+      realizedMarginPct: realizedSales > 0.01 ? round2((realizedPnl / realizedSales) * 100) : 0
+    };
+  });
 }
 
 async function getOcrPnlReport(params = {}) {
@@ -674,6 +740,9 @@ async function getOcrPnlReport(params = {}) {
   const { data: ds } = await loadOcrDataset(forceRefresh);
 
   const viewMode = ['orders', 'buyer', 'merch', 'monthly'].includes(params.viewMode) ? params.viewMode : 'orders';
+  const orderScope = ['ALL', 'REAL_BUYER', 'BULK_ONLY', 'NON_BUYER'].includes(cleanStr(params.orderScope || 'ALL').toUpperCase())
+    ? cleanStr(params.orderScope || 'ALL').toUpperCase()
+    : 'ALL';
   const resultFilter = cleanStr(params.resultFilter || 'ALL').toUpperCase();
   const ostStatus = cleanStr(params.ostStatus || 'ALL');
   const division = cleanStr(params.division || 'ALL');
@@ -692,9 +761,9 @@ async function getOcrPnlReport(params = {}) {
   const page = Math.max(1, parseInt(params.page, 10) || 1);
   const limit = limitRaw === 'all' ? 20000 : Math.min(Math.max(1, parseInt(limitRaw, 10) || 100), 500);
 
-  // Filter everything EXCEPT resultFilter first so pill counts remain accurate!
+  // Filter everything EXCEPT orderScope & resultFilter first so scope counts remain accurate!
   const tokens = search ? search.split(/[\s,;]+/).filter(Boolean).slice(0, 12) : [];
-  const preResult = ds.rows.filter(r => {
+  const preScope = ds.rows.filter(r => {
     if (ostStatus !== 'ALL' && r.ostStatus.toUpperCase() !== ostStatus.toUpperCase()) return false;
     if (division !== 'ALL' && r.orgSh.toUpperCase() !== division.toUpperCase()) return false;
     if (buyer !== 'ALL' && r.buyerName !== buyer) return false;
@@ -705,7 +774,7 @@ async function getOcrPnlReport(params = {}) {
     if (yearId !== 'ALL' && r.yearId !== yearId) return false;
     if (fromDate && (!r.orderDate || r.orderDate < fromDate)) return false;
     if (toDate && (!r.orderDate || r.orderDate > toDate)) return false;
-    if (minSpend > 0 && r.netExpen < minSpend) return false;
+    if (minSpend > 0 && r.adjNetExpen < minSpend) return false;
     if (tokens.length > 0) {
       const hay = `${r.designNo} ${r.refNo} ${r.buyerName} ${r.merchandiser} ${r.partyStyle} ${r.quality} ${r.combo} ${r.fabricType} ${r.orderType} ${r.country}`.toLowerCase();
       if (!tokens.some(tok => hay.includes(tok))) return false;
@@ -713,12 +782,28 @@ async function getOcrPnlReport(params = {}) {
     return true;
   });
 
+  const scopeCounts = { ALL: preScope.length, REAL_BUYER: 0, BULK_ONLY: 0, NON_BUYER: 0 };
+  for (const r of preScope) {
+    if (r.orderScope === 'REAL_BUYER') scopeCounts.REAL_BUYER += 1;
+    else scopeCounts.NON_BUYER += 1;
+    if (r.isBulkOrder && !r.isInternalBuyer) scopeCounts.BULK_ONLY += 1;
+  }
+
+  const preResult = preScope.filter(r => {
+    if (orderScope === 'REAL_BUYER') return r.orderScope === 'REAL_BUYER';
+    if (orderScope === 'BULK_ONLY') return r.isBulkOrder && !r.isInternalBuyer;
+    if (orderScope === 'NON_BUYER') return r.orderScope === 'NON_BUYER';
+    return true;
+  });
+
   const pillCounts = {
     ALL: preResult.length,
     PROFIT: 0,
     LOSS_REALIZED: 0,
+    BREAKEVEN: 0,
     LOSS_ALL: 0,
     PENDING_SALES: 0,
+    CREDIT_ONLY: 0,
     HIGH_MARGIN: 0,
     HEAVY_LOSS: 0,
     DISPATCHED: 0,
@@ -730,10 +815,12 @@ async function getOcrPnlReport(params = {}) {
   for (const r of preResult) {
     if (r.resultStatus === 'PROFIT') pillCounts.PROFIT += 1;
     if (r.resultStatus === 'LOSS') pillCounts.LOSS_REALIZED += 1;
-    if (r.profitLoss < -0.01) pillCounts.LOSS_ALL += 1;
+    if (r.resultStatus === 'BREAKEVEN') pillCounts.BREAKEVEN += 1;
+    if (r.adjProfitLoss < -0.01) pillCounts.LOSS_ALL += 1;
     if (r.resultStatus === 'PENDING_SALES') pillCounts.PENDING_SALES += 1;
-    if (r.desMtr > 0.01 && r.marginPct >= 20) pillCounts.HIGH_MARGIN += 1;
-    if (r.desMtr > 0.01 && r.marginPct <= -10) pillCounts.HEAVY_LOSS += 1;
+    if (r.resultStatus === 'CREDIT_ONLY') pillCounts.CREDIT_ONLY += 1;
+    if (r.desMtr > 0.01 && r.adjMarginPct >= 20) pillCounts.HIGH_MARGIN += 1;
+    if (r.desMtr > 0.01 && r.adjMarginPct <= -10) pillCounts.HEAVY_LOSS += 1;
     if (r.desMtr > 0.01) pillCounts.DISPATCHED += 1;
     if (r.trfInMtr > 0.01) pillCounts.TRF_IN += 1;
     if (r.trfOutMtr > 0.01) pillCounts.TRF_OUT += 1;
@@ -745,10 +832,12 @@ async function getOcrPnlReport(params = {}) {
     switch (resultFilter) {
       case 'PROFIT': return r.resultStatus === 'PROFIT';
       case 'LOSS_REALIZED': return r.resultStatus === 'LOSS';
-      case 'LOSS_ALL': return r.profitLoss < -0.01;
+      case 'BREAKEVEN': return r.resultStatus === 'BREAKEVEN';
+      case 'LOSS_ALL': return r.adjProfitLoss < -0.01;
       case 'PENDING_SALES': return r.resultStatus === 'PENDING_SALES';
-      case 'HIGH_MARGIN': return r.desMtr > 0.01 && r.marginPct >= 20;
-      case 'HEAVY_LOSS': return r.desMtr > 0.01 && r.marginPct <= -10;
+      case 'CREDIT_ONLY': return r.resultStatus === 'CREDIT_ONLY';
+      case 'HIGH_MARGIN': return r.desMtr > 0.01 && r.adjMarginPct >= 20;
+      case 'HEAVY_LOSS': return r.desMtr > 0.01 && r.adjMarginPct <= -10;
       case 'DISPATCHED': return r.desMtr > 0.01;
       case 'TRF_IN': return r.trfInMtr > 0.01;
       case 'TRF_OUT': return r.trfOutMtr > 0.01;
@@ -759,22 +848,27 @@ async function getOcrPnlReport(params = {}) {
     }
   });
 
-  // KPIs & Expense Breakdown across matched orders
+  // KPIs & Expense Breakdown across matched orders (single source of truth: r.resultStatus & adjusted values)
   const kpis = {
     totalOrders: matched.length,
     dispatchedOrders: 0,
     profitOrders: 0,
     lossOrders: 0,
+    breakevenOrders: 0,
     pendingSalesOrders: 0,
+    creditOnlyOrders: 0,
     zeroOrders: 0,
     totalProfitAmt: 0,
     totalLossRealizedAmt: 0,
     totalPendingSpendAmt: 0,
+    totalCreditOnlyAmt: 0,
+    totalCreditOnlyPnlAmt: 0,
     orMtr: 0,
     desMtr: 0,
     ordAmt: 0,
     salesValue: 0,
     expen: 0,
+    totalLess: 0,
     netExpen: 0,
     profitLoss: 0,
     realizedSales: 0,
@@ -797,40 +891,34 @@ async function getOcrPnlReport(params = {}) {
     erpProfitLoss: 0
   };
   for (const r of matched) {
-    const rSpend = r.adjNetExpen;
-    const rPnl = r.adjProfitLoss;
-    const rGross = r.expen + (r.trfInAmt || 0) + (r.salesOtherChgAmt || 0);
-    const rStatus = (r.salesValue <= 0.01 && rSpend <= 0.01)
-      ? 'ZERO'
-      : (r.desMtr <= 0.01 && r.salesValue <= 0.01 && rSpend > 0.01)
-        ? 'PENDING_SALES'
-        : (rPnl > 0.01 ? 'PROFIT' : (rPnl < -0.01 ? 'LOSS' : 'BREAKEVEN'));
-
     if (r.desMtr > 0.01) {
       kpis.dispatchedOrders += 1;
       kpis.realizedSales += r.salesValue;
-      kpis.realizedExpen += rSpend;
-      kpis.realizedPnl += rPnl;
+      kpis.realizedExpen += r.adjNetExpen;
+      kpis.realizedPnl += r.adjProfitLoss;
     }
-    if (rStatus === 'PROFIT') { kpis.profitOrders += 1; kpis.totalProfitAmt += rPnl; }
-    else if (rStatus === 'LOSS') { kpis.lossOrders += 1; kpis.totalLossRealizedAmt += rPnl; }
-    else if (rStatus === 'PENDING_SALES') { kpis.pendingSalesOrders += 1; kpis.totalPendingSpendAmt += rSpend; }
-    else if (rStatus === 'ZERO') kpis.zeroOrders += 1;
+    if (r.resultStatus === 'PROFIT') { kpis.profitOrders += 1; kpis.totalProfitAmt += r.adjProfitLoss; }
+    else if (r.resultStatus === 'LOSS') { kpis.lossOrders += 1; kpis.totalLossRealizedAmt += r.adjProfitLoss; }
+    else if (r.resultStatus === 'BREAKEVEN') { kpis.breakevenOrders += 1; }
+    else if (r.resultStatus === 'PENDING_SALES') { kpis.pendingSalesOrders += 1; kpis.totalPendingSpendAmt += r.adjNetExpen; }
+    else if (r.resultStatus === 'CREDIT_ONLY') { kpis.creditOnlyOrders += 1; kpis.totalCreditOnlyAmt += r.adjNetExpen; kpis.totalCreditOnlyPnlAmt += r.adjProfitLoss; }
+    else if (r.resultStatus === 'ZERO') kpis.zeroOrders += 1;
 
     kpis.orMtr += r.orMtr;
     kpis.desMtr += r.desMtr;
     kpis.ordAmt += r.ordAmt;
     kpis.salesValue += r.salesValue;
-    kpis.expen += rGross;
-    kpis.netExpen += rSpend;
-    kpis.profitLoss += rPnl;
+    kpis.expen += r.adjGrossExpen;
+    kpis.totalLess += r.totalLess;
+    kpis.netExpen += r.adjNetExpen;
+    kpis.profitLoss += r.adjProfitLoss;
     kpis.erpNetExpen += r.netExpen;
     kpis.erpProfitLoss += r.profitLoss;
     kpis.gryYnAmt += r.gryYnAmt;
     kpis.clothPurOnlyAmt += r.clothPurOnlyAmt;
-    kpis.trfInAmt += (r.trfInAmt || 0);
-    kpis.trfOutAmt += (r.trfOutAmt || 0);
-    kpis.salesOtherChgAmt += (r.salesOtherChgAmt || 0);
+    kpis.trfInAmt += r.trfInAmt;
+    kpis.trfOutAmt += r.trfOutAmt;
+    kpis.salesOtherChgAmt += r.salesOtherChgAmt;
     kpis.clPurAmt += r.clPurAmt;
     kpis.sizingAmt += r.sizingAmt;
     kpis.weavingAmt += r.weavingAmt;
@@ -905,17 +993,17 @@ async function getOcrPnlReport(params = {}) {
   } else {
     const sorted = [...matched];
     switch (sortBy) {
-      case 'profit_desc': sorted.sort((a, b) => b.profitLoss - a.profitLoss); break;
-      case 'spend_desc': sorted.sort((a, b) => b.netExpen - a.netExpen); break;
+      case 'profit_desc': sorted.sort((a, b) => b.adjProfitLoss - a.adjProfitLoss); break;
+      case 'spend_desc': sorted.sort((a, b) => b.adjNetExpen - a.adjNetExpen); break;
       case 'sales_desc': sorted.sort((a, b) => b.salesValue - a.salesValue); break;
-      case 'cost_mtr_desc': sorted.sort((a, b) => (b.costPerDesMtr || b.costPerOrdMtr) - (a.costPerDesMtr || a.costPerOrdMtr)); break;
-      case 'margin_desc': sorted.sort((a, b) => (b.desMtr > 0 ? b.marginPct : -9999) - (a.desMtr > 0 ? a.marginPct : -9999)); break;
-      case 'margin_asc': sorted.sort((a, b) => (a.desMtr > 0 ? a.marginPct : 9999) - (b.desMtr > 0 ? b.marginPct : 9999)); break;
+      case 'cost_mtr_desc': sorted.sort((a, b) => (b.adjCostPerDesMtr || b.adjCostPerOrdMtr) - (a.adjCostPerDesMtr || a.adjCostPerOrdMtr)); break;
+      case 'margin_desc': sorted.sort((a, b) => (b.desMtr > 0 ? b.adjMarginPct : -9999) - (a.desMtr > 0 ? a.adjMarginPct : -9999)); break;
+      case 'margin_asc': sorted.sort((a, b) => (a.desMtr > 0 ? a.adjMarginPct : 9999) - (b.desMtr > 0 ? b.adjMarginPct : 9999)); break;
       case 'date_desc': sorted.sort((a, b) => (b.orderDate || '').localeCompare(a.orderDate || '') || b.refNo - a.refNo); break;
       case 'design_asc': sorted.sort((a, b) => a.designNo.localeCompare(b.designNo)); break;
       case 'loss_asc':
       default:
-        sorted.sort((a, b) => a.profitLoss - b.profitLoss);
+        sorted.sort((a, b) => a.adjProfitLoss - b.adjProfitLoss);
         break;
     }
     totalMatched = sorted.length;
@@ -940,6 +1028,8 @@ async function getOcrPnlReport(params = {}) {
     page: safePage,
     limit,
     totalPages,
+    orderScope,
+    scopeCounts,
     pillCounts,
     kpis,
     expenseBreakdown,
@@ -958,7 +1048,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   const dn = cleanStr(designNo);
   if (!dn) return null;
   const t0 = Date.now();
-  const [{ data: ds }, ledgerRows, othDetailRows, graNumsRows] = await Promise.all([
+  const [{ data: ds }, ledgerRows, othDetailRows] = await Promise.all([
     loadOcrDataset(false),
     fetchWithDedupe(`ocrPnl:dtl:${dn.toUpperCase()}`, DATASET_FRESH_MS, DATASET_STALE_MS, () =>
       executeReadOnlyQuery(`
@@ -997,22 +1087,13 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
         FROM Dinesh_Weaving_ERP.dbo.OtherGeneral_IBPOExpenses
         WHERE DesignNo = @dn
       `, { dn }),
-    forceRefresh),
-    fetchWithDedupe(`ocrPnl:gras:${dn.toUpperCase()}`, DATASET_FRESH_MS, DATASET_STALE_MS, () =>
-      executeReadOnlyQuery(`
-        SELECT DISTINCT GRANo AS graNo
-        FROM Dinesh_Weaving_ERP.dbo.Cloth_GRA_ALL
-        WHERE Designno = @dn AND GRANo IS NOT NULL
-      `, { dn }),
     forceRefresh)
   ]);
 
-  // Retrieve Sales Invoice Other Charges strictly by GRANo + Year_id + Org_sh + Designno
-  // (GRANo resets each financial year and per division DEPL/MTM, so matching only GRANo collides across orders!)
-  const graKeys = (graNumsRows.data || []).length;
+  // Retrieve Sales Invoice Other Charges for this Designno (matches loadOcrDataset 1-to-1; displays GRA # & Year)
   let salesOtherCharges = [];
-  if (graKeys > 0) {
-    const chgRes = await fetchWithDedupe(`ocrPnl:schg_v2:${dn.toUpperCase()}`, DATASET_FRESH_MS, DATASET_STALE_MS, async () => {
+  if (dn) {
+    const chgRes = await fetchWithDedupe(`ocrPnl:schg_v3:${dn.toUpperCase()}`, DATASET_FRESH_MS, DATASET_STALE_MS, async () => {
       const buildSalesChgQuery = (tbl) => `
         SELECT DISTINCT
           s.GRANo AS graNo,
@@ -1035,14 +1116,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
           LTRIM(RTRIM(ISNULL(s.other6, ''))) AS other6, ISNULL(s.other6_amt, 0) AS other6Amt
         FROM Dinesh_Weaving_ERP.dbo.${tbl} s
         WHERE ISNULL(s.cancel, 0) = 0
-          AND LTRIM(RTRIM(ISNULL(s.Designno, ''))) = @dn
-          AND EXISTS (
-            SELECT 1 FROM Dinesh_Weaving_ERP.dbo.Cloth_GRA_ALL g
-            WHERE g.GRANo = s.GRANo
-              AND LTRIM(RTRIM(ISNULL(g.Year_id, ''))) = LTRIM(RTRIM(ISNULL(s.Year_id, '')))
-              AND LTRIM(RTRIM(ISNULL(g.Org_sh, ''))) = LTRIM(RTRIM(ISNULL(s.Org_sh, '')))
-              AND LTRIM(RTRIM(ISNULL(g.Designno, ''))) = @dn
-          )
+          AND s.Designno = @dn
       `;
       const [finSales, grySales] = await Promise.all([
         executeReadOnlyQuery(buildSalesChgQuery('Cloth_Sales'), { dn }),
@@ -1095,36 +1169,57 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   const othByRef = new Map();
   for (const o of othDetailRows.data || []) {
     const ref = Number(o.refNo) || 0;
+    const expHeadClean = cleanStr(o.expHead).replace(/^-$/, '').trim();
     const parts = [
-      cleanStr(o.expHead).replace(/^-$/, '').trim(),
+      expHeadClean,
       cleanStr(o.remarks).replace(/^-$/, '').trim()
     ].filter(Boolean);
     const expType = cleanStr(o.expType).replace(/^-$/, '').trim();
     if (expType) parts.splice(1, 0, expType);
     const desc = parts.join(' • ');
-    const rec = { desc, userName: cleanStr(o.userName), expHead: cleanStr(o.expHead), remarks: cleanStr(o.remarks) };
-    if (desc) {
-      othByRefAmt.set(`${ref}|${round2(o.amt)}`, rec);
-      if (!othByRef.has(ref)) othByRef.set(ref, rec);
+    const isFabCost = expHeadClean.toUpperCase() === 'FABRIC COST';
+    const rec = { desc, userName: cleanStr(o.userName), expHead: expHeadClean, remarks: cleanStr(o.remarks), isFabCost };
+    const kRefAmt = `${ref}|${round2(o.amt)}`;
+    if (!othByRefAmt.has(kRefAmt) || (!isFabCost && othByRefAmt.get(kRefAmt).isFabCost)) {
+      othByRefAmt.set(kRefAmt, rec);
+    }
+    if (!othByRef.has(ref) || (!isFabCost && othByRef.get(ref).isFabCost)) {
+      othByRef.set(ref, rec);
     }
   }
 
   const summaryRaw = ds.rows.find(r => r.designNo.toUpperCase() === dn.toUpperCase()) || null;
   if (!summaryRaw && ledgerRows.data.length === 0) return null;
 
-  // Keep summary salesOtherChgAmt & totals synced to exact GRA-based salesOtherCharges rows
+  // Keep summary salesOtherChgAmt & totals synced to exact salesOtherCharges rows using identical rounding & status rules
   const exactSalesOtherChgAmt = round2(salesOtherCharges.reduce((s, c) => s + (Number(c.amt) || 0), 0));
   const summary = summaryRaw ? (() => {
-    const adjNet = round2(summaryRaw.netExpen + summaryRaw.trfInAmt + exactSalesOtherChgAmt - summaryRaw.trfOutAmt);
+    const adjGross = round2(summaryRaw.expen + summaryRaw.trfInAmt + exactSalesOtherChgAmt);
+    const totalLess = round2(summaryRaw.ynRtnAmt + summaryRaw.debtAmt + summaryRaw.trfOutAmt);
+    const adjNet = round2(adjGross - totalLess);
     const adjPnl = round2(summaryRaw.salesValue - adjNet);
+    const hasDesp = summaryRaw.desMtr > 0.01;
+    const hasSales = summaryRaw.salesValue > 0.01;
+    const resultStatus = (!hasSales && Math.abs(adjNet) <= 0.01)
+      ? 'ZERO'
+      : (!hasDesp && !hasSales && adjNet > 0.01)
+        ? 'PENDING_SALES'
+        : (!hasSales && adjNet < -0.01)
+          ? 'CREDIT_ONLY'
+          : (adjPnl > 0.01 ? 'PROFIT' : (adjPnl < -0.01 ? 'LOSS' : 'BREAKEVEN'));
     return {
       ...summaryRaw,
       salesOtherChgAmt: exactSalesOtherChgAmt,
+      adjGrossExpen: adjGross,
+      totalLess,
       adjNetExpen: adjNet,
       adjProfitLoss: adjPnl,
       adjCostPerDesMtr: summaryRaw.desMtr > 0.01 ? round2(adjNet / summaryRaw.desMtr) : 0,
       adjCostPerOrdMtr: summaryRaw.orMtr > 0.01 ? round2(adjNet / summaryRaw.orMtr) : 0,
-      adjMarginPct: summaryRaw.salesValue > 0.01 ? round2((adjPnl / summaryRaw.salesValue) * 100) : (adjNet > 0.01 ? -100 : 0)
+      adjPnlPerDesMtr: summaryRaw.desMtr > 0.01 ? round2(adjPnl / summaryRaw.desMtr) : 0,
+      adjPnlPerOrdMtr: summaryRaw.orMtr > 0.01 ? round2(adjPnl / summaryRaw.orMtr) : 0,
+      adjMarginPct: summaryRaw.salesValue > 0.01 ? round2((adjPnl / summaryRaw.salesValue) * 100) : (adjNet > 0.01 ? -100 : (adjNet < -0.01 ? 100 : 0)),
+      resultStatus
     };
   })() : null;
 
@@ -1141,9 +1236,11 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   const keyUpper = dn.toUpperCase();
   const transfersIn = (ds.trfInByDesign && ds.trfInByDesign.get(keyUpper)) || [];
   const transfersOut = (ds.trfOutByDesign && ds.trfOutByDesign.get(keyUpper)) || [];
+  const hasValuedTrfIn = Boolean(summary && summary.trfInMtr > 0.01 && summary.trfInAmt > 0.01);
+  const excludedOthRows = [];
 
   const mergedLedger = [
-    ...ledgerRows.data.map(r => {
+    ...ledgerRows.data.flatMap(r => {
       const stype = cleanStr(r.Stype);
       const rawInfo = cleanStr(r.info).replace(/&nbsp;/gi, '').trim();
       const rawDesc = cleanStr(r.itemDesc).replace(/&nbsp;/gi, '').trim();
@@ -1161,9 +1258,14 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
           itemDesc = rawDesc ? `${rawInfo} • ${rawDesc}` : rawInfo;
         }
         if (hit && hit.userName && !docNo) docNo = hit.userName;
+        // Skip duplicate manual Grey Stock / FABRIC COST rows when Cloth Transfer In is used
+        if (hasValuedTrfIn && hit && hit.isFabCost) {
+          excludedOthRows.push({ docDate: r.docDate || '', refNo: r.refNo, itemDesc, amt: round2(r.amt) });
+          return [];
+        }
       }
 
-      return {
+      return [{
         stype,
         sid: Number(r.Sid) || 0,
         docDate: r.docDate || '',
@@ -1178,7 +1280,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
         rate: round2(r.rate),
         amt: round2(r.amt),
         linkDesign: ''
-      };
+      }];
     }),
     ...salesOtherCharges,
     ...transfersIn.map(t => ({
@@ -1231,6 +1333,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
     summary,
     transfersIn,
     transfersOut,
+    excludedOthRows,
     typeSummary: Array.from(mergedTypeMap.values())
       .map(g => ({ ...g, qty: round2(g.qty), amt: round2(g.amt) }))
       .sort((a, b) => a.sid - b.sid),

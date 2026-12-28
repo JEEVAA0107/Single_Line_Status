@@ -141,6 +141,18 @@ function appendOrderSizeCondition(conditions, qtyExpr, orderSize) {
   }
 }
 
+const DISPATCH_COMPLETE_RATIO = 0.90; // >= 90% dispatched completes order (allows up to 10% textile shortage)
+
+function getDispatchCompletion(orderQty, deliveredQty, hasGraDate) {
+  const ord = Number(orderQty) || 0;
+  const del = Number(deliveredQty) || 0;
+  const pct = ord > 0 ? Math.min(100, Math.round((del / ord) * 100)) : (hasGraDate ? 100 : 0);
+  const ratio = ord > 0 ? (del / ord) : (hasGraDate ? 1 : 0);
+  const isPartialDispatch = Boolean(hasGraDate) && ord > 0 && ratio < DISPATCH_COMPLETE_RATIO;
+  const isFullyDispatched = Boolean(hasGraDate) && !isPartialDispatch;
+  return { dispatchPct: pct, isPartialDispatch, isFullyDispatched };
+}
+
 /**
  * Evaluate all 8 production stages for a single order row
  */
@@ -148,6 +160,9 @@ function processOrderRow(row, asOfDate = new Date()) {
   const poDate = toDateOnly(row.refdt);
   const partyDeliveryPlan = toDateOnly(row.Pcom_dt);
   const finalActualDate = toDateOnly(row.GRADT);
+  const orderQtyVal = Number(row.orderMtrs != null && Number(row.orderMtrs) > 0 ? row.orderMtrs : row.qty) || 0;
+  const deliveredQtyVal = Number(row.GRAQt) || 0;
+  const { dispatchPct, isPartialDispatch, isFullyDispatched } = getDispatchCompletion(orderQtyVal, deliveredQtyVal, Boolean(finalActualDate));
 
   const fabricLower = (row.Fabric_type || '').trim().toLowerCase();
   const orderHasSchedule = STAGE_CONFIG.some(c => {
@@ -249,11 +264,13 @@ function processOrderRow(row, asOfDate = new Date()) {
     let performanceNumber = ''; // Formatted as shown on report
     let performanceColor = '';
 
+    const isStagePartial = cfg.id === 'dispatch' && isPartialDispatch;
+
     if (isNotApplicable) {
       status = 'N/A';
       performanceNumber = 'N/A';
       performanceColor = 'text-slate-400';
-    } else if (actualDate) {
+    } else if (actualDate && !isStagePartial) {
       completedStagesCount++;
       // Compare against effectivePlanDate so 0%-allocated Grey intermediate stages don't compare against PO Date
       varianceDays = effectivePlanDate ? diffDays(actualDate, effectivePlanDate) : 0;
@@ -315,7 +332,7 @@ function processOrderRow(row, asOfDate = new Date()) {
     let stageActualEndDay = prevActualAnchorDay;
 
     if (!isNotApplicable) {
-      if (actualDate) {
+      if (actualDate && !isStagePartial) {
         // Keep saved/early days from a previous stage out of the next stage's window:
         // if previous stage finished early, anchor at prevPlanAnchorDate unless this stage also finished earlier.
         const floorAnchor = prevActualIsCompleted ? prevActualAnchorDate : (prevPlanAnchorDate || poDate);
@@ -412,40 +429,45 @@ function processOrderRow(row, asOfDate = new Date()) {
       performanceColor,
       isNotApplicable,
       isBypassed: false,
+      isPartialDispatch: isStagePartial,
+      dispatchPct: cfg.id === 'dispatch' ? dispatchPct : undefined,
       status
     });
   }
 
-  // Mark earlier un-logged stages as Bypassed / Skipped if a later stage or Final Dispatch is already completed
-  let lastCompletedStageIdx = -1;
-  stages.forEach((s, idx) => {
-    if (s.actualDateRaw) lastCompletedStageIdx = idx;
-  });
-  if (finalActualDate) {
-    lastCompletedStageIdx = stages.length - 1;
-  }
+  // Mark earlier un-logged stages as Bypassed / Skipped ONLY when order is NOT in partial/sample dispatch
+  // (so bulk orders with a small sample dispatch keep un-logged stages like Warp active for follow-up!)
+  if (!isPartialDispatch) {
+    let lastCompletedStageIdx = -1;
+    stages.forEach((s, idx) => {
+      if (s.actualDateRaw && !s.isPartialDispatch) lastCompletedStageIdx = idx;
+    });
+    if (isFullyDispatched) {
+      lastCompletedStageIdx = stages.length - 1;
+    }
 
-  if (lastCompletedStageIdx > 0) {
-    for (let i = 0; i < lastCompletedStageIdx; i++) {
-      const stg = stages[i];
-      if (!stg.isNotApplicable && !stg.actualDateRaw) {
-        if (stg.status === 'OVERDUE' || stg.status === 'PENDING') {
-          pendingStagesCount = Math.max(0, pendingStagesCount - 1);
+    if (lastCompletedStageIdx > 0) {
+      for (let i = 0; i < lastCompletedStageIdx; i++) {
+        const stg = stages[i];
+        if (!stg.isNotApplicable && !stg.actualDateRaw) {
+          if (stg.status === 'OVERDUE' || stg.status === 'PENDING') {
+            pendingStagesCount = Math.max(0, pendingStagesCount - 1);
+          }
+          stg.isBypassed = true;
+          stg.status = 'SKIPPED';
+          stg.overdueDays = 0;
+          stg.delayDays = 0;
+          stg.excessDays = 0;
+          stg.isExcess = false;
+          stg.actualDaysTaken = null;
+          stg.stageActualDays = null;
+          stg.stageVarianceDays = 0;
+          stg.stageExcessDays = 0;
+          stg.stageEarlyDays = 0;
+          stg.stageIsExcess = false;
+          stg.performanceNumber = '-';
+          stg.performanceColor = 'text-slate-400';
         }
-        stg.isBypassed = true;
-        stg.status = 'SKIPPED';
-        stg.overdueDays = 0;
-        stg.delayDays = 0;
-        stg.excessDays = 0;
-        stg.isExcess = false;
-        stg.actualDaysTaken = null;
-        stg.stageActualDays = null;
-        stg.stageVarianceDays = 0;
-        stg.stageExcessDays = 0;
-        stg.stageEarlyDays = 0;
-        stg.stageIsExcess = false;
-        stg.performanceNumber = '-';
-        stg.performanceColor = 'text-slate-400';
       }
     }
   }
@@ -463,11 +485,11 @@ function processOrderRow(row, asOfDate = new Date()) {
   const totalAllocatedDays = actualPlanDays > 0 ? actualPlanDays : poTargetDays;
 
   const trackedOrderStages = stages.filter(s => !s.isNotApplicable && !s.isBypassed);
-  const completedOrderStages = trackedOrderStages.filter(s => !!s.actualDateRaw);
+  const completedOrderStages = trackedOrderStages.filter(s => !!s.actualDateRaw && !s.isPartialDispatch);
   const latestCompletedStage = completedOrderStages.length > 0 ? completedOrderStages[completedOrderStages.length - 1] : null;
   const maxPendingOverdueDays = Math.max(
     0,
-    ...trackedOrderStages.filter(s => !s.actualDateRaw && s.status === 'OVERDUE').map(s => s.overdueDays || 0)
+    ...trackedOrderStages.filter(s => (!s.actualDateRaw || s.isPartialDispatch) && s.status === 'OVERDUE').map(s => s.overdueDays || 0)
   );
   const latestCompletedLagDays = (latestCompletedStage && latestCompletedStage.varianceDays > 0)
     ? latestCompletedStage.varianceDays
@@ -477,7 +499,7 @@ function processOrderRow(row, asOfDate = new Date()) {
   let earlyRemainingDays = 0;
   let effectiveTotalDays = totalAllocatedDays;
 
-  if (finalActualDate) {
+  if (isFullyDispatched) {
     orderVarianceDays = partyDeliveryPlan ? diffDays(finalActualDate, partyDeliveryPlan) : 0;
     projectedDeliveryDate = formatDate(finalActualDate);
     effectiveTotalDays = (poDate && finalActualDate) ? Math.max(0, diffDays(finalActualDate, poDate)) : totalAllocatedDays;
@@ -542,7 +564,9 @@ function processOrderRow(row, asOfDate = new Date()) {
     orderSize: getOrderSizeCategory(row.orderMtrs != null && Number(row.orderMtrs) > 0 ? row.orderMtrs : row.qty),
     qtyWithTolerance: Number(row.qty) || 0,
     tolerance: Number(row.tolerance) || 0,
-    deliveredQty: Number(row.GRAQt) || 0,
+    deliveredQty: deliveredQtyVal,
+    dispatchPct,
+    isPartialDispatch,
     deliveryActualDate: formatDate(finalActualDate),
     deliveryActualDateRaw: finalActualDate ? finalActualDate.toISOString() : null,
     orderCategory: (row.Designno || '').trim().startsWith('MTM') ? 'MTM' : ((row.Designno || '').trim().startsWith('DEPL') ? 'DEPL' : 'OTHER'),
@@ -579,13 +603,16 @@ function processSummaryRow(row, asOfDate = new Date()) {
   const poDate = toDateOnly(row.refdt);
   const partyDeliveryPlan = toDateOnly(row.Pcom_dt);
   const finalActualDate = toDateOnly(row.GRADT);
+  const orderQty = Number(row.orderMtrs != null && Number(row.orderMtrs) > 0 ? row.orderMtrs : row.qty) || 0;
+  const deliveredQty = Number(row.GRAQt) || 0;
+  const { dispatchPct, isPartialDispatch, isFullyDispatched } = getDispatchCompletion(orderQty, deliveredQty, Boolean(finalActualDate));
 
   let orderStatus = 'PENDING';
   let orderVarianceDays = 0;
   let orderDelayDays = 0;
   let orderDaysRemaining = 0;
 
-  if (finalActualDate) {
+  if (isFullyDispatched) {
     orderVarianceDays = partyDeliveryPlan ? diffDays(finalActualDate, partyDeliveryPlan) : 0;
     if (orderVarianceDays < 0) orderStatus = 'EARLY';
     else if (orderVarianceDays === 0) orderStatus = 'ON TIME';
@@ -600,7 +627,6 @@ function processSummaryRow(row, asOfDate = new Date()) {
     orderDaysRemaining = Math.max(0, diffDays(partyDeliveryPlan, asOfDate));
   }
 
-  const orderQty = Number(row.orderMtrs != null && Number(row.orderMtrs) > 0 ? row.orderMtrs : row.qty) || 0;
   const dNo = (row.Designno || '').trim();
 
   return {
@@ -620,7 +646,9 @@ function processSummaryRow(row, asOfDate = new Date()) {
     orderSize: getOrderSizeCategory(orderQty),
     qtyWithTolerance: Number(row.qty) || 0,
     tolerance: Number(row.tolerance) || 0,
-    deliveredQty: Number(row.GRAQt) || 0,
+    deliveredQty,
+    dispatchPct,
+    isPartialDispatch,
     deliveryActualDate: formatDate(finalActualDate),
     deliveryActualDateRaw: finalActualDate ? finalActualDate.toISOString() : null,
     orderCategory: dNo.startsWith('MTM') ? 'MTM' : (dNo.startsWith('DEPL') ? 'DEPL' : 'OTHER'),
@@ -1687,7 +1715,7 @@ function buildStageAggregates(processedOrders) {
       if (!sStat) continue;
 
       sStat.totalApplicable++;
-      if (stg.actualDateRaw) {
+      if (stg.actualDateRaw && !stg.isPartialDispatch) {
         sStat.completed++;
         if (stg.status === 'EARLY') sStat.early++;
         else if (stg.status === 'ON TIME') sStat.onTime++;
@@ -2172,12 +2200,12 @@ async function getOrdersStatusBoard({
     const poDt = toDateOnly(o.poDateRaw);
     const poAgeDays = poDt ? Math.max(0, diffDays(todayOnly, poDt)) : 0;
     const trackedStages = o.stages.filter(s => !s.isNotApplicable && !s.isBypassed);
-    const isCompleted = !!o.deliveryActualDateRaw || ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus);
+    const isCompleted = !o.isPartialDispatch && ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus);
     let lastDoneIdx = -1;
-    o.stages.forEach((s, idx) => { if (s.actualDateRaw) lastDoneIdx = idx; });
+    o.stages.forEach((s, idx) => { if (s.actualDateRaw && !s.isPartialDispatch) lastDoneIdx = idx; });
     const activeStage = isCompleted
       ? null
-      : (o.stages.find((s, idx) => idx > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !s.actualDateRaw) || null);
+      : (o.stages.find((s, idx) => (o.isPartialDispatch || idx > lastDoneIdx) && !s.isNotApplicable && !s.isBypassed && (!s.actualDateRaw || s.isPartialDispatch)) || null);
 
     return {
       orderNo: o.orderNo,
@@ -2190,6 +2218,8 @@ async function getOrdersStatusBoard({
       orderQty: o.orderQty,
       orderSize: o.orderSize,
       deliveredQty: o.deliveredQty,
+      dispatchPct: o.dispatchPct,
+      isPartialDispatch: o.isPartialDispatch,
       poDate: o.poDate,
       poDateRaw: o.poDateRaw,
       partyDeliveryPlan: o.partyDeliveryPlan,
@@ -2208,7 +2238,7 @@ async function getOrdersStatusBoard({
       earlyRemainingDays: o.earlyRemainingDays,
       projectedAfterEarlyDays: o.projectedAfterEarlyDays,
       poAgeDays,
-      completedStagesCount: trackedStages.filter(s => !!s.actualDateRaw).length,
+      completedStagesCount: trackedStages.filter(s => !!s.actualDateRaw && !s.isPartialDispatch).length,
       trackedStagesCount: trackedStages.length,
       currentStageName: activeStage ? activeStage.shortName : (isCompleted ? 'Delivered' : 'In Progress'),
       currentStageStatus: activeStage ? activeStage.status : o.orderStatus,
@@ -2226,6 +2256,8 @@ async function getOrdersStatusBoard({
         status: s.status,
         isNotApplicable: s.isNotApplicable,
         isBypassed: s.isBypassed,
+        isPartialDispatch: Boolean(s.isPartialDispatch),
+        dispatchPct: s.dispatchPct,
         dcProgressPct: s.dcProgressPct || 0,
         dcTargetQty: s.dcTargetQty || 0,
         dcTotalQty: s.dcTotalQty || 0,

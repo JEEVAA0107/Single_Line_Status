@@ -504,6 +504,7 @@ const StatusBoard = {
   },
 
   hasStageActual(s) {
+    if (s && s.isPartialDispatch) return false;
     return Boolean(s && (s.actualDateRaw || (s.actualDate && s.actualDate !== '-')));
   },
 
@@ -555,6 +556,11 @@ const StatusBoard = {
         topTag = '<span class="text-[9px] font-extrabold text-sky-600">✓</span>';
         bottomTxt = `${s.stageActualDays ?? s.stagePlanDays}d`;
       }
+    } else if (s.isPartialDispatch) {
+      const isLate = s.status === 'OVERDUE';
+      cardCls = isLate ? 'border border-rose-400 bg-rose-50 text-rose-950 shadow-xs' : 'border border-amber-400 bg-amber-50/90 text-amber-950 shadow-xs';
+      topTag = `<span class="px-1 rounded ${isLate ? 'bg-rose-600' : 'bg-amber-500'} text-white text-[7.5px] font-extrabold leading-tight">PART</span>`;
+      bottomTxt = `${s.dcProgressPct || 0}%${isLate ? ` +${s.overdueDays}` : ''}`;
     } else if (isCurrent && s.status === 'OVERDUE') {
       cardCls = 'border border-rose-400 bg-rose-50 text-rose-950 shadow-xs';
       topTag = '<span class="px-1 rounded bg-rose-600 text-white text-[7.5px] font-extrabold leading-tight">NOW</span>';
@@ -651,9 +657,9 @@ const StatusBoard = {
 
       let lastDoneIdx = -1;
       (o.stages || []).forEach((s, i) => { if (this.hasStageActual(s)) lastDoneIdx = i; });
-      const activeIdx = ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus) || (o.deliveryActualDate && o.deliveryActualDate !== '-')
+      const activeIdx = !o.isPartialDispatch && ['EARLY', 'ON TIME', 'DELAYED'].includes(o.orderStatus)
         ? -1
-        : (o.stages || []).findIndex((s, i) => i > lastDoneIdx && !s.isNotApplicable && !s.isBypassed && !this.hasStageActual(s));
+        : (o.stages || []).findIndex((s, i) => (o.isPartialDispatch || i > lastDoneIdx) && !s.isNotApplicable && !s.isBypassed && !this.hasStageActual(s));
 
       const cardsHtml = (o.stages || []).map((s, idx) => this.getStageCardHtml(s, idx, idx === activeIdx, safeId)).join('');
       const hoverSummary = `${o.partyName} | ${o.fabricType || '-'} | ${(Number(o.orderQty) || 0).toLocaleString()} m | PO: ${o.poDate} -> Target: ${o.partyDeliveryPlan} | Total: ${o.effectiveTotalDays}d`;
@@ -674,7 +680,7 @@ const StatusBoard = {
                 : '—'}
             </strong>
           </div>
-          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Status</span><strong class="text-slate-900">${this.esc(o.orderStatus)}</strong></div>
+          <div><span class="text-slate-400 text-[9px] uppercase font-bold block">Status</span><strong class="text-slate-900">${this.esc(o.isPartialDispatch ? `PARTIAL ${o.dispatchPct ?? 0}% (${o.orderStatus})` : o.orderStatus)}</strong></div>
         </div>
       `;
 
@@ -694,7 +700,10 @@ const StatusBoard = {
         return `
           <tr class="hover:bg-slate-50/80 transition-colors text-[11px] ${isExpanded ? 'bg-indigo-50/40' : ''}">
             <td class="px-3 py-1.5 whitespace-nowrap">
-              <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs font-extrabold text-indigo-700 hover:underline" title="${this.esc(hoverSummary)}">${this.esc(o.designNo)}</a>
+              <div class="flex items-center gap-1">
+                <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs font-extrabold text-indigo-700 hover:underline" title="${this.esc(hoverSummary)}">${this.esc(o.designNo)}</a>
+                ${o.isPartialDispatch ? `<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[8.5px] font-extrabold leading-none" title="Partial/sample dispatch (${o.deliveredQty}/${o.orderQty} m)">P ${o.dispatchPct ?? 0}%</span>` : ''}
+              </div>
             </td>
             <td class="px-2.5 py-1.5 whitespace-nowrap w-full">
               <div class="grid grid-cols-8 gap-1.5 w-full">${cardsHtml}</div>
@@ -734,7 +743,7 @@ const StatusBoard = {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
                 <a href="${detailUrl}" onclick="StatusBoard.openOrder(event, '${safeId}')" class="font-mono text-xs sm:text-sm font-extrabold text-indigo-700 hover:underline truncate">${this.esc(o.designNo)}</a>
-                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border shrink-0 ${stCls}">${this.esc(o.orderStatus)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border shrink-0 ${stCls}">${this.esc(o.isPartialDispatch ? `PARTIAL ${o.dispatchPct ?? 0}%` : o.orderStatus)}</span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="StatusBoard.toggleInspect('${safeKey}')"

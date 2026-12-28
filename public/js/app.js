@@ -158,7 +158,7 @@ const App = {
   restoreDashboardState() {
     try {
       let restored = false;
-      if (typeof SharedFilters !== 'undefined' && localStorage.getItem(SharedFilters.KEY)) {
+      if (typeof SharedFilters !== 'undefined' && SharedFilters.hasSaved()) {
         Object.assign(this.filters, SharedFilters.load());
         restored = true;
       }

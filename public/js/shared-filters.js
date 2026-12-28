@@ -25,13 +25,13 @@ const SharedFilters = {
 
   keyForPage(explicitScope) {
     const scope = this.detectPageScope(explicitScope);
-    if (scope === 'stock') return 'otd_filters_stock_v1';
-    if (scope === 'dyeing') return 'otd_filters_dyeing_v1';
-    if (scope === 'finished') return 'otd_filters_finished_v1';
-    if (scope === 'greigh') return 'otd_filters_greigh_v2';
-    if (scope === 'yarn') return 'otd_filters_yarn_dept_v2';
-    if (scope === 'status_board') return 'otd_filters_status_board_v2';
-    return 'otd_filters_dashboard_v2';
+    if (scope === 'stock') return 'otd_filters_stock_v3';
+    if (scope === 'dyeing') return 'otd_filters_dyeing_v3';
+    if (scope === 'finished') return 'otd_filters_finished_v3';
+    if (scope === 'greigh') return 'otd_filters_greigh_v3';
+    if (scope === 'yarn') return 'otd_filters_yarn_dept_v3';
+    if (scope === 'status_board') return 'otd_filters_status_board_v3';
+    return 'otd_filters_dashboard_v3';
   },
 
   get KEY() {
@@ -59,10 +59,18 @@ const SharedFilters = {
     };
   },
 
+  hasSaved(explicitScope) {
+    try {
+      return Boolean(sessionStorage.getItem(this.keyForPage(explicitScope)));
+    } catch {
+      return false;
+    }
+  },
+
   load(explicitScope) {
     const base = this.defaults();
     try {
-      const raw = localStorage.getItem(this.keyForPage(explicitScope));
+      const raw = sessionStorage.getItem(this.keyForPage(explicitScope));
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       return { ...base, ...parsed };
@@ -87,7 +95,7 @@ const SharedFilters = {
         fromDate: filters.fromDate || '',
         toDate: filters.toDate || ''
       };
-      localStorage.setItem(this.keyForPage(explicitScope), JSON.stringify(clean));
+      sessionStorage.setItem(this.keyForPage(explicitScope), JSON.stringify(clean));
     } catch {}
   },
 
@@ -131,3 +139,16 @@ const SharedFilters = {
     return tags;
   }
 };
+
+// One-time cleanup of legacy persistent localStorage filter keys so old filters never stick across browser sessions
+try {
+  [
+    'otd_filters_dashboard_v2',
+    'otd_filters_status_board_v2',
+    'otd_filters_yarn_dept_v2',
+    'otd_filters_greigh_v2',
+    'otd_filters_finished_v1',
+    'otd_filters_dyeing_v1',
+    'otd_filters_stock_v1'
+  ].forEach(k => localStorage.removeItem(k));
+} catch {}

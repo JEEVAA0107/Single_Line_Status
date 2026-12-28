@@ -35,8 +35,8 @@ const FinishedSection = {
       ? SharedFilters.load('finished')
       : { orderCategory: 'ALL', yearId: 'ALL', partyName: 'All', fabricType: 'All', fromDate: '', toDate: '' };
 
-    // If first visit on finished page, start with All Dates unless user explicitly saved a custom date range
-    if (!localStorage.getItem('otd_filters_finished_v1')) {
+    // If first visit on finished page in this tab, start with All Dates unless user explicitly saved a custom date range
+    if (typeof SharedFilters === 'undefined' || !SharedFilters.hasSaved('finished')) {
       this.filters.fromDate = '';
       this.filters.toDate = '';
     }

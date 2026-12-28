@@ -719,6 +719,7 @@ router.get('/ocr-pnl', async (req, res) => {
     const force = req.query.refresh === '1';
     const params = {
       viewMode: String(req.query.viewMode || 'orders').toLowerCase(),
+      orderScope: String(req.query.orderScope || 'ALL').toUpperCase(),
       resultFilter: String(req.query.resultFilter || 'ALL').toUpperCase(),
       ostStatus: String(req.query.ostStatus || 'ALL').trim(),
       division: String(req.query.division || 'ALL').trim(),
