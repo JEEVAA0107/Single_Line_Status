@@ -96,6 +96,7 @@ pipeline {
             $pm2Name     = $env:PM2_NAME
             $pm2Home     = $env:PM2_HOME
             $pm2Cmd      = $env:PM2_CMD
+            $appPort     = [int]$env:APP_PORT
             $localZip    = Join-Path $env:WORKSPACE 'release.zip'
             $remoteTmp   = 'C:\\Temp\\single_line_status_deploy'
             $remoteZip   = Join-Path $remoteTmp 'release.zip'
@@ -157,7 +158,7 @@ pipeline {
 
               # 3. Extract, sync code (keeping .env, logs, node_modules), npm ci only if lockfile changed, restart ONLY single_line_status
               Invoke-Command -Session $session -ScriptBlock {
-                param($appDir, $pm2Name, $pm2Home, $pm2Cmd, $remoteZip, $remoteStage)
+                param($appDir, $pm2Name, $pm2Home, $pm2Cmd, $appPort, $remoteZip, $remoteStage)
                 $ErrorActionPreference = 'Stop'
                 $env:PM2_HOME = $pm2Home
 
@@ -207,16 +208,62 @@ pipeline {
                   Write-Host 'package-lock.json unchanged — skipping npm ci.'
                 }
 
-                Write-Host "Restarting ONLY PM2 app '$pm2Name' (other apps untouched)..."
-                & $pm2Cmd restart $pm2Name --update-env
-                if ($LASTEXITCODE -ne 0) { throw "pm2 restart $pm2Name failed with exit code $LASTEXITCODE" }
+                $entryScript = (Join-Path $appDir 'server\\index.js').ToLowerInvariant()
+                $rawJlist = (& $pm2Cmd jlist 2>$null | Out-String)
+                $procs = @()
+                $jStart = $rawJlist.IndexOf('[')
+                $jEnd   = $rawJlist.LastIndexOf(']')
+                if ($jStart -ge 0 -and $jEnd -gt $jStart) {
+                  try {
+                    $parsed = $rawJlist.Substring($jStart, $jEnd - $jStart + 1) | ConvertFrom-Json
+                    if ($parsed) { $procs = @($parsed) }
+                  } catch {
+                    $procs = @()
+                  }
+                }
+                $global:LASTEXITCODE = 0
+
+                $targetProc = $procs | Where-Object { $_.name -eq $pm2Name } | Select-Object -First 1
+                if (-not $targetProc) {
+                  $targetProc = $procs | Where-Object {
+                    $_.pm2_env -and $_.pm2_env.pm_exec_path -and
+                    ([string]$_.pm2_env.pm_exec_path).Replace('/', '\\').ToLowerInvariant() -eq $entryScript
+                  } | Select-Object -First 1
+                }
+
+                if ($targetProc) {
+                  $actualName = [string]$targetProc.name
+                  Write-Host "Restarting ONLY PM2 app '$actualName' (other apps untouched)..."
+                  & $pm2Cmd restart $actualName --update-env
+                  if ($LASTEXITCODE -ne 0) { throw "pm2 restart $actualName failed with exit code $LASTEXITCODE" }
+                } else {
+                  Write-Host "PM2 app '$pm2Name' not found under PM2_HOME=$pm2Home."
+                  Write-Host "Current PM2 processes under ${pm2Home}:"
+                  & $pm2Cmd list
+                  $global:LASTEXITCODE = 0
+
+                  $portConn = Get-NetTCPConnection -LocalPort $appPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+                  if ($portConn) {
+                    $owner = Get-Process -Id $portConn.OwningProcess -ErrorAction SilentlyContinue
+                    throw "Port $appPort is already in use by PID $($portConn.OwningProcess) ($($owner.ProcessName)), not managed under PM2_HOME=$pm2Home. Check which PM2_HOME or service owns it - nothing else was touched."
+                  }
+
+                  Write-Host "Starting '$pm2Name' from $appDir\\server\\index.js..."
+                  Push-Location $appDir
+                  try {
+                    & $pm2Cmd start 'server\\index.js' --name $pm2Name --cwd $appDir --update-env
+                    if ($LASTEXITCODE -ne 0) { throw "pm2 start $pm2Name failed with exit code $LASTEXITCODE" }
+                  } finally {
+                    Pop-Location
+                  }
+                }
                 & $pm2Cmd save | Out-Null
                 $global:LASTEXITCODE = 0
 
                 # Cleanup staging files on target server
                 Remove-Item $remoteZip -Force -ErrorAction SilentlyContinue
                 Remove-Item $remoteStage -Recurse -Force -ErrorAction SilentlyContinue
-              } -ArgumentList $appDir, $pm2Name, $pm2Home, $pm2Cmd, $remoteZip, $remoteStage
+              } -ArgumentList $appDir, $pm2Name, $pm2Home, $pm2Cmd, $appPort, $remoteZip, $remoteStage
             } finally {
               Remove-PSSession $session -ErrorAction SilentlyContinue
               Remove-Item $localZip -Force -ErrorAction SilentlyContinue
