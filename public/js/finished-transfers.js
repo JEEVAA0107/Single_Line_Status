@@ -42,8 +42,12 @@ const FinishedTransfers = {
 
   init() {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'transfers') {
+    const viewParam = params.get('view');
+    if (viewParam === 'transfers') {
       this.switchView('transfers');
+    } else if (viewParam === 'outward') {
+      this.switchView('outward');
+      this.prefetchCount();
     } else {
       this.prefetchCount();
     }
@@ -62,23 +66,39 @@ const FinishedTransfers = {
   },
 
   switchView(view) {
-    this.view = view === 'transfers' ? 'transfers' : 'inward';
+    this.view = (view === 'transfers' || view === 'outward') ? view : 'inward';
+    const isInw = this.view === 'inward';
+    const isOut = this.view === 'outward';
     const isTrf = this.view === 'transfers';
 
-    document.getElementById('fin-inward-section').classList.toggle('hidden', isTrf);
-    document.getElementById('fin-transfers-section').classList.toggle('hidden', !isTrf);
+    document.getElementById('fin-inward-section')?.classList.toggle('hidden', !isInw);
+    document.getElementById('fin-outward-section')?.classList.toggle('hidden', !isOut);
+    document.getElementById('fin-transfers-section')?.classList.toggle('hidden', !isTrf);
     const expBtn = document.getElementById('fin-trf-export-btn');
     if (expBtn) expBtn.classList.remove('hidden');
 
     const bInw = document.getElementById('fin-view-inward');
+    const bOut = document.getElementById('fin-view-outward');
     const bTrf = document.getElementById('fin-view-transfers');
-    bInw.className = !isTrf
-      ? 'px-3 py-1.5 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-      : 'px-3 py-1.5 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
-    bTrf.className = isTrf
-      ? 'px-3 py-1.5 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-      : 'px-3 py-1.5 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+    if (bInw) {
+      bInw.className = isInw
+        ? 'px-2.5 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+    }
+    if (bOut) {
+      bOut.className = isOut
+        ? 'px-2.5 py-1 rounded-md bg-amber-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-md text-amber-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+    }
+    if (bTrf) {
+      bTrf.className = isTrf
+        ? 'px-2.5 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+    }
 
+    if (isOut && typeof FinishedOutward !== 'undefined' && !FinishedOutward.loaded) {
+      FinishedOutward.loadData(1);
+    }
     if (isTrf && !this.loaded) {
       this.loadData(1);
     }

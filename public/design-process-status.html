@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Process Design Status | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="/css/style.css?v=3.11">
+  <style>
+    .pds-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    .pds-tbl th, .pds-tbl td { padding: 6px 6px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+    .pds-tbl th { font-size: 9.5px; letter-spacing: 0.03em; white-space: nowrap; }
+    .pds-tbl td { font-size: 11px; }
+    .pds-trunc { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Progress Bar -->
+  <div id="pds-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
+      <div class="hdr-left">
+        <a href="/"
+          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
+          title="Back to Overview" aria-label="Back">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </a>
+        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
+        <div class="leading-tight min-w-0 hidden sm:block">
+          <h1 class="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
+          <p class="text-[9.5px] font-semibold text-indigo-700 whitespace-nowrap">Process Design Status</p>
+        </div>
+        <nav data-dd-page-nav data-accent="indigo"></nav>
+      </div>
+
+      <!-- Fixed Design No Search Slot -->
+      <div class="hdr-design-slot">
+        <form onsubmit="ProcessDesignStatus.onSearch(event)" class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/></svg>
+            <input id="pds-search" type="text" placeholder="Design No / PO / Buyer / Merch / Mill..." class="hdr-design-input">
+          </div>
+          <button type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="ProcessDesignStatus.clearSearch()" class="hdr-design-clear">Clear</button>
+        </form>
+      </div>
+
+      <!-- Inline View Tabs -->
+      <div class="hdr-tabs-slot">
+        <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[10.5px] font-bold gap-0.5" role="tablist">
+          <button type="button" data-pds-tab="detail" onclick="ProcessDesignStatus.setTab('detail')"
+            class="px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
+            Designs
+          </button>
+          <button type="button" data-pds-tab="buyer" onclick="ProcessDesignStatus.setTab('buyer')"
+            class="px-2.5 py-1 rounded-md text-slate-700 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            By Buyer
+          </button>
+          <button type="button" data-pds-tab="merch" onclick="ProcessDesignStatus.setTab('merch')"
+            class="px-2.5 py-1 rounded-md text-slate-700 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            By Merch
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Sort + CSV + Refresh -->
+      <div class="hdr-right">
+        <div class="dd" data-dd-select="pds-sort-by">
+          <select id="pds-sort-by" onchange="ProcessDesignStatus.loadReport(1)" class="sr-only" aria-label="Sort process design status">
+            <option value="date_desc" data-short="Latest PO" selected>Latest Order First</option>
+            <option value="date_asc" data-short="Oldest PO">Oldest Order First</option>
+            <option value="ord_desc" data-short="Order High">Order Mtrs (High → Low)</option>
+            <option value="grey_desc" data-short="Grey High">Grey Sent (High → Low)</option>
+            <option value="inw_desc" data-short="Inward High">Process Inward (High → Low)</option>
+            <option value="bal_desc" data-short="Bal High">Pending Bal (High → Low)</option>
+            <option value="pass_desc" data-short="Pass High">OK / Pass Mtr (High → Low)</option>
+            <option value="dely_desc" data-short="Dly High">Buyer Delivery (High → Low)</option>
+            <option value="design_asc" data-short="Design A-Z">Design No (A → Z)</option>
+          </select>
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Sort rows">
+            <span class="dd-prefix hidden sm:inline">Sort:</span>
+            <span data-dd-label>Latest PO</span>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="dd-panel dd-right dd-nav" role="menu">
+            <div class="dd-card">
+              <div class="dd-section-label">Sort Designs</div>
+              <div data-dd-menu class="space-y-0.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" id="pds-csv-btn" onclick="ProcessDesignStatus.exportCsv()"
+          class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap inline-flex items-center">
+          CSV
+        </button>
+
+        <button type="button" onclick="ProcessDesignStatus.loadReport(1, true)"
+          class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Process Design Status">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+            </path>
+          </svg>
+          <span class="hidden md:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-2.5 flex-1 space-y-2.5">
+
+    <!-- 5 Executive KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+      <div onclick="ProcessDesignStatus.setStatus('ALL')"
+        class="bg-white rounded-xl border border-indigo-200/80 p-3 shadow-2xs cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-400 transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-indigo-800">Total Order Mtrs</span>
+          <span id="kpi-pds-orders" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">0 ord</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span id="kpi-pds-ord-mtr" class="text-xl font-black text-slate-900 tabular-nums">0 m</span>
+          <span id="kpi-pds-po-cnt" class="text-[10px] font-semibold text-indigo-700">0 POs</span>
+        </div>
+        <div id="kpi-pds-date-range" class="mt-1.5 text-[10px] text-slate-500 truncate">Process Status • —</div>
+      </div>
+
+      <div onclick="ProcessDesignStatus.setStatus('GREY_SENT')"
+        class="bg-white rounded-xl border border-amber-200/80 p-3 shadow-2xs cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400 transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-900">Grey Sent (Net)</span>
+          <span id="kpi-pds-grey-cnt" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-bold">0 ord</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span id="kpi-pds-grey-net" class="text-xl font-black text-amber-900 tabular-nums">0 m</span>
+          <span id="kpi-pds-grey-rtn" class="text-[10px] font-semibold text-rose-700">Rtn 0 m</span>
+        </div>
+        <div id="kpi-pds-grey-gross" class="mt-1.5 text-[10px] text-slate-500">Gross sent: 0 m</div>
+      </div>
+
+      <div onclick="ProcessDesignStatus.setStatus('RECEIVED')"
+        class="bg-white rounded-xl border border-teal-200/80 p-3 shadow-2xs cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-teal-400 transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-teal-800">Process Inward</span>
+          <span id="kpi-pds-inw-cnt" class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">0 ord</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span id="kpi-pds-inw-mtr" class="text-xl font-black text-teal-800 tabular-nums">0 m</span>
+          <span id="kpi-pds-inw-bal" class="text-[10px] font-semibold text-rose-700">Bal 0 m</span>
+        </div>
+        <div id="kpi-pds-final-dly" class="mt-1.5 text-[10px] text-slate-500">Final Dly: 0 m</div>
+      </div>
+
+      <div onclick="ProcessDesignStatus.setStatus('INSPECTED')"
+        class="bg-white rounded-xl border border-sky-200/80 p-3 shadow-2xs cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400 transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-sky-800">Checked OK / Pass</span>
+          <span id="kpi-pds-insp-cnt" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">0 ord</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span id="kpi-pds-pass-mtr" class="text-xl font-black text-sky-800 tabular-nums">0 m</span>
+          <span id="kpi-pds-rtn-bit" class="text-[10px] font-semibold text-rose-700">Rtn 0</span>
+        </div>
+        <div id="kpi-pds-sh-ex" class="mt-1.5 text-[10px] text-slate-500">Bit: 0 m • Sh/Ex: 0 m</div>
+      </div>
+
+      <div onclick="ProcessDesignStatus.setStatus('DELIVERED')"
+        class="bg-white rounded-xl border border-emerald-200/80 p-3 shadow-2xs cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-400 transition-all">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">Buyer Delivered</span>
+          <span id="kpi-pds-del-cnt" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">0 ord</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between gap-2">
+          <span id="kpi-pds-del-mtr" class="text-xl font-black text-emerald-800 tabular-nums">0 m</span>
+          <span id="kpi-pds-ord-bal" class="text-[10px] font-semibold text-amber-800">Bal 0 m</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Net dispatched against order qty</div>
+      </div>
+    </section>
+
+    <!-- Filter Bar & Status Pills -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 sticky-below-tabs">
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+        <select id="pds-filter-org" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Divisions</option>
+          <option value="DEPL">DEPL</option>
+          <option value="MTM">MTM</option>
+        </select>
+
+        <select id="pds-filter-year" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Years</option>
+        </select>
+
+        <select id="pds-filter-ordtype" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+          <option value="ALL">All Order Types</option>
+        </select>
+
+        <select id="pds-filter-fabric" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[130px] cursor-pointer">
+          <option value="ALL">All Fabric</option>
+        </select>
+
+        <select id="pds-filter-merch" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
+          <option value="ALL">All Merch</option>
+        </select>
+
+        <select id="pds-filter-party" onchange="ProcessDesignStatus.loadReport(1)"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[185px] cursor-pointer">
+          <option value="ALL">All Buyers</option>
+        </select>
+
+        <div class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+          <input id="pds-from-date" type="date" onchange="ProcessDesignStatus.loadReport(1)"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          <span class="text-[10px] text-slate-400 shrink-0">–</span>
+          <input id="pds-to-date" type="date" onchange="ProcessDesignStatus.loadReport(1)"
+            class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+        </div>
+
+        <button type="button" onclick="ProcessDesignStatus.resetAll()"
+          class="col-span-2 sm:col-span-2 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">
+          Reset
+        </button>
+      </div>
+
+      <div class="pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div id="pds-status-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        <span id="pds-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">0 rows</span>
+      </div>
+    </section>
+
+    <!-- Pagination -->
+    <section id="pds-pager-wrap" class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+        <span id="pds-page-range">Showing 0 – 0 of 0 designs</span>
+        <span class="hidden sm:inline text-slate-300">|</span>
+        <label class="inline-flex items-center gap-1">
+          <span class="text-slate-500">Rows/page:</span>
+          <select id="pds-page-limit" onchange="ProcessDesignStatus.loadReport(1)"
+            class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+            <option value="100" selected>100</option>
+            <option value="250">250</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1 text-[11px] font-bold">
+        <button type="button" id="pds-btn-first" onclick="ProcessDesignStatus.loadReport(1)"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">« First</button>
+        <button type="button" id="pds-btn-prev" onclick="ProcessDesignStatus.loadReport(ProcessDesignStatus.page - 1)"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+        <span id="pds-page-ind" class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-900 border border-indigo-200 tabular-nums">Page 1 / 1</span>
+        <button type="button" id="pds-btn-next" onclick="ProcessDesignStatus.loadReport(ProcessDesignStatus.page + 1)"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+        <button type="button" id="pds-btn-last" onclick="ProcessDesignStatus.loadReport(ProcessDesignStatus.totalPages)"
+          class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Last »</button>
+      </div>
+    </section>
+
+    <!-- Mobile Cards -->
+    <section id="pds-mobile-cards" class="lg:hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Loading Process Design Status...</div>
+    </section>
+
+    <!-- Desktop Fixed-Width Detail Table -->
+    <section id="pds-detail-wrap" class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+      <table class="pds-tbl text-left erp-table">
+        <colgroup>
+          <col style="width:10.5%">
+          <col style="width:5.8%">
+          <col style="width:12.5%">
+          <col style="width:12.0%">
+          <col style="width:6.2%">
+          <col style="width:7.5%">
+          <col style="width:5.8%">
+          <col style="width:6.5%">
+          <col style="width:8.2%">
+          <col style="width:11.5%">
+          <col style="width:7.0%">
+          <col style="width:6.5%">
+        </colgroup>
+        <thead class="bg-indigo-50/70 border-b border-indigo-200 sticky top-0 z-10 uppercase text-indigo-950">
+          <tr>
+            <th>Design / Order</th>
+            <th>Date / Yr</th>
+            <th>Buyer / Merch</th>
+            <th>Fabric / Pattern</th>
+            <th class="text-right">Ord Mtr</th>
+            <th class="text-right" title="Grey Process Delivery minus Grey Process Return">Grey Sent (Net)</th>
+            <th class="text-right" title="Final Outward Delivery meters">Final Dly</th>
+            <th class="text-right" title="Process Inward meters received against Final Processing POs">Proc Inwd</th>
+            <th title="Latest Final Processing Order # & count">Process PO</th>
+            <th title="Inspection OK / Rtn / Bit / Short / Excess meters">Insp OK / Issues</th>
+            <th class="text-right" title="Buyer Delivered & Order Balance">Buyer Dly / Bal</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="pds-tbody" class="divide-y divide-slate-100">
+          <tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Process Design Status...</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Grouped Summary Table (By Buyer / By Merch) -->
+    <section id="pds-group-wrap" class="hidden bg-white rounded-xl border border-slate-200 shadow-2xs overflow-x-auto">
+      <table class="w-full text-left text-xs erp-table">
+        <thead class="bg-indigo-50/70 border-b border-indigo-200 text-[10px] uppercase text-indigo-950">
+          <tr>
+            <th class="px-3 py-2" id="pds-group-col-name">Buyer</th>
+            <th class="px-2 py-2 text-right">Orders</th>
+            <th class="px-2 py-2 text-right">With PO</th>
+            <th class="px-2 py-2 text-right">Delivered</th>
+            <th class="px-2 py-2 text-right">Order Mtr</th>
+            <th class="px-2 py-2 text-right">Grey Sent</th>
+            <th class="px-2 py-2 text-right">Grey Rtn</th>
+            <th class="px-2 py-2 text-right">Final Dly</th>
+            <th class="px-2 py-2 text-right">Proc Inwd</th>
+            <th class="px-2 py-2 text-right">Proc Bal</th>
+            <th class="px-2 py-2 text-right">Pass Mtr</th>
+            <th class="px-2 py-2 text-right">Rtn / Bit</th>
+            <th class="px-2 py-2 text-right">Buyer Dly</th>
+            <th class="px-2 py-2 text-right">Ord Bal</th>
+          </tr>
+        </thead>
+        <tbody id="pds-group-tbody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- Process Orders Detail Modal -->
+  <div id="pds-detail-modal"
+    class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
+    onclick="if (event.target === this) ProcessDesignStatus.closeModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h2 id="pds-modal-title" class="text-sm sm:text-base font-black text-slate-900">Design Process Orders</h2>
+          <p id="pds-modal-sub" class="text-xs font-semibold text-slate-500 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="pds-modal-print-btn" onclick="ProcessDesignStatus.printCurrentDetail()"
+            class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer hidden">Print (B&amp;W)</button>
+          <a id="pds-modal-journey" href="/" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold">Order Journey →</a>
+          <button type="button" onclick="ProcessDesignStatus.closeModal()"
+            class="w-8 h-8 rounded-lg bg-slate-200/70 hover:bg-slate-900 text-slate-700 hover:text-white flex items-center justify-center font-bold cursor-pointer"
+            aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div id="pds-modal-body" class="p-3 sm:p-4 overflow-y-auto space-y-3 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+    <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between">
+      <span>Dinesh Exports Pvt Ltd</span>
+      <span class="text-slate-400">Process Design Status • Strict Read-Only</span>
+    </div>
+  </footer>
+
+  <button id="pds-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
+    class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-600 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
+    title="Back to Top">↑ Top</button>
+
+  <script src="/js/components/header-nav.js?v=1.19"></script>
+  <script src="/js/design-process-status.js?v=1.1"></script>
+</body>
+
+</html>

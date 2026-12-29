@@ -1916,13 +1916,8 @@ const YarnDept = {
       if (billsEl) sections.push({ heading: '3. Bills', html: billsEl.innerHTML });
     }
 
-    const win = window.open('', '_blank', 'width=1200,height=850');
-    if (!win) {
-      alert('Popup blocked by browser. Please allow popups for localhost:5050 to print.');
-      return;
-    }
-
     const printedAt = new Date().toLocaleString('en-IN', { hour12: true });
+    const printTitle = `${meta.poNo} • ${order.designNo || 'PO'} Print (B&W)`;
     const topBanner = `
       <div class="doc-header">
         <div>
@@ -1950,20 +1945,16 @@ const YarnDept = {
         <div class="print-body">${sec.html}</div>
       </section>`).join('');
 
-    win.document.open();
-    win.document.write(`<!DOCTYPE html>
+    const printHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>${this.escHtml(meta.poNo)} • ${this.escHtml(order.designNo || 'PO')} Print (B&amp;W)</title>
+  <title>${this.escHtml(printTitle)}</title>
   <style>
     @page { size: A4 landscape; margin: 8mm; }
     * { box-sizing: border-box; color: #000 !important; background: #fff !important; box-shadow: none !important; text-shadow: none !important; }
     html, body { margin: 0; padding: 0; font-family: Arial, "Segoe UI", sans-serif; font-size: 12px; line-height: 1.3; }
-    body { padding: 10px 14px; }
-    .no-print { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; margin-bottom: 10px; border: 2px solid #000; }
-    .no-print button { padding: 6px 14px; border: 1.5px solid #000; font-size: 12px; font-weight: 700; cursor: pointer; background: #fff !important; color: #000 !important; }
-    .no-print .btn-primary { background: #000 !important; color: #fff !important; }
+    body { padding: 0; }
     .doc-header { border-bottom: 2.5px solid #000; padding-bottom: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
     .doc-title { font-size: 18px; font-weight: 900; letter-spacing: 0.02em; }
     .doc-sub { font-size: 12px; margin-top: 2px; }
@@ -1992,32 +1983,74 @@ const YarnDept = {
     .text-center { text-align: center !important; }
     .font-mono { font-family: Arial, "Segoe UI", sans-serif !important; }
     .print-body .pl-5 { padding-left: 18px !important; }
-    @media print {
-      body { padding: 0; }
-      .no-print { display: none !important; }
-    }
   </style>
 </head>
 <body>
-  <div class="no-print">
-    <div style="font-size:12px;font-weight:700;">
-      B&amp;W Print Preview &mdash; ${this.escHtml(meta.poNo)} (${sections.map(s => s.heading).join(' → ')})
-    </div>
-    <div style="display:flex;gap:8px;">
-      <button type="button" class="btn-primary" onclick="window.print()">Print / Save PDF</button>
-      <button type="button" onclick="window.close()">Close</button>
-    </div>
-  </div>
   ${topBanner}
   ${sectionsHtml}
-  <script>
-    window.addEventListener('load', function () {
-      setTimeout(function () { window.print(); }, 200);
-    });
-  </script>
 </body>
-</html>`);
-    win.document.close();
+</html>`;
+
+    // Print via a hidden in-page iframe so only Chrome's Print Preview opens (no extra about:blank popup/tab)
+    const oldFrame = document.getElementById('yarn-print-frame');
+    if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'yarn-print-frame';
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.setAttribute('tabindex', '-1');
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+    const cw = iframe.contentWindow;
+    if (!doc || !cw) {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      return;
+    }
+
+    const prevTitle = document.title;
+    let printed = false;
+    let cleaned = false;
+    let fallbackTimer = null;
+    let cleanupTimer = null;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (cleanupTimer) clearTimeout(cleanupTimer);
+      try { window.removeEventListener('afterprint', cleanup); } catch (_) {}
+      try { cw.removeEventListener('afterprint', cleanup); } catch (_) {}
+      document.title = prevTitle;
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    };
+
+    const triggerPrint = () => {
+      if (printed || cleaned) return;
+      printed = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      setTimeout(() => {
+        if (cleaned) return;
+        try {
+          document.title = printTitle;
+          cw.addEventListener('afterprint', cleanup, { once: true });
+          window.addEventListener('afterprint', cleanup, { once: true });
+          cw.focus();
+          cw.print();
+          cleanupTimer = setTimeout(cleanup, 120000);
+        } catch (err) {
+          console.error('Print failed:', err);
+          cleanup();
+        }
+      }, 80);
+    };
+
+    iframe.onload = triggerPrint;
+    doc.open();
+    doc.write(printHtml);
+    doc.close();
+    fallbackTimer = setTimeout(triggerPrint, 250);
   },
 
   togglePoCardBody(cardKey) {

@@ -22,7 +22,8 @@
     { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey fabric stock balance', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
     { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished fabric stock balance', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
     { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
-    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') }
+    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
+    { href: '/design-process-status.html', label: 'Process Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') }
   ];
 
   const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';
@@ -40,16 +41,17 @@
   const PAGE_ASSETS = {
     '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
-    '/yarn.html': ['/js/yarn.js?v=1.27'],
+    '/yarn.html': ['/js/yarn.js?v=1.28'],
     '/greigh.html': ['/js/greigh.js?v=1.12'],
     '/dyeing.html': ['/js/dyeing.js?v=1.9'],
-    '/finished.html': ['/js/finished.js?v=1.8', '/js/finished-transfers.js?v=1.8'],
+    '/finished.html': ['/js/finished.js?v=1.9', '/js/finished-outward.js?v=1.0', '/js/finished-transfers.js?v=1.9'],
     '/stock.html': ['/js/stock.js?v=1.6'],
     '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.2'],
     '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.17']
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.17'],
+    '/design-process-status.html': ['/js/design-process-status.js?v=1.1']
   };
 
   function prefetchUrl(url, asType) {
@@ -391,16 +393,18 @@
   }
 
   function syncOverviewDropdowns() {
-    // Sync Division (All / DEPL / MTM) label
+    // Sync Division (All Divisions / DEPL / MTM) label
     const divLabel = document.getElementById('dd-label-division');
+    const divPrefix = document.getElementById('dd-prefix-division');
     const divDd = divLabel?.closest('.dd');
     const refreshDiv = () => {
       if (!divLabel) return;
-      const map = { 'cat-btn-all': 'All', 'cat-btn-depl': 'DEPL', 'cat-btn-mtm': 'MTM' };
+      const map = { 'cat-btn-all': 'All Divisions', 'cat-btn-depl': 'DEPL', 'cat-btn-mtm': 'MTM' };
       for (const [id, text] of Object.entries(map)) {
         const el = document.getElementById(id);
         if (el && (el.classList.contains('active') || el.classList.contains('is-active'))) {
           divLabel.textContent = text;
+          if (divPrefix) divPrefix.classList.toggle('hidden', id === 'cat-btn-all');
           break;
         }
       }
@@ -420,14 +424,16 @@
 
     // Sync Order Size label
     const sizeLabel = document.getElementById('dd-label-size');
+    const sizePrefix = document.getElementById('dd-prefix-size');
     const sizeDd = sizeLabel?.closest('.dd');
     const refreshSize = () => {
       if (!sizeLabel) return;
-      const map = { 'size-btn-all': 'All', 'size-btn-bulk': 'Bulk', 'size-btn-sample1': 'Sample 1', 'size-btn-sample2': 'Sample 2' };
+      const map = { 'size-btn-all': 'All Sizes', 'size-btn-bulk': 'Bulk', 'size-btn-sample1': 'Sample 1', 'size-btn-sample2': 'Sample 2' };
       for (const [id, text] of Object.entries(map)) {
         const el = document.getElementById(id);
         if (el && (el.classList.contains('bg-white') || el.classList.contains('bg-indigo-600') || el.classList.contains('bg-amber-500') || el.classList.contains('bg-emerald-600') || el.classList.contains('is-active'))) {
           sizeLabel.textContent = text;
+          if (sizePrefix) sizePrefix.classList.toggle('hidden', id === 'size-btn-all');
           break;
         }
       }
@@ -493,6 +499,131 @@
     });
   }
 
+  /* =========================================================
+     Dual (Top + Bottom) Synced Horizontal Scrollbar Controller
+     Automatically attaches a synced top horizontal scrollbar
+     above any .overflow-x-auto wrapper containing a <table>
+     whenever the table overflows its container width.
+     ========================================================= */
+  const hscrollState = new WeakMap();
+  const hscrollTracked = new Set();
+  let hscrollResizeObs = null;
+  let hscrollRaf = 0;
+
+  function syncDualHScroll(wrap) {
+    const st = hscrollState.get(wrap);
+    if (!st || !st.topBar || !st.topBar.isConnected || !wrap.isConnected) {
+      if (st && st.topBar && st.topBar.parentNode && !wrap.isConnected) {
+        st.topBar.parentNode.removeChild(st.topBar);
+      }
+      if (!wrap.isConnected) hscrollTracked.delete(wrap);
+      return;
+    }
+    const visible = wrap.offsetParent !== null;
+    const sw = wrap.scrollWidth;
+    const cw = wrap.clientWidth;
+    const overflows = visible && cw > 0 && sw > cw + 2;
+    st.topBar.classList.toggle('is-hidden', !overflows);
+    if (overflows) {
+      const wPx = `${sw}px`;
+      if (st.inner.style.width !== wPx) st.inner.style.width = wPx;
+      if (Math.abs(st.topBar.scrollLeft - wrap.scrollLeft) > 1) {
+        st.syncing = true;
+        st.topBar.scrollLeft = wrap.scrollLeft;
+        st.syncing = false;
+      }
+    }
+  }
+
+  function attachDualHScroll(wrap) {
+    if (!wrap || hscrollState.has(wrap)) return;
+    if (wrap.classList.contains('no-top-hscroll')) return;
+    if (!wrap.querySelector('table')) return;
+    const parent = wrap.parentNode;
+    if (!parent || parent.nodeType !== 1) return;
+    if (wrap.previousElementSibling && wrap.previousElementSibling.classList.contains('table-hscroll-top')) return;
+    try {
+      const ps = window.getComputedStyle(parent);
+      if (ps.display === 'flex' && (!ps.flexDirection || ps.flexDirection.startsWith('row'))) return;
+    } catch {}
+
+    const topBar = document.createElement('div');
+    topBar.className = 'table-hscroll-top is-hidden';
+    topBar.setAttribute('aria-hidden', 'true');
+    const inner = document.createElement('div');
+    inner.className = 'table-hscroll-top-inner';
+    topBar.appendChild(inner);
+    parent.insertBefore(topBar, wrap);
+    wrap.classList.add('has-top-hscroll');
+
+    const st = { topBar, inner, syncing: false };
+    hscrollState.set(wrap, st);
+    hscrollTracked.add(wrap);
+
+    topBar.addEventListener('scroll', () => {
+      if (st.syncing) return;
+      st.syncing = true;
+      wrap.scrollLeft = topBar.scrollLeft;
+      st.syncing = false;
+    }, { passive: true });
+
+    wrap.addEventListener('scroll', () => {
+      if (st.syncing) return;
+      st.syncing = true;
+      topBar.scrollLeft = wrap.scrollLeft;
+      st.syncing = false;
+    }, { passive: true });
+
+    if (hscrollResizeObs) {
+      hscrollResizeObs.observe(wrap);
+      const tbl = wrap.querySelector('table');
+      if (tbl) hscrollResizeObs.observe(tbl);
+    }
+    syncDualHScroll(wrap);
+  }
+
+  function scanDualHScrolls() {
+    hscrollRaf = 0;
+    document.querySelectorAll('.overflow-x-auto').forEach(wrap => {
+      if (hscrollState.has(wrap)) {
+        if (hscrollResizeObs) {
+          const tbl = wrap.querySelector('table');
+          if (tbl) hscrollResizeObs.observe(tbl);
+        }
+        syncDualHScroll(wrap);
+      } else {
+        attachDualHScroll(wrap);
+      }
+    });
+    hscrollTracked.forEach(wrap => syncDualHScroll(wrap));
+  }
+
+  function scheduleDualHScrollScan() {
+    if (hscrollRaf) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn => setTimeout(fn, 16));
+    hscrollRaf = raf(scanDualHScrolls);
+  }
+
+  function initDualHScrolls() {
+    if (typeof ResizeObserver === 'function') {
+      hscrollResizeObs = new ResizeObserver(() => scheduleDualHScrollScan());
+    }
+    scanDualHScrolls();
+    window.addEventListener('resize', scheduleDualHScrollScan, { passive: true });
+    if (typeof MutationObserver === 'function' && document.body) {
+      const mo = new MutationObserver((muts) => {
+        for (let i = 0; i < muts.length; i++) {
+          const t = muts[i].target;
+          if (t && t.classList && t.classList.contains('table-hscroll-top')) continue;
+          if (t && t.classList && t.classList.contains('table-hscroll-top-inner')) continue;
+          scheduleDualHScrollScan();
+          break;
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    }
+  }
+
   function refreshAll() {
     document.querySelectorAll('[data-dd-select]').forEach(dd => {
       if (typeof dd._rebuildSelect === 'function') dd._rebuildSelect();
@@ -500,6 +631,7 @@
     if (typeof window._refreshOverviewDdBadges === 'function') {
       window._refreshOverviewDdBadges();
     }
+    scheduleDualHScrollScan();
   }
 
   function init() {
@@ -509,10 +641,11 @@
     syncScopeDropdowns();
     syncOverviewDropdowns();
     bindClickToggles();
+    initDualHScrolls();
     scheduleIdlePrefetch();
   }
 
-  window.HeaderNav = { init, refreshAll, navigate, closeAll, prefetchPage };
+  window.HeaderNav = { init, refreshAll, refreshHScrolls: scheduleDualHScrollScan, navigate, closeAll, prefetchPage };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

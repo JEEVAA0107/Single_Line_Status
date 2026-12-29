@@ -4,13 +4,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Finished Cloth Inward | Dinesh Exports Pvt Ltd</title>
+  <title>Finished Cloth (Inward • Outward • Transfers) | Dinesh Exports Pvt Ltd</title>
   <link rel="icon" type="image/png" href="/images/logo.png">
   <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
-  <link rel="stylesheet" href="/css/style.css?v=3.10">
+  <link rel="stylesheet" href="/css/style.css?v=3.11">
   <style>
     .fin-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
     .fin-tbl th, .fin-tbl td { padding: 6px 6px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
@@ -66,6 +66,11 @@
             class="px-2.5 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap">
             Finished Inward
           </button>
+          <button type="button" id="fin-view-outward" onclick="FinishedTransfers.switchView('outward')"
+            class="px-2.5 py-1 rounded-md text-amber-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            Finished Outward
+            <span id="fin-out-count-pill" class="ml-1 px-1.5 rounded bg-white/90 text-amber-800 text-[9.5px] font-extrabold">…</span>
+          </button>
           <button type="button" id="fin-view-transfers" onclick="FinishedTransfers.switchView('transfers')"
             class="px-2.5 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
             Transfers → Sales
@@ -119,8 +124,8 @@
         <button type="button" id="fin-trf-export-btn" onclick="FinishedSection.exportCurrentCsv()"
           class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
           title="Export current tab rows to CSV">CSV</button>
-        <button type="button" onclick="FinishedSection.loadData({ forceRefresh: true })"
-          class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Finished Cloth">
+        <button type="button" onclick="FinishedSection.refreshActiveTab()"
+          class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh active tab">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
@@ -384,6 +389,241 @@
 
     </div>
 
+    <!-- FINISHED CLOTH OUTWARD REGISTER (Sent out to mills / buyers / HO / LOT transfer / returns) -->
+    <div id="fin-outward-section" class="hidden space-y-2.5">
+
+      <!-- 5 Interactive KPI Cards (Amber/Orange theme so Outward stands apart from Teal Inward) -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div onclick="FinishedOutward.setDcType('ALL')"
+          class="bg-white rounded-xl border border-amber-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-amber-400 transition-all"
+          title="Click to show all outward DC types">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-amber-900">Total Finished Outward</span>
+            <span id="kpi-out-all-dcs" class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-out-all-mtr" class="text-xl font-black text-slate-900 tabular-nums">0 m</span>
+            <span id="kpi-out-all-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div id="kpi-out-date-range" class="mt-1.5 text-[10px] text-slate-500 truncate">Finished Outward • —</div>
+        </div>
+
+        <div onclick="FinishedOutward.setDcType('Process Delivery')"
+          class="bg-white rounded-xl border border-orange-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-orange-300 transition-all"
+          title="Click to filter Process Delivery DCs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-orange-900">Process Delivery</span>
+            <span id="kpi-out-pd-dcs" class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-900 border border-orange-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-out-pd-mtr" class="text-xl font-black text-orange-900 tabular-nums">0 m</span>
+            <span id="kpi-out-pd-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Sent to mills for process / reprocess</div>
+        </div>
+
+        <div onclick="FinishedOutward.setDcType('Mill Delivery')"
+          class="bg-white rounded-xl border border-sky-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-sky-400 transition-all"
+          title="Click to filter Mill Delivery DCs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-sky-800">Mill Delivery</span>
+            <span id="kpi-out-md-dcs" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-out-md-mtr" class="text-xl font-black text-sky-800 tabular-nums">0 m</span>
+            <span id="kpi-out-md-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Direct delivery from processing mill</div>
+        </div>
+
+        <div onclick="FinishedOutward.setDcType('GROUP_TRANSFERS')"
+          class="bg-white rounded-xl border border-violet-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-violet-400 transition-all"
+          title="Click to filter HO Transfer & LOT Transfer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-violet-800">HO &amp; LOT Transfer</span>
+            <span id="kpi-out-trf-dcs" class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-out-trf-mtr" class="text-xl font-black text-violet-800 tabular-nums">0 m</span>
+            <span id="kpi-out-trf-pcs" class="text-[10px] font-semibold text-slate-500">0 pcs</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">HO transfer &amp; design LOT shift</div>
+        </div>
+
+        <div onclick="FinishedOutward.setDcType('REPROCESS_LINKED')"
+          class="bg-white rounded-xl border border-rose-200/80 p-3 shadow-2xs flex flex-col justify-between cursor-pointer hover:-translate-y-0.5 hover:shadow-md hover:border-rose-400 transition-all"
+          title="Click to filter outgoing DCs that came back as Reprocess Inward">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10.5px] font-bold uppercase tracking-wider text-rose-800">Reprocess Linked</span>
+            <span id="kpi-out-rp-dcs" class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">0 DCs</span>
+          </div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span id="kpi-out-rp-mtr" class="text-xl font-black text-rose-700 tabular-nums">0 m</span>
+            <span id="kpi-out-rp-entries" class="text-[10px] font-semibold text-slate-500">0 returns</span>
+          </div>
+          <div class="mt-1.5 text-[10px] text-slate-500">Outward DCs returned as Reprocess Inw</div>
+        </div>
+      </section>
+
+      <!-- Outward Filter Bar & DC Type Pills -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 space-y-2 sticky-below-tabs">
+        <form onsubmit="FinishedOutward.onSearch(event)"
+          class="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-wrap items-center gap-1.5">
+          <div class="col-span-2 sm:col-span-4 lg:flex-1 lg:min-w-[200px] lg:max-w-[280px] flex items-center gap-1.5">
+            <input id="out-search" type="text" placeholder="DC #, Design, Lot #, Mill, Process, Remarks..."
+              class="w-full h-8 px-2.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white">
+            <button type="submit" class="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer shrink-0">Search</button>
+            <button type="button" onclick="FinishedOutward.clearSearch()" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer shrink-0">Clear</button>
+          </div>
+
+          <select id="out-filter-cat" onchange="FinishedOutward.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All Stream</option>
+            <option value="DEPL">DEPL</option>
+            <option value="MTM">MTM</option>
+          </select>
+
+          <select id="out-filter-year" onchange="FinishedOutward.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All Years</option>
+          </select>
+
+          <select id="out-filter-party" onchange="FinishedOutward.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[185px] cursor-pointer">
+            <option value="All">All Parties / Mills</option>
+          </select>
+
+          <select id="out-filter-merch" onchange="FinishedOutward.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
+            <option value="All">All Merch</option>
+          </select>
+
+          <select id="out-filter-dctype" onchange="FinishedOutward.dcType = this.value; FinishedOutward.loadData(1)"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="ALL">All DC Types</option>
+            <option value="REPROCESS_LINKED">Reprocess Linked</option>
+            <option value="Process Delivery">Process Delivery</option>
+            <option value="Mill Delivery">Mill Delivery</option>
+            <option value="HO Transfer">HO Transfer</option>
+            <option value="LOT Transfer">LOT Transfer</option>
+            <option value="Process Return">Process Return</option>
+            <option value="Weaver Return">Weaver Return</option>
+            <option value="Purchase Return">Purchase Return</option>
+          </select>
+
+          <select id="out-sort-by" onchange="FinishedOutward.onSortChange()"
+            class="w-full lg:w-auto h-8 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-lg px-2 cursor-pointer">
+            <option value="date_desc" selected>Latest Outward</option>
+            <option value="date_asc">Oldest Outward</option>
+            <option value="mtr_desc">Outward Mtr (High → Low)</option>
+            <option value="dcno_desc">DC # (High → Low)</option>
+            <option value="design_asc">Design No (A → Z)</option>
+          </select>
+
+          <div class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
+            <input id="out-from-date" type="date" onchange="FinishedOutward.loadData(1)"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+            <span class="text-[10px] text-slate-400 shrink-0">–</span>
+            <input id="out-to-date" type="date" onchange="FinishedOutward.loadData(1)"
+              class="w-full lg:w-auto text-[11px] font-semibold text-slate-800 bg-transparent focus:outline-none min-w-0">
+          </div>
+
+          <button type="button" onclick="FinishedOutward.resetAll()"
+            class="col-span-2 sm:col-span-2 lg:w-auto h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 cursor-pointer shrink-0">Reset</button>
+        </form>
+
+        <div class="pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div id="out-dctype-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div class="flex items-center gap-1.5 text-[10.5px] shrink-0">
+            <span id="out-filtered-mtr" class="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-bold">Total: 0 m</span>
+            <span id="out-result-meta" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">0 DCs</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Outward Pagination -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
+          <span id="out-page-range">Showing 0 – 0 of 0 DC-lot rows</span>
+          <span class="hidden sm:inline text-slate-300">|</span>
+          <label class="inline-flex items-center gap-1">
+            <span class="text-slate-500">Rows/page:</span>
+            <select id="out-page-limit" onchange="FinishedOutward.onLimitChange()"
+              class="h-7 px-1.5 rounded border border-slate-200 bg-slate-50 text-slate-800 font-bold text-[11px] cursor-pointer">
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+        </div>
+        <div class="flex items-center gap-1 text-[11px] font-bold">
+          <button type="button" id="out-btn-first" onclick="FinishedOutward.loadData(1)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">« First</button>
+          <button type="button" id="out-btn-prev" onclick="FinishedOutward.loadData(FinishedOutward.page - 1)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+          <span id="out-page-ind" class="px-2.5 py-1 rounded-md bg-amber-50 text-amber-900 border border-amber-200 tabular-nums">Page 1 / 1</span>
+          <button type="button" id="out-btn-next" onclick="FinishedOutward.loadData(FinishedOutward.page + 1)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+          <button type="button" id="out-btn-last" onclick="FinishedOutward.loadData(FinishedOutward.totalPages)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Last »</button>
+        </div>
+      </section>
+
+      <!-- Mobile Cards -->
+      <section id="out-mobile-cards" class="lg:hidden space-y-2.5">
+        <div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">Click Finished Outward to load outward deliveries...</div>
+      </section>
+
+      <!-- Desktop Fixed-Width Table -->
+      <section class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+        <table class="fin-tbl text-left erp-table">
+          <colgroup>
+            <col style="width:9.5%">
+            <col style="width:4.2%">
+            <col style="width:9.5%">
+            <col style="width:7.2%">
+            <col style="width:12.0%">
+            <col style="width:11.5%">
+            <col style="width:11.0%">
+            <col style="width:3.6%">
+            <col style="width:6.0%">
+            <col style="width:16.5%">
+            <col style="width:9.0%">
+          </colgroup>
+          <thead class="bg-amber-50 border-b border-amber-200 sticky top-0 z-10 uppercase text-amber-950">
+            <tr>
+              <th title="Delivery Challan # & Outward Date">DC # / Date</th>
+              <th title="Delivery Type (PD = Process Delivery, MD = Mill Delivery, HO = HO Transfer, LOT = LOT Transfer, PR = Process Return, WR = Weaver Return, PURR = Purchase Return)">Type</th>
+              <th title="Design No & Order / Source Design">Design / Order</th>
+              <th title="Merchandiser Name">Merch</th>
+              <th title="Party / Processing Mill">Party / Mill</th>
+              <th title="Fabric & Lot #">Fabric / Lot</th>
+              <th title="Process Instructions">Process</th>
+              <th class="text-right">Pcs</th>
+              <th class="text-right">Out Mtr</th>
+              <th title="Linked Reprocess Inward Return Trace">Reprocess Return Trace</th>
+              <th title="Remarks / Entry User">Remarks</th>
+            </tr>
+          </thead>
+          <tbody id="out-tbody" class="divide-y divide-slate-100">
+            <tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Finished Cloth Outward data...</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Bottom Pagination -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-[11px] text-slate-500">Click any row to view piece-wise meters &amp; linked reprocess returns</span>
+        <div class="flex items-center gap-1 text-[11px] font-bold">
+          <button type="button" id="out-btn-prev-bot" onclick="FinishedOutward.loadData(FinishedOutward.page - 1)"
+            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+          <span id="out-page-ind-bot" class="px-2.5 py-1 text-slate-700 tabular-nums">Page 1 / 1</span>
+          <button type="button" id="out-btn-next-bot" onclick="FinishedOutward.loadData(FinishedOutward.page + 1)"
+            class="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+        </div>
+      </section>
+    </div>
+
     <!-- DESIGN-TO-DESIGN TRANSFERS -> SALES (dbo.Cloth_Final_Dly -> dbo.Cloth_Sales) -->
     <div id="fin-transfers-section" class="hidden space-y-2.5">
 
@@ -612,7 +852,7 @@
   <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
     <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between">
       <span>Dinesh Exports Pvt Ltd</span>
-      <span class="text-slate-400">Finished Cloth Inward • Strict Read-Only</span>
+      <span class="text-slate-400">Finished Cloth (Inward • Outward • Transfers) • Strict Read-Only</span>
     </div>
   </footer>
 
@@ -621,9 +861,10 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.16"></script>
-  <script src="/js/finished.js?v=1.8"></script>
-  <script src="/js/finished-transfers.js?v=1.8"></script>
+  <script src="/js/components/header-nav.js?v=1.19"></script>
+  <script src="/js/finished.js?v=1.9"></script>
+  <script src="/js/finished-outward.js?v=1.0"></script>
+  <script src="/js/finished-transfers.js?v=1.9"></script>
 </body>
 
 </html>

@@ -288,7 +288,10 @@ async function getFinishedInwardData({
   }
 
   const totalPages = Math.max(1, Math.ceil(filteredStats.totalRows / safeLimit));
-  const inspMap = await loadInspectionSummariesForRows(rowRecords);
+  const [inspMap, outLinkMap] = await Promise.all([
+    loadInspectionSummariesForRows(rowRecords),
+    loadOutwardLinksForInwardRows(rowRecords)
+  ]);
 
   return {
     queryTimeMs: Date.now() - t0,
@@ -313,6 +316,8 @@ async function getFinishedInwardData({
     rows: rowRecords.map(r => {
       const ik = `${cleanStr(r.designNo).toUpperCase()}|${cleanStr(r.lotNo).toUpperCase()}`;
       const insp = inspMap.get(ik) || null;
+      const dlyKey = cleanStr(r.dlyNo).toUpperCase();
+      const outLink = (dlyKey && dlyKey !== '-') ? (outLinkMap.get(dlyKey) || null) : null;
       const dlyTypes = insp && insp.dlyMap ? Array.from(insp.dlyMap.entries()).map(([t, m]) => `${t} (${m}m)`).join(', ') : '';
       return {
         ...r,
@@ -335,7 +340,14 @@ async function getFinishedInwardData({
         packedStockMtr: insp ? insp.packedStockMtr : 0,
         checkStockMtr: insp ? insp.checkStockMtr : 0,
         inspStatus: deriveLotInspStatus(insp, r.inwType),
-        inspDlyInfo: dlyTypes
+        inspDlyInfo: dlyTypes,
+        outMatched: Boolean(outLink),
+        outDcDate: outLink ? outLink.dcDate : '',
+        outDcType: outLink ? outLink.dcType : '',
+        outMtr: outLink ? outLink.outMtr : 0,
+        outPcs: outLink ? outLink.outPcs : 0,
+        outMill: outLink ? outLink.mill : '',
+        outProcType: outLink ? outLink.procType : ''
       };
     })
   };
@@ -1535,9 +1547,582 @@ async function getFinishedInspectionDetail({ designNo = '', lotNo = '' } = {}) {
   };
 }
 
+const OUTWARD_GROUP_TYPES = {
+  GROUP_TRANSFERS: ['HO Transfer', 'LOT Transfer'],
+  GROUP_RETURNS: ['Process Return', 'Weaver Return', 'Purchase Return']
+};
+
+const OUTWARD_SORT_SQL_MAP = {
+  date_desc: 'MAX(d.Dcdt) DESC, d.Dcno DESC, LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, \'\'))) DESC',
+  date_asc: 'MIN(d.Dcdt) ASC, d.Dcno ASC, LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, \'\'))) ASC',
+  mtr_desc: 'SUM(ISNULL(d.Mtr, 0)) DESC, MAX(d.Dcdt) DESC, d.Dcno DESC',
+  dcno_desc: 'd.Dcno DESC, MAX(d.Dcdt) DESC',
+  design_asc: "LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) ASC, MAX(d.Dcdt) DESC"
+};
+
+/**
+ * Cached map of outgoing DC -> linked Reprocess Inward return entries (from dbo.Cloth_Pur_Inw)
+ */
+async function loadReprocessByDlyMap() {
+  const res = await fetchWithDedupe('finished:reprocByDly', 2 * 60 * 1000, 20 * 60 * 1000, async () => {
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(Dlyno, ''))) AS dlyNo,
+        refno,
+        CONVERT(varchar(10), Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        ISNULL(Pcno, 0) AS pcs,
+        ISNULL(TMtr, 0) AS mtr,
+        ISNULL(rate, 0) AS rate,
+        LTRIM(RTRIM(ISNULL(yname, ''))) AS mill,
+        LTRIM(RTRIM(ISNULL(remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+      WHERE LTRIM(RTRIM(ISNULL(Inw_type, ''))) = 'Reprocess Inward'
+        AND LTRIM(RTRIM(ISNULL(Dlyno, ''))) NOT IN ('', '-')
+      ORDER BY Inwdt DESC, refno DESC
+    `);
+    const map = new Map();
+    for (const r of rows) {
+      const k = cleanStr(r.dlyNo).toUpperCase();
+      if (!k) continue;
+      let cur = map.get(k);
+      if (!cur) {
+        cur = { count: 0, mtr: 0, pcs: 0, latestDate: '', entries: [] };
+        map.set(k, cur);
+      }
+      cur.count += 1;
+      cur.mtr = round2(cur.mtr + (Number(r.mtr) || 0));
+      cur.pcs += Number(r.pcs) || 0;
+      if (!cur.latestDate || (r.inwDate && r.inwDate > cur.latestDate)) cur.latestDate = r.inwDate || '';
+      cur.entries.push({
+        refno: r.refno,
+        inwDate: r.inwDate || '-',
+        lotNo: cleanStr(r.lotNo),
+        designNo: cleanStr(r.designNo),
+        pcs: Number(r.pcs) || 0,
+        mtr: round2(r.mtr),
+        rate: round2(r.rate),
+        mill: cleanStr(r.mill),
+        remarks: cleanStr(r.remarks)
+      });
+    }
+    return map;
+  }, false);
+  return res.data || new Map();
+}
+
+/**
+ * Batched outgoing DC summary lookup for Inward rows (skips CSV > 5,000 rows to stay fast)
+ */
+async function loadOutwardLinksForInwardRows(rows) {
+  const map = new Map();
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 5000) return map;
+  const dlySet = new Set();
+  for (const r of rows) {
+    const d = cleanStr(r.dlyNo);
+    if (d && d !== '-') dlySet.add(d);
+  }
+  const dlyList = Array.from(dlySet);
+  if (dlyList.length === 0) return map;
+
+  const CHUNK = 350;
+  const chunks = [];
+  for (let i = 0; i < dlyList.length; i += CHUNK) chunks.push(dlyList.slice(i, i + CHUNK));
+
+  const results = await Promise.all(chunks.map(chunk => {
+    const params = {};
+    const ph = chunk.map((val, idx) => {
+      params[`dl${idx}`] = val;
+      return `@dl${idx}`;
+    }).join(', ');
+    return executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+        CONVERT(varchar(10), MIN(Dcdt), 120) AS dcDate,
+        LTRIM(RTRIM(ISNULL(MAX(Dc_type), ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(MAX(Vendor_Name), ''))) AS mill,
+        LTRIM(RTRIM(ISNULL(MAX(Process_type), ''))) AS procType,
+        COUNT(*) AS outPcs,
+        ISNULL(SUM(ISNULL(Mtr, 0)), 0) AS outMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) IN (${ph})
+      GROUP BY LTRIM(RTRIM(ISNULL(Dcno_Yearid, '')))
+    `, params);
+  }));
+
+  for (const resRows of results) {
+    for (const r of resRows) {
+      const k = cleanStr(r.dcNoFull).toUpperCase();
+      if (!k) continue;
+      map.set(k, {
+        dcNoFull: cleanStr(r.dcNoFull),
+        dcDate: r.dcDate || '-',
+        dcType: cleanStr(r.dcType),
+        mill: cleanStr(r.mill),
+        procType: cleanStr(r.procType),
+        outPcs: Number(r.outPcs) || 0,
+        outMtr: round2(r.outMtr)
+      });
+    }
+  }
+  return map;
+}
+
+function buildFinishedOutwardWhere(filters = {}, { includeDcType = true } = {}) {
+  const conds = ['1=1'];
+  const params = {};
+
+  if (filters.fromDate) {
+    params.oFrom = filters.fromDate;
+    conds.push('d.Dcdt >= @oFrom');
+  }
+  if (filters.toDate) {
+    params.oTo = `${filters.toDate} 23:59:59`;
+    conds.push('d.Dcdt <= @oTo');
+  }
+  if (filters.orderCategory && filters.orderCategory !== 'ALL') {
+    const cat = cleanStr(filters.orderCategory).toUpperCase();
+    params.oCat = `${cat}%`;
+    conds.push("LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) LIKE @oCat");
+  }
+  if (filters.yearId && filters.yearId !== 'ALL' && filters.yearId !== 'All') {
+    params.oYear = cleanStr(filters.yearId);
+    conds.push("LTRIM(RTRIM(ISNULL(d.year_id, ''))) = @oYear");
+  }
+  if (filters.partyName && filters.partyName !== 'All' && filters.partyName !== 'ALL') {
+    params.oParty = cleanStr(filters.partyName);
+    conds.push("LTRIM(RTRIM(ISNULL(d.Vendor_Name, ''))) = @oParty");
+  }
+  if (filters.merchandiser && filters.merchandiser !== 'All' && filters.merchandiser !== 'ALL') {
+    params.oMerch = cleanStr(filters.merchandiser);
+    conds.push("EXISTS (SELECT 1 FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp WHERE bp.Designno = d.DesignNo AND LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) = @oMerch)");
+  }
+
+  const tokens = cleanStr(filters.designQuery).split(/[\s,;]+/).filter(Boolean).slice(0, 15);
+  if (tokens.length > 0) {
+    const orClauses = tokens.map((tok, i) => {
+      const k = `oq${i}`;
+      params[k] = `%${tok}%`;
+      return `(d.DesignNo LIKE @${k} OR d.inw_Designno LIKE @${k} OR d.Dcno_Yearid LIKE @${k} OR d.Lotno LIKE @${k} OR d.Vendor_Name LIKE @${k} OR d.V_Order LIKE @${k} OR d.Fabric_Name LIKE @${k} OR d.Process_type LIKE @${k} OR d.remarks LIKE @${k} OR CAST(d.Dcno AS VARCHAR(30)) LIKE @${k})`;
+    });
+    conds.push(`(${orClauses.join(' OR ')})`);
+  }
+
+  if (includeDcType && filters.dcType && filters.dcType !== 'ALL') {
+    const key = cleanStr(filters.dcType);
+    if (key === 'REPROCESS_LINKED') {
+      conds.push(`EXISTS (
+        SELECT 1 FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw ci
+        WHERE LTRIM(RTRIM(ISNULL(ci.Inw_type, ''))) = 'Reprocess Inward'
+          AND LTRIM(RTRIM(ISNULL(ci.Dlyno, ''))) = LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, '')))
+      )`);
+    } else if (OUTWARD_GROUP_TYPES[key]) {
+      const ph = OUTWARD_GROUP_TYPES[key].map((t, idx) => {
+        params[`ogt${idx}`] = t;
+        return `@ogt${idx}`;
+      }).join(', ');
+      conds.push(`LTRIM(RTRIM(ISNULL(d.Dc_type, ''))) IN (${ph})`);
+    } else {
+      params.oDcType = key;
+      conds.push("LTRIM(RTRIM(ISNULL(d.Dc_type, ''))) = @oDcType");
+    }
+  }
+
+  return { whereSql: conds.join(' AND '), params };
+}
+
+/**
+ * Distinct dropdown filter options for Finished Cloth Outward (dbo.Cloth_Final_Dly)
+ */
+async function getFinishedOutwardFilterOptions() {
+  const [rows, merchMap] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT DISTINCT
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
+        LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+    `),
+    loadMerchByDesignMap()
+  ]);
+
+  const parties = new Set();
+  const yearIds = new Set();
+  const dcTypes = new Set();
+  for (const r of rows) {
+    if (r.partyName) parties.add(r.partyName);
+    if (r.yearId) yearIds.add(r.yearId);
+    if (r.dcType) dcTypes.add(r.dcType);
+  }
+  const merchSet = new Set(Array.from(merchMap.values()).filter(Boolean));
+
+  return {
+    parties: Array.from(parties).sort((a, b) => a.localeCompare(b)),
+    yearIds: Array.from(yearIds).sort((a, b) => b.localeCompare(a)),
+    dcTypes: Array.from(dcTypes).sort((a, b) => a.localeCompare(b)),
+    merchandisers: Array.from(merchSet).sort((a, b) => a.localeCompare(b))
+  };
+}
+
+/**
+ * Paginated Finished Cloth Outward Register grouped by DC + Design + Lot (dbo.Cloth_Final_Dly)
+ * Sums piece-wise Mtr (NOT repeated totalMtr) and links Reprocess Inward returns.
+ */
+async function getFinishedOutwardData({
+  fromDate = '',
+  toDate = '',
+  designQuery = '',
+  partyName = 'All',
+  merchandiser = 'All',
+  yearId = 'ALL',
+  orderCategory = 'ALL',
+  dcType = 'ALL',
+  sortBy = 'date_desc',
+  page = 1,
+  limit = 100,
+  exportCsv = false
+} = {}) {
+  const t0 = Date.now();
+  const safePage = exportCsv ? 1 : Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = exportCsv
+    ? Math.min(Math.max(1, parseInt(limit, 10) || 50000), 50000)
+    : Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const offset = (safePage - 1) * safeLimit;
+  const orderSql = OUTWARD_SORT_SQL_MAP[cleanStr(sortBy)] || OUTWARD_SORT_SQL_MAP.date_desc;
+
+  const baseFilter = { fromDate, toDate, designQuery, partyName, merchandiser, yearId, orderCategory, dcType };
+  const baseWhere = buildFinishedOutwardWhere(baseFilter, { includeDcType: false });
+  const fullWhere = buildFinishedOutwardWhere(baseFilter, { includeDcType: true });
+
+  const [merchMap, reprocMap, typeBreakdownRows, countRow, groupedRows] = await Promise.all([
+    loadMerchByDesignMap(),
+    loadReprocessByDlyMap(),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(d.Dc_type, ''))) AS dcType,
+        COUNT(*) AS pcs,
+        COUNT(DISTINCT LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, '')))) AS dcs,
+        ISNULL(SUM(ISNULL(d.Mtr, 0)), 0) AS mtr,
+        MIN(d.Dcdt) AS minDt,
+        MAX(d.Dcdt) AS maxDt
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly d
+      WHERE ${baseWhere.whereSql}
+      GROUP BY LTRIM(RTRIM(ISNULL(d.Dc_type, '')))
+      ORDER BY mtr DESC
+    `, baseWhere.params),
+    executeReadOnlyQuery(`
+      SELECT
+        COUNT(*) AS groupedRows,
+        ISNULL(SUM(x.pcs), 0) AS totalPcs,
+        ISNULL(SUM(x.mtr), 0) AS totalMtr,
+        COUNT(DISTINCT x.dcNoFull) AS totalDcs
+      FROM (
+        SELECT
+          LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, ''))) AS dcNoFull,
+          d.Dcno,
+          LTRIM(RTRIM(ISNULL(d.year_id, ''))) AS year_id,
+          LTRIM(RTRIM(ISNULL(d.Dc_type, ''))) AS dcType,
+          LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(d.inw_Designno, ''))) AS inwDesignNo,
+          LTRIM(RTRIM(ISNULL(d.Lotno, ''))) AS lotNo,
+          COUNT(*) AS pcs,
+          ISNULL(SUM(ISNULL(d.Mtr, 0)), 0) AS mtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly d
+        WHERE ${fullWhere.whereSql}
+        GROUP BY
+          LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, ''))),
+          d.Dcno,
+          LTRIM(RTRIM(ISNULL(d.year_id, ''))),
+          LTRIM(RTRIM(ISNULL(d.Dc_type, ''))),
+          LTRIM(RTRIM(ISNULL(d.DesignNo, ''))),
+          LTRIM(RTRIM(ISNULL(d.inw_Designno, ''))),
+          LTRIM(RTRIM(ISNULL(d.Lotno, '')))
+      ) x
+    `, fullWhere.params),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(d.year_id, ''))) AS year_id,
+        d.Dcno AS dcNo,
+        LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, ''))) AS dcNoFull,
+        CONVERT(varchar(10), MAX(d.Dcdt), 120) AS dcDate,
+        LTRIM(RTRIM(ISNULL(d.Dc_type, ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(d.DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(d.inw_Designno, ''))) AS inwDesignNo,
+        LTRIM(RTRIM(ISNULL(d.Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(MAX(d.Vendor_Name), ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(MAX(d.V_Order), ''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(MAX(d.Fabric_Name), ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(MAX(d.Process_type), ''))) AS processType,
+        LTRIM(RTRIM(ISNULL(MAX(d.Process_detail), ''))) AS processDetail,
+        LTRIM(RTRIM(ISNULL(MAX(d.Vehicle_No), ''))) AS vehicleNo,
+        ISNULL(MAX(d.Rate), 0) AS rate,
+        ISNULL(MAX(d.Rate_Mtr), 0) AS rateMtr,
+        LTRIM(RTRIM(ISNULL(MAX(d.remarks), ''))) AS remarks,
+        LTRIM(RTRIM(ISNULL(MAX(d.UserName), ''))) AS userName,
+        COUNT(*) AS pcs,
+        ISNULL(SUM(ISNULL(d.Mtr, 0)), 0) AS mtr,
+        ISNULL(SUM(ISNULL(d.Fold_Mtr, 0)), 0) AS foldMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly d
+      WHERE ${fullWhere.whereSql}
+      GROUP BY
+        LTRIM(RTRIM(ISNULL(d.year_id, ''))),
+        d.Dcno,
+        LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, ''))),
+        LTRIM(RTRIM(ISNULL(d.Dc_type, ''))),
+        LTRIM(RTRIM(ISNULL(d.DesignNo, ''))),
+        LTRIM(RTRIM(ISNULL(d.inw_Designno, ''))),
+        LTRIM(RTRIM(ISNULL(d.Lotno, '')))
+      ORDER BY ${orderSql}
+      OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+    `, { ...fullWhere.params, off: offset, lim: safeLimit })
+  ]);
+
+  let totalDcs = 0;
+  let totalPcs = 0;
+  let totalMtr = 0;
+  let minDt = null;
+  let maxDt = null;
+  const byDcType = {};
+
+  for (const r of typeBreakdownRows) {
+    const t = cleanStr(r.dcType) || 'Other';
+    const dcs = Number(r.dcs) || 0;
+    const pcs = Number(r.pcs) || 0;
+    const mtr = round2(r.mtr);
+    byDcType[t] = { dcType: t, dcs, pcs, mtr };
+    totalDcs += dcs;
+    totalPcs += pcs;
+    totalMtr += mtr;
+    if (r.minDt && (!minDt || new Date(r.minDt) < new Date(minDt))) minDt = r.minDt;
+    if (r.maxDt && (!maxDt || new Date(r.maxDt) > new Date(maxDt))) maxDt = r.maxDt;
+  }
+
+  // Reprocess linked count (filtered to current baseWhere when filtered, else overall cached map)
+  let reprocDcCount = 0;
+  let reprocInwEntries = 0;
+  let reprocInwMtr = 0;
+  const hasNarrowFilter = Boolean(fromDate || toDate || designQuery || (partyName && partyName !== 'All') || (merchandiser && merchandiser !== 'All') || (yearId && yearId !== 'ALL') || (orderCategory && orderCategory !== 'ALL'));
+  if (!hasNarrowFilter) {
+    reprocDcCount = reprocMap.size;
+    for (const v of reprocMap.values()) {
+      reprocInwEntries += v.count;
+      reprocInwMtr = round2(reprocInwMtr + v.mtr);
+    }
+  } else {
+    const rpRows = await executeReadOnlyQuery(`
+      SELECT DISTINCT LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, ''))) AS dcNoFull
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly d
+      WHERE ${baseWhere.whereSql}
+        AND EXISTS (
+          SELECT 1 FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw ci
+          WHERE LTRIM(RTRIM(ISNULL(ci.Inw_type, ''))) = 'Reprocess Inward'
+            AND LTRIM(RTRIM(ISNULL(ci.Dlyno, ''))) = LTRIM(RTRIM(ISNULL(d.Dcno_Yearid, '')))
+        )
+    `, baseWhere.params);
+    reprocDcCount = rpRows.length;
+    for (const rr of rpRows) {
+      const hit = reprocMap.get(cleanStr(rr.dcNoFull).toUpperCase());
+      if (hit) {
+        reprocInwEntries += hit.count;
+        reprocInwMtr = round2(reprocInwMtr + hit.mtr);
+      }
+    }
+  }
+
+  const sumGrp = (types) => types.reduce(
+    (acc, t) => {
+      const e = byDcType[t];
+      if (e) { acc.dcs += e.dcs; acc.pcs += e.pcs; acc.mtr = round2(acc.mtr + e.mtr); }
+      return acc;
+    },
+    { dcs: 0, pcs: 0, mtr: 0 }
+  );
+
+  const cr = countRow[0] || {};
+  const totalMatched = Number(cr.groupedRows) || 0;
+  const totalPages = Math.max(1, Math.ceil(totalMatched / safeLimit));
+
+  return {
+    queryTimeMs: Date.now() - t0,
+    page: Math.min(safePage, totalPages),
+    limit: safeLimit,
+    totalPages,
+    totalMatched,
+    filteredTotalDcs: Number(cr.totalDcs) || 0,
+    filteredTotalPcs: Number(cr.totalPcs) || 0,
+    filteredTotalMtr: round2(cr.totalMtr),
+    summary: {
+      totalDcs,
+      totalPcs,
+      totalMtr: round2(totalMtr),
+      minDate: formatDate(minDt),
+      maxDate: formatDate(maxDt),
+      processDelivery: byDcType['Process Delivery'] || { dcs: 0, pcs: 0, mtr: 0 },
+      millDelivery: byDcType['Mill Delivery'] || { dcs: 0, pcs: 0, mtr: 0 },
+      transfers: sumGrp(OUTWARD_GROUP_TYPES.GROUP_TRANSFERS),
+      returns: sumGrp(OUTWARD_GROUP_TYPES.GROUP_RETURNS),
+      reprocessLinked: { dcs: reprocDcCount, entries: reprocInwEntries, mtr: reprocInwMtr },
+      byDcType: Object.values(byDcType)
+    },
+    rows: groupedRows.map(r => {
+      const key = cleanStr(r.dcNoFull).toUpperCase();
+      const rp = reprocMap.get(key) || null;
+      return {
+        ...r,
+        merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
+        pcs: Number(r.pcs) || 0,
+        mtr: round2(r.mtr),
+        foldMtr: round2(r.foldMtr),
+        rate: round2(r.rate),
+        rateMtr: round2(r.rateMtr),
+        dcDate: r.dcDate || '-',
+        isReprocessOut: Boolean(rp),
+        reprocCount: rp ? rp.count : 0,
+        reprocMtr: rp ? rp.mtr : 0,
+        reprocLatestDate: rp ? rp.latestDate : '',
+        reprocRefText: rp ? rp.entries.slice(0, 2).map(e => `#${e.refno} (${e.mtr}m)`).join(', ') + (rp.entries.length > 2 ? ` +${rp.entries.length - 2}` : '') : ''
+      };
+    })
+  };
+}
+
+/**
+ * Full piece-wise detail for a Finished Cloth Outward DC + linked Inward / Reprocess Inward returns
+ */
+async function getFinishedOutwardDetail({ dcNoFull = '', designNo = '', lotNo = '' } = {}) {
+  const dc = cleanStr(dcNoFull);
+  if (!dc) return { dcNoFull: '', pieces: [], linkedInwards: [], header: null, totals: { pcs: 0, mtr: 0, foldMtr: 0 } };
+
+  const params = { dcNoFull: dc };
+  let extra = '';
+  if (cleanStr(designNo)) {
+    params.dn = cleanStr(designNo);
+    extra += " AND LTRIM(RTRIM(ISNULL(DesignNo, ''))) = @dn";
+  }
+  if (cleanStr(lotNo)) {
+    params.ln = cleanStr(lotNo);
+    extra += " AND LTRIM(RTRIM(ISNULL(Lotno, ''))) = @ln";
+  }
+
+  const [pieceRows, linkedRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS year_id,
+        Dcno AS dcNo,
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+        CONVERT(varchar(10), Dcdt, 120) AS dcDate,
+        LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(inw_Designno, ''))) AS inwDesignNo,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
+        LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+        LTRIM(RTRIM(ISNULL(Process_detail, ''))) AS processDetail,
+        LTRIM(RTRIM(ISNULL(Vehicle_No, ''))) AS vehicleNo,
+        LTRIM(RTRIM(ISNULL(Driver_name, ''))) AS driverName,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        Sno AS sno,
+        LTRIM(RTRIM(ISNULL(Pcno, ''))) AS pcNo,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        ISNULL(Mtr, 0) AS mtr,
+        ISNULL(Fold_Mtr, 0) AS foldMtr,
+        LTRIM(RTRIM(ISNULL(Shringage, ''))) AS shrinkage,
+        ISNULL(Rate, 0) AS rate,
+        ISNULL(Rate_Mtr, 0) AS rateMtr,
+        LTRIM(RTRIM(ISNULL(remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) = @dcNoFull${extra}
+      ORDER BY Sno ASC, Pcno ASC
+    `, params),
+    executeReadOnlyQuery(`
+      SELECT
+        refno,
+        CONVERT(varchar(10), Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(DCNo, ''))) AS partyDcNo,
+        LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
+        ISNULL(Pcno, 0) AS pcs,
+        ISNULL(TMtr, 0) AS mtr,
+        ISNULL(rate, 0) AS rate,
+        LTRIM(RTRIM(ISNULL(remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+      WHERE LTRIM(RTRIM(ISNULL(Dlyno, ''))) = @dcNoFull
+      ORDER BY Inwdt DESC, refno DESC
+    `, { dcNoFull: dc })
+  ]);
+
+  let totMtr = 0;
+  let totFold = 0;
+  const pieces = pieceRows.map(p => {
+    const m = round2(p.mtr);
+    const fm = round2(p.foldMtr);
+    totMtr = round2(totMtr + m);
+    totFold = round2(totFold + fm);
+    return {
+      sno: p.sno,
+      pcNo: p.pcNo || '-',
+      lotNo: p.lotNo || '-',
+      mtr: m,
+      foldMtr: fm,
+      shrinkage: p.shrinkage || '-',
+      rate: round2(p.rate),
+      rateMtr: round2(p.rateMtr),
+      remarks: p.remarks || ''
+    };
+  });
+
+  const first = pieceRows[0] || null;
+  return {
+    dcNoFull: dc,
+    header: first ? {
+      year_id: first.year_id,
+      dcNo: first.dcNo,
+      dcNoFull: first.dcNoFull,
+      dcDate: first.dcDate || '-',
+      dcType: first.dcType || '-',
+      designNo: first.designNo || '-',
+      inwDesignNo: first.inwDesignNo || '-',
+      partyName: first.partyName || '-',
+      vOrder: first.vOrder || '-',
+      fabricName: first.fabricName || '-',
+      processType: first.processType || '-',
+      processDetail: first.processDetail || '',
+      vehicleNo: first.vehicleNo || '',
+      driverName: first.driverName || '',
+      userName: first.userName || ''
+    } : null,
+    totals: {
+      pcs: pieces.length,
+      mtr: totMtr,
+      foldMtr: totFold
+    },
+    pieces,
+    linkedInwards: linkedRows.map(r => ({
+      refno: r.refno,
+      inwDate: r.inwDate || '-',
+      inwType: r.inwType || '-',
+      designNo: r.designNo || '-',
+      lotNo: r.lotNo || '-',
+      partyDcNo: r.partyDcNo || '-',
+      partyName: r.partyName || '-',
+      pcs: Number(r.pcs) || 0,
+      mtr: round2(r.mtr),
+      rate: round2(r.rate),
+      remarks: r.remarks || ''
+    }))
+  };
+}
+
 module.exports = {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
+  getFinishedOutwardFilterOptions,
+  getFinishedOutwardData,
+  getFinishedOutwardDetail,
   getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail

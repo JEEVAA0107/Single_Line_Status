@@ -616,7 +616,11 @@ const FinishedSection = {
             </td>
             <td>
               <div class="fin-trunc font-semibold text-slate-800" title="${this.esc(`DC: ${r.dcNo || '-'} (${r.dcDate || '-'})`)}">${this.esc(dcLine)}</div>
-              <div class="fin-trunc text-[9.5px] ${r.dlyNo && r.dlyNo !== '-' ? 'font-semibold text-teal-700' : 'text-slate-400'}" title="${this.esc(dlyLine)}">${this.esc(dlyLine)}</div>
+              ${r.outMatched
+                ? `<button type="button" onclick="event.stopPropagation(); FinishedOutward.openDetailByDc('${this.escAttr(r.dlyNo)}', '${this.escAttr(r.designNo || '')}', '')" class="fin-trunc text-left text-[9.5px] font-bold text-amber-800 hover:underline cursor-pointer" title="Sent Out: ${this.esc(r.outDcType || 'Delivery')} • ${this.esc(r.outDcDate || '-')} • ${this.fmtM(r.outMtr)} m (${this.fmtN(r.outPcs)} pcs)${r.outProcType ? ` • ${this.esc(r.outProcType)}` : ''} — Click to view Outward DC">↗ ${this.esc(r.dlyNo)} (${this.fmtM(r.outMtr)}m)</button>`
+                : (String(r.inwType || '').toLowerCase() === 'reprocess inward' && (!r.dlyNo || r.dlyNo === '-')
+                    ? `<div class="fin-trunc text-[9.5px] text-rose-600 font-semibold" title="No outgoing DC reference recorded">No out DC ref</div>`
+                    : `<div class="fin-trunc text-[9.5px] ${r.dlyNo && r.dlyNo !== '-' ? 'font-semibold text-teal-700' : 'text-slate-400'}" title="${this.esc(dlyLine)}">${this.esc(dlyLine)}</div>`)}
             </td>
             <td>
               <div class="fin-trunc font-medium text-slate-800" title="${this.esc(r.fabricName || '-')}">${this.esc(r.fabricName || '-')}</div>
@@ -746,6 +750,19 @@ const FinishedSection = {
           </div>
         </div>
 
+        <div id="fin-modal-outlink-wrap" class="${(r.outMatched || String(r.inwType || '').toLowerCase() === 'reprocess inward') ? '' : 'hidden'} rounded-xl border ${r.outMatched ? 'border-amber-300 bg-amber-50/70' : 'border-rose-200 bg-rose-50/50'} px-3 py-2.5">
+          ${r.outMatched
+            ? `<div class="flex flex-wrap items-center justify-between gap-2">
+                 <div class="text-[11.5px] text-amber-950">
+                   <span class="font-extrabold uppercase text-[10px] tracking-wider text-amber-800 mr-1.5">Outgoing Delivery DC Link:</span>
+                   <b>${this.esc(r.dlyNo)}</b> • ${this.esc(r.outDcType || 'Process Delivery')} • ${this.esc(r.outDcDate || '-')} • <b>${this.fmtM(r.outMtr)} m</b> (${this.fmtN(r.outPcs)} pcs)${r.outMill ? ` • ${this.esc(r.outMill)}` : ''}
+                   ${r.outProcType ? `<div class="text-[10.5px] text-amber-900 mt-0.5">${this.esc(r.outProcType)}</div>` : ''}
+                 </div>
+                 <button type="button" onclick="FinishedOutward.openDetailByDc('${this.escAttr(r.dlyNo)}', '${this.escAttr(r.designNo || '')}', '')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap">View Outward DC →</button>
+               </div>`
+            : `<div class="text-[11px] font-semibold text-rose-800">Reprocess Inward — no outgoing delivery DC reference was recorded on this entry.</div>`}
+        </div>
+
         <div id="fin-modal-insp-wrap" class="rounded-xl border border-indigo-200 overflow-hidden bg-white">
           <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2">
             <span class="font-bold text-indigo-950">Inspection &amp; Status Report (OK / Rtn / Bit / Sh-Ex)</span>
@@ -869,9 +886,26 @@ const FinishedSection = {
     document.getElementById('fin-detail-modal')?.classList.add('hidden');
   },
 
+  refreshActiveTab() {
+    if (typeof FinishedTransfers !== 'undefined') {
+      if (FinishedTransfers.view === 'outward' && typeof FinishedOutward !== 'undefined') {
+        return FinishedOutward.loadData(FinishedOutward.page || 1, true);
+      }
+      if (FinishedTransfers.view === 'transfers') {
+        return FinishedTransfers.loadData(FinishedTransfers.page || 1, true);
+      }
+    }
+    return this.loadData({ forceRefresh: true });
+  },
+
   exportCurrentCsv() {
-    if (typeof FinishedTransfers !== 'undefined' && FinishedTransfers.view === 'transfers') {
-      return FinishedTransfers.exportCsv();
+    if (typeof FinishedTransfers !== 'undefined') {
+      if (FinishedTransfers.view === 'outward' && typeof FinishedOutward !== 'undefined') {
+        return FinishedOutward.exportCsv();
+      }
+      if (FinishedTransfers.view === 'transfers') {
+        return FinishedTransfers.exportCsv();
+      }
     }
     return this.exportCsv();
   },

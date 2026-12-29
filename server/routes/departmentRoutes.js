@@ -17,10 +17,17 @@ const {
 const {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
+  getFinishedOutwardFilterOptions,
+  getFinishedOutwardData,
+  getFinishedOutwardDetail,
   getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail
 } = require('../services/finishedClothService');
+const {
+  getProcessDesignStatus,
+  getProcessDesignStatusDetail
+} = require('../services/processDesignStatusService');
 const {
   getDyeingSummary,
   filterAndSortDyeingSummary,
@@ -316,6 +323,74 @@ router.get('/finished/inward', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching finished cloth inward:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/outward/filters', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('finishedOutFiltersAll', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFinishedOutwardFilterOptions(), force);
+    const entry = getOrBuildResponsePayload('resp:finishedOutFiltersAll', result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth outward filters:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/outward', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: req.query.fromDate || '',
+      toDate: req.query.toDate || '',
+      designQuery: req.query.designQuery || '',
+      partyName: req.query.partyName || 'All',
+      merchandiser: req.query.merchandiser || 'All',
+      yearId: req.query.yearId || 'ALL',
+      orderCategory: req.query.orderCategory || 'ALL',
+      dcType: req.query.dcType || 'ALL',
+      sortBy: req.query.sortBy || 'date_desc',
+      page: parseInt(req.query.page, 10) || 1,
+      limit: parseInt(req.query.limit, 10) || 100,
+      exportCsv: req.query.export === '1'
+    };
+    const cacheKey = `finishedOut:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedOutwardData(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth outward:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/outward/detail', async (req, res) => {
+  try {
+    const dcNoFull = String(req.query.dcNoFull || '').trim();
+    const designNo = String(req.query.designNo || '').trim();
+    const lotNo = String(req.query.lotNo || '').trim();
+    if (!dcNoFull) return res.status(400).json({ success: false, error: 'dcNoFull is required' });
+    const force = req.query.refresh === '1';
+    const cacheKey = `finishedOutDtl:${dcNoFull.toUpperCase()}:${designNo.toUpperCase()}:${lotNo.toUpperCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedOutwardDetail({ dcNoFull, designNo, lotNo }), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished cloth outward detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -646,6 +721,47 @@ router.get('/cloth-process-stock/detail', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching cloth process stock detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Process Design-No Status Report (strictly read-only) ----
+router.get('/process-design-status', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const data = await getProcessDesignStatus({
+      tab: String(req.query.tab || 'detail').trim(),
+      orgSh: String(req.query.orgSh || 'ALL').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      ordType: String(req.query.ordType || 'ALL').trim(),
+      fabricType: String(req.query.fabricType || 'ALL').trim(),
+      merchandiser: String(req.query.merchandiser || 'ALL').trim(),
+      partyName: String(req.query.partyName || 'ALL').trim(),
+      status: String(req.query.status || 'ALL').trim(),
+      q: String(req.query.q || '').trim(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      exportCsv: req.query.export === '1',
+      forceRefresh: force
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching process design status:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/process-design-status/detail', async (req, res) => {
+  try {
+    const designNo = String(req.query.designNo || '').trim();
+    if (!designNo) return res.status(400).json({ success: false, error: 'designNo is required' });
+    const data = await getProcessDesignStatusDetail(designNo);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Error fetching process design detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
