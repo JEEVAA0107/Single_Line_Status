@@ -168,11 +168,14 @@ async function getFinishedInwardData({
   inwType = 'ALL',
   sortBy = 'date_desc',
   page = 1,
-  limit = 100
+  limit = 100,
+  exportCsv = false
 } = {}) {
   const t0 = Date.now();
-  const safePage = Math.max(1, parseInt(page, 10) || 1);
-  const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const safePage = exportCsv ? 1 : Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = exportCsv
+    ? Math.min(Math.max(1, parseInt(limit, 10) || 50000), 50000)
+    : Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
   const offset = (safePage - 1) * safeLimit;
   const orderSql = SORT_SQL_MAP[cleanStr(sortBy)] || SORT_SQL_MAP.date_desc;
 
@@ -285,6 +288,7 @@ async function getFinishedInwardData({
   }
 
   const totalPages = Math.max(1, Math.ceil(filteredStats.totalRows / safeLimit));
+  const inspMap = await loadInspectionSummariesForRows(rowRecords);
 
   return {
     queryTimeMs: Date.now() - t0,
@@ -306,19 +310,34 @@ async function getFinishedInwardData({
       returnsReprocess: sumGroup(GROUP_INW_TYPES.GROUP_RETURNS),
       byInwType: Object.values(byInwType)
     },
-    rows: rowRecords.map(r => ({
-      ...r,
-      merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
-      reed: round2(r.reed),
-      pick: round2(r.pick),
-      wid: round2(r.wid),
-      mtr: round2(r.mtr),
-      ordMtr: round2(r.ordMtr),
-      rate: round2(r.rate),
-      inwSkg: round2(r.inwSkg),
-      inwDate: r.inwDate || '-',
-      dcDate: r.dcDate || '-'
-    }))
+    rows: rowRecords.map(r => {
+      const ik = `${cleanStr(r.designNo).toUpperCase()}|${cleanStr(r.lotNo).toUpperCase()}`;
+      const insp = inspMap.get(ik) || null;
+      const dlyTypes = insp && insp.dlyMap ? Array.from(insp.dlyMap.entries()).map(([t, m]) => `${t} (${m}m)`).join(', ') : '';
+      return {
+        ...r,
+        merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
+        reed: round2(r.reed),
+        pick: round2(r.pick),
+        wid: round2(r.wid),
+        mtr: round2(r.mtr),
+        ordMtr: round2(r.ordMtr),
+        rate: round2(r.rate),
+        inwSkg: round2(r.inwSkg),
+        inwDate: r.inwDate || '-',
+        dcDate: r.dcDate || '-',
+        chkMtr: insp ? insp.chkMtr : 0,
+        okMtr: insp ? insp.okMtr : 0,
+        rtnMtr: insp ? insp.rtnMtr : 0,
+        bitMtr: insp ? insp.bitMtr : 0,
+        shEx: insp ? insp.shEx : 0,
+        soldMtr: insp ? insp.billedMtr : 0,
+        packedStockMtr: insp ? insp.packedStockMtr : 0,
+        checkStockMtr: insp ? insp.checkStockMtr : 0,
+        inspStatus: deriveLotInspStatus(insp, r.inwType),
+        inspDlyInfo: dlyTypes
+      };
+    })
   };
 }
 
@@ -385,11 +404,14 @@ async function getFinishedClothTransfers({
   orderCategory = 'ALL',
   sortBy = 'date_desc',
   page = 1,
-  limit = 100
+  limit = 100,
+  exportCsv = false
 } = {}) {
   const t0 = Date.now();
-  const safePage = Math.max(1, parseInt(page, 10) || 1);
-  const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const safePage = exportCsv ? 1 : Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = exportCsv
+    ? Math.min(Math.max(1, parseInt(limit, 10) || 50000), 50000)
+    : Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
   const offset = (safePage - 1) * safeLimit;
   const orderSql = TRANSFER_SORT_SQL_MAP[cleanStr(sortBy)] || TRANSFER_SORT_SQL_MAP.date_desc;
 
@@ -1181,9 +1203,342 @@ async function getFinishedTransferDetail({ dcNoFull = '', fromDesign = '', toDes
   };
 }
 
+async function loadInspectionSummariesForRows(rowRecords) {
+  const map = new Map();
+  if (!Array.isArray(rowRecords) || rowRecords.length === 0 || rowRecords.length > 5000) {
+    return map;
+  }
+
+  const chunkSize = 400;
+  for (let start = 0; start < rowRecords.length; start += chunkSize) {
+    const slice = rowRecords.slice(start, start + chunkSize);
+    const dns = [...new Set(slice.map(r => cleanStr(r.designNo)).filter(Boolean))];
+    const lots = [...new Set(slice.map(r => cleanStr(r.lotNo)).filter(Boolean))];
+    if (!dns.length || !lots.length) continue;
+
+    const p = {};
+    const dIn = dns.map((d, i) => { p[`d${i}`] = d; return `@d${i}`; }).join(',');
+    const lIn = lots.map((l, i) => { p[`l${i}`] = l; return `@l${i}`; }).join(',');
+
+    const [chkRows, packRows, dlyRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          COUNT(*) AS chkPcs,
+          SUM(ISNULL(Chk_Mtr, 0)) AS chkMtr,
+          SUM(ISNULL(okmtr, 0)) AS okMtr,
+          SUM(ISNULL(Rtn_mtr, 0)) AS rtnMtr,
+          SUM(ISNULL(BitMtr, 0)) AS bitMtr,
+          SUM(ISNULL(Sh_Ex, 0)) AS shEx,
+          SUM(CASE WHEN ISNULL(delivery, 0) = 0 AND ISNULL(okmtr, 0) > 0 THEN ISNULL(okmtr, 0) ELSE 0 END) AS checkStockMtr,
+          MAX(CAST(ISNULL(delivery, 0) AS INT)) AS anyMoved
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Inw_Chk
+        WHERE DesignNo IN (${dIn}) AND Lotno IN (${lIn})
+        GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, ''))), LTRIM(RTRIM(ISNULL(Lotno, '')))
+      `, p),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(lotno, ''))) AS lotNo,
+          SUM(CASE WHEN ISNULL(Billed, 0) = 1 THEN ISNULL(PC_Mtr, 0) ELSE 0 END) AS billedMtr,
+          SUM(CASE WHEN ISNULL(Billed, 0) = 0 THEN ISNULL(PC_Mtr, 0) ELSE 0 END) AS packedStockMtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Packing
+        WHERE DesignNo IN (${dIn}) AND lotno IN (${lIn})
+        GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, ''))), LTRIM(RTRIM(ISNULL(lotno, '')))
+      `, p),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(inw_Designno, ''))) AS inwDn,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+          SUM(ISNULL(Mtr, 0)) AS mtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+        WHERE (DesignNo IN (${dIn}) OR inw_Designno IN (${dIn})) AND Lotno IN (${lIn})
+        GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, ''))), LTRIM(RTRIM(ISNULL(inw_Designno, ''))),
+                 LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Dc_type, '')))
+      `, p)
+    ]);
+
+    const ensure = (dn, lot) => {
+      const k = `${cleanStr(dn).toUpperCase()}|${cleanStr(lot).toUpperCase()}`;
+      if (!map.has(k)) {
+        map.set(k, {
+          chkPcs: 0, chkMtr: 0, okMtr: 0, rtnMtr: 0, bitMtr: 0, shEx: 0,
+          checkStockMtr: 0, anyMoved: false, billedMtr: 0, packedStockMtr: 0,
+          dlyMap: new Map()
+        });
+      }
+      return map.get(k);
+    };
+
+    for (const r of chkRows) {
+      const e = ensure(r.dn, r.lotNo);
+      e.chkPcs = Number(r.chkPcs) || 0;
+      e.chkMtr = round2(r.chkMtr);
+      e.okMtr = round2(r.okMtr);
+      e.rtnMtr = round2(r.rtnMtr);
+      e.bitMtr = round2(r.bitMtr);
+      e.shEx = round2(r.shEx);
+      e.checkStockMtr = round2(r.checkStockMtr);
+      e.anyMoved = Boolean(r.anyMoved);
+    }
+    for (const r of packRows) {
+      const e = ensure(r.dn, r.lotNo);
+      e.billedMtr = round2(r.billedMtr);
+      e.packedStockMtr = round2(r.packedStockMtr);
+    }
+    for (const r of dlyRows) {
+      const t = cleanStr(r.dcType);
+      const m = round2(r.mtr);
+      if (!t || m <= 0) continue;
+      // Attach to DesignNo and (if different) inw_Designno
+      const keys = new Set([cleanStr(r.dn).toUpperCase(), cleanStr(r.inwDn).toUpperCase()].filter(Boolean));
+      for (const dk of keys) {
+        const k = `${dk}|${cleanStr(r.lotNo).toUpperCase()}`;
+        if (map.has(k) || slice.some(sr => cleanStr(sr.designNo).toUpperCase() === dk && cleanStr(sr.lotNo).toUpperCase() === cleanStr(r.lotNo).toUpperCase())) {
+          const e = ensure(dk, r.lotNo);
+          e.dlyMap.set(t, round2((e.dlyMap.get(t) || 0) + m));
+        }
+      }
+    }
+  }
+
+  return map;
+}
+
+function deriveLotInspStatus(insp, inwType) {
+  const it = cleanStr(inwType).toLowerCase();
+  const dlyTypes = insp && insp.dlyMap ? Array.from(insp.dlyMap.keys()) : [];
+  const hasDly = (kw) => dlyTypes.some(t => t.toLowerCase().includes(kw));
+  const billed = insp ? insp.billedMtr : 0;
+  const packStk = insp ? insp.packedStockMtr : 0;
+  const chkStk = insp ? insp.checkStockMtr : 0;
+  const ok = insp ? insp.okMtr : 0;
+  const rtn = insp ? insp.rtnMtr : 0;
+  const chk = insp ? insp.chkMtr : 0;
+  const anyMoved = insp ? insp.anyMoved : false;
+
+  if (billed > 0.01) {
+    return (packStk > 0.01 || chkStk > 0.01) ? 'Part Sold' : 'Sold';
+  }
+  if (packStk > 0.01) return 'Packed Stk';
+  if (hasDly('mill delivery')) return 'Mill Dly';
+  if (hasDly('lot transfer')) return 'LOT Trf';
+  if (hasDly('process return') || hasDly('reprocess')) return 'Reprocess';
+  if (hasDly('process delivery')) return 'Process Dly';
+  if (it === 'reprocess inward') return 'Reprocess';
+  if (rtn > 0.01 && ok <= 0.01) return 'Reprocess';
+  if (chkStk > 0.01) return 'In Stock';
+  if (chk > 0.01 && anyMoved) return 'Moved';
+  if (chk > 0.01) return 'Checked';
+  return 'Unchecked';
+}
+
+/**
+ * Piece-level Inspection & Lifecycle Detail (matches ERP Final Inspection report + Sales/Stock/Reprocess status)
+ */
+async function getFinishedInspectionDetail({ designNo = '', lotNo = '' } = {}) {
+  const dn = cleanStr(designNo);
+  const ln = cleanStr(lotNo);
+  if (!dn) return { designNo: '', lotNo: ln, totals: {}, pieces: [] };
+
+  const params = { dn };
+  const lotFilterChk = ln ? 'AND Lotno = @ln' : '';
+  const lotFilterPack = ln ? 'AND lotno = @ln' : '';
+  const lotFilterDly = ln ? 'AND Lotno = @ln' : '';
+  if (ln) params.ln = ln;
+
+  const [inwRows, chkRows, packRows, salesRows, dlyRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT
+        CONVERT(varchar(10), Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
+        SUM(ISNULL(TMtr, 0)) AS rollMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+      WHERE DesignNo = @dn ${lotFilterChk}
+      GROUP BY CONVERT(varchar(10), Inwdt, 120), LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Inw_type, '')))
+    `, params),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        CONVERT(varchar(10), inw_dt, 120) AS inwDate,
+        CONVERT(varchar(10), chkdt, 120) AS chkDate,
+        LTRIM(RTRIM(ISNULL(APcno, ''))) AS apcNo,
+        LTRIM(RTRIM(ISNULL(Pcno, ''))) AS pcNo,
+        ISNULL(inw_mtr, 0) AS inwMtr,
+        ISNULL(Chk_Mtr, 0) AS chkMtr,
+        ISNULL(okmtr, 0) AS okMtr,
+        ISNULL(Rtn_mtr, 0) AS rtnMtr,
+        ISNULL(BitMtr, 0) AS bitMtr,
+        ISNULL(Sh_Ex, 0) AS shEx,
+        CAST(ISNULL(delivery, 0) AS INT) AS delivery,
+        ISNULL(Packed, 0) AS packed,
+        LTRIM(RTRIM(ISNULL(Dly_DCNO, ''))) AS dlyDc,
+        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Inw_Chk
+      WHERE DesignNo = @dn ${lotFilterChk}
+      ORDER BY Lotno, APcno, Sno, Pcno
+    `, params),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Pcno, ''))) AS pcNo,
+        LTRIM(RTRIM(ISNULL(BaleNo, ''))) AS baleNo,
+        CAST(ISNULL(Billed, 0) AS INT) AS billed,
+        ISNULL(GRANo, 0) AS graNo,
+        ISNULL(PC_Mtr, 0) AS mtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Packing
+      WHERE DesignNo = @dn ${lotFilterPack}
+    `, params),
+    executeReadOnlyQuery(`
+      SELECT
+        GRANo AS graNo,
+        INVNo AS invNo,
+        CONVERT(varchar(10), INVDt, 120) AS invDate,
+        LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS buyerName
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
+      WHERE ISNULL(cancel, 0) = 0 AND Designno = @dn
+      GROUP BY GRANo, INVNo, CONVERT(varchar(10), INVDt, 120), LTRIM(RTRIM(ISNULL(Party_Name, '')))
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(Pcno, ''))) AS pcNo,
+        LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+        LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+        LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS vendorName,
+        ISNULL(Mtr, 0) AS mtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+      WHERE (DesignNo = @dn OR inw_Designno = @dn) ${lotFilterDly}
+    `, params)
+  ]);
+
+  const saleByGra = new Map();
+  for (const s of salesRows) {
+    if (s.graNo) saleByGra.set(Number(s.graNo), s);
+  }
+  const packByPc = new Map();
+  for (const pk of packRows) {
+    const k = `${cleanStr(pk.lotNo).toUpperCase()}|${cleanStr(pk.pcNo).toUpperCase()}`;
+    packByPc.set(k, pk);
+  }
+  const dlyByPc = new Map();
+  const dlyByLot = new Map();
+  for (const d of dlyRows) {
+    const lk = cleanStr(d.lotNo).toUpperCase();
+    const pk = `${lk}|${cleanStr(d.pcNo).toUpperCase()}`;
+    if (cleanStr(d.pcNo)) dlyByPc.set(pk, d);
+    if (!dlyByLot.has(lk)) dlyByLot.set(lk, d);
+  }
+
+  const inwRollMtr = round2(inwRows.reduce((s, r) => s + (Number(r.rollMtr) || 0), 0));
+  const totals = {
+    rollMtr: inwRollMtr,
+    chkMtr: 0,
+    unchkMtr: 0,
+    okMtr: 0,
+    rtnMtr: 0,
+    bitMtr: 0,
+    shEx: 0,
+    soldMtr: 0,
+    packedStockMtr: 0,
+    checkStockMtr: 0,
+    millDlyMtr: 0,
+    pcs: chkRows.length
+  };
+
+  const pieces = chkRows.map(r => {
+    const lk = cleanStr(r.lotNo).toUpperCase();
+    const pkKey = `${lk}|${cleanStr(r.pcNo).toUpperCase()}`;
+    const pack = packByPc.get(pkKey) || null;
+    const dly = dlyByPc.get(pkKey) || dlyByPc.get(`${lk}|${cleanStr(r.apcNo).toUpperCase()}`) || dlyByLot.get(lk) || null;
+    const sale = pack && pack.billed && pack.graNo ? (saleByGra.get(Number(pack.graNo)) || null) : null;
+
+    const chkM = round2(r.chkMtr);
+    const okM = round2(r.okMtr);
+    const rtnM = round2(r.rtnMtr);
+    const bitM = round2(r.bitMtr);
+    const shM = round2(r.shEx);
+
+    let status = 'Stock';
+    let refInfo = r.remarks || '';
+    if (rtnM > 0.01 && okM <= 0.01) {
+      status = 'Reprocess';
+      refInfo = refInfo || 'Return / Reprocess';
+    } else if (bitM > 0.01 && okM <= 0.01) {
+      status = 'Bit Stock';
+    } else if (pack && pack.billed) {
+      status = 'Sold';
+      const invTxt = sale ? `GRA ${sale.graNo} / INV ${sale.invNo}` : (pack.graNo ? `GRA ${pack.graNo}` : 'Billed');
+      const buyerTxt = sale && sale.buyerName ? ` • ${sale.buyerName}` : '';
+      refInfo = `${pack.baleNo ? `${pack.baleNo} • ` : ''}${invTxt}${buyerTxt}`;
+      totals.soldMtr = round2(totals.soldMtr + (Number(pack.mtr) || okM));
+    } else if (pack && !pack.billed) {
+      status = 'Packed Stk';
+      refInfo = pack.baleNo ? `Bale: ${pack.baleNo}` : 'Packed (Unbilled)';
+      totals.packedStockMtr = round2(totals.packedStockMtr + (Number(pack.mtr) || okM));
+    } else if (dly && /mill delivery/i.test(dly.dcType)) {
+      status = 'Mill Dly';
+      refInfo = `${dly.dcNoFull || dly.dcType}${dly.vendorName ? ` • ${dly.vendorName}` : ''}`;
+      totals.millDlyMtr = round2(totals.millDlyMtr + okM);
+    } else if (dly && /lot transfer/i.test(dly.dcType)) {
+      status = 'LOT Trf';
+      refInfo = dly.dcNoFull || 'LOT Transfer';
+      totals.millDlyMtr = round2(totals.millDlyMtr + okM);
+    } else if (dly && /return|reprocess/i.test(dly.dcType)) {
+      status = 'Reprocess';
+      refInfo = dly.dcNoFull || dly.dcType;
+    } else if (r.delivery && okM > 0.01) {
+      status = 'Moved';
+      refInfo = r.dlyDc && r.dlyDc !== '-' ? r.dlyDc : refInfo;
+    } else if (okM > 0.01) {
+      status = 'Stock';
+      totals.checkStockMtr = round2(totals.checkStockMtr + okM);
+    } else if (cleanStr(r.inwType).toLowerCase() === 'reprocess inward') {
+      status = 'Reprocess';
+    }
+
+    totals.chkMtr = round2(totals.chkMtr + chkM);
+    totals.okMtr = round2(totals.okMtr + okM);
+    totals.rtnMtr = round2(totals.rtnMtr + rtnM);
+    totals.bitMtr = round2(totals.bitMtr + bitM);
+    totals.shEx = round2(totals.shEx + shM);
+
+    return {
+      lotNo: r.lotNo,
+      inwDate: r.inwDate || '-',
+      chkDate: r.chkDate || '-',
+      apcNo: r.apcNo || '-',
+      pcNo: r.pcNo || '-',
+      chkMtr: chkM,
+      okMtr: okM,
+      rtnMtr: rtnM,
+      bitMtr: bitM,
+      shEx: shM,
+      status,
+      refInfo: refInfo || '—'
+    };
+  });
+
+  if (totals.rollMtr <= 0) totals.rollMtr = totals.chkMtr;
+  totals.unchkMtr = round2(Math.max(0, totals.rollMtr - totals.chkMtr));
+
+  return {
+    designNo: dn,
+    lotNo: ln,
+    totals,
+    pieces
+  };
+}
+
 module.exports = {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
+  getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail
 };

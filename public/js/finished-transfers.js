@@ -67,7 +67,8 @@ const FinishedTransfers = {
 
     document.getElementById('fin-inward-section').classList.toggle('hidden', isTrf);
     document.getElementById('fin-transfers-section').classList.toggle('hidden', !isTrf);
-    document.getElementById('fin-trf-export-btn').classList.toggle('hidden', !isTrf);
+    const expBtn = document.getElementById('fin-trf-export-btn');
+    if (expBtn) expBtn.classList.remove('hidden');
 
     const bInw = document.getElementById('fin-view-inward');
     const bTrf = document.getElementById('fin-view-transfers');

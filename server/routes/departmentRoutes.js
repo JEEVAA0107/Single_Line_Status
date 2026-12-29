@@ -17,6 +17,7 @@ const {
 const {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
+  getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail
 } = require('../services/finishedClothService');
@@ -302,7 +303,8 @@ router.get('/finished/inward', async (req, res) => {
       inwType: String(req.query.inwType || 'ALL').trim(),
       sortBy: String(req.query.sortBy || 'date_desc').trim(),
       page: Number(req.query.page || 1),
-      limit: Number(req.query.limit || 100)
+      limit: Number(req.query.limit || 100),
+      exportCsv: req.query.export === '1'
     };
     const cacheKey = `finishedInw:${JSON.stringify(params)}`;
     const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedInwardData(params), force);
@@ -330,7 +332,8 @@ router.get('/finished/transfers', async (req, res) => {
       orderCategory: String(req.query.orderCategory || 'ALL').trim(),
       sortBy: String(req.query.sortBy || 'date_desc').trim(),
       page: Number(req.query.page || 1),
-      limit: Number(req.query.limit || 100)
+      limit: Number(req.query.limit || 100),
+      exportCsv: req.query.export === '1'
     };
     const isBareSummaryProbe = params.limit === 1 && params.page === 1 && !params.fromDate && !params.toDate
       && !params.designQuery && params.dcType === 'ALL' && params.salesStatus === 'ALL'
@@ -348,6 +351,28 @@ router.get('/finished/transfers', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching finished cloth transfers:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/inspection', async (req, res) => {
+  try {
+    const designNo = String(req.query.designNo || '').trim();
+    const lotNo = String(req.query.lotNo || '').trim();
+    if (!designNo) {
+      return res.status(400).json({ success: false, error: 'designNo is required.' });
+    }
+    const force = req.query.refresh === '1';
+    const cacheKey = `finishedInsp:${designNo.toUpperCase()}:${lotNo.toUpperCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedInspectionDetail({ designNo, lotNo }), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished inspection detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

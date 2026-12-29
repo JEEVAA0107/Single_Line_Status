@@ -354,7 +354,7 @@ const FinishedSection = {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
 
-  async loadData({ forceRefresh = false } = {}) {
+  async loadData({ forceRefresh = false, _retry = 0 } = {}) {
     const seq = ++this._loadSeq;
     this.setLoadingBar(1);
 
@@ -394,11 +394,22 @@ const FinishedSection = {
       this.saveNavState();
     } catch (err) {
       if (seq !== this._loadSeq) return;
+      const msg = String(err.message || '');
+      const isTransient = /connect|timeout|socket|network|failed to fetch|503/i.test(msg);
+      if (_retry < 1 && isTransient) {
+        await new Promise(r => setTimeout(r, 700));
+        if (seq !== this._loadSeq) return;
+        return this.loadData({ forceRefresh: false, _retry: _retry + 1 });
+      }
       console.error('Finished loadData error:', err);
+      const safeMsg = isTransient
+        ? 'Temporary delay connecting to ERP server. Please retry.'
+        : msg;
+      const retryHtml = `<div class="flex flex-col items-center gap-2"><span>${this.esc(safeMsg)}</span><button type="button" onclick="FinishedSection.loadData({ forceRefresh: true })" class="px-3 py-1 rounded-md bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold cursor-pointer">Retry</button></div>`;
       const tbody = document.getElementById('fin-tbody');
-      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-8 text-center text-rose-600 font-semibold">${retryHtml}</td></tr>`;
       const mob = document.getElementById('fin-mobile-cards');
-      if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-rose-200 px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</div>`;
+      if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-rose-200 px-4 py-8 text-center text-rose-600 font-semibold">${retryHtml}</div>`;
     } finally {
       this.setLoadingBar(-1);
     }
@@ -435,6 +446,49 @@ const FinishedSection = {
     setText('kpi-fin-rtn-rows', `${this.fmtN(rtn.rows)} rows`);
     setText('kpi-fin-rtn-mtr', `${this.fmtM(rtn.mtr)} m`);
     setText('kpi-fin-rtn-pcs', `${this.fmtN(rtn.pcs)} pcs`);
+  },
+
+  inspStatusBadgeCls(st) {
+    const k = String(st || '').toLowerCase();
+    if (k === 'sold') return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    if (k === 'part sold') return 'bg-teal-50 text-teal-900 border-teal-200';
+    if (k === 'packed stk') return 'bg-indigo-50 text-indigo-800 border-indigo-200';
+    if (k === 'in stock' || k === 'stock') return 'bg-sky-50 text-sky-800 border-sky-200';
+    if (k === 'reprocess') return 'bg-rose-50 text-rose-800 border-rose-200';
+    if (k === 'bit stock') return 'bg-amber-50 text-amber-900 border-amber-200';
+    if (k === 'mill dly' || k === 'lot trf' || k === 'process dly') return 'bg-violet-50 text-violet-800 border-violet-200';
+    if (k === 'moved' || k === 'checked') return 'bg-slate-100 text-slate-700 border-slate-300';
+    return 'bg-slate-50 text-slate-400 border-slate-200';
+  },
+
+  renderInspSummaryCell(r) {
+    const hasChk = (Number(r.chkMtr) || 0) > 0 || (Number(r.okMtr) || 0) > 0 || (Number(r.rtnMtr) || 0) > 0 || (Number(r.bitMtr) || 0) > 0;
+    const nums = [];
+    if (hasChk) {
+      nums.push(`<span class="text-emerald-700 font-bold">OK ${this.fmtM(r.okMtr)}</span>`);
+      if ((Number(r.rtnMtr) || 0) > 0) nums.push(`<span class="text-rose-700 font-bold">R ${this.fmtM(r.rtnMtr)}</span>`);
+      if ((Number(r.bitMtr) || 0) > 0) nums.push(`<span class="text-amber-700 font-bold">B ${this.fmtM(r.bitMtr)}</span>`);
+      if (Math.abs(Number(r.shEx) || 0) > 0.005) nums.push(`<span class="text-slate-600 font-bold">Sh ${this.fmtM(r.shEx)}</span>`);
+    }
+    const st = r.inspStatus || 'Unchecked';
+    const remStk = (Number(r.checkStockMtr) || 0) + (Number(r.packedStockMtr) || 0);
+    const soldBadgeTxt = (Number(r.soldMtr) || 0) > 0 ? `${st} ${this.fmtM(r.soldMtr)}m` : st;
+    const tipParts = [
+      `Status: ${st}`,
+      hasChk ? `OK: ${this.fmtM(r.okMtr)}m • Rtn: ${this.fmtM(r.rtnMtr)}m • Bit: ${this.fmtM(r.bitMtr)}m • Sh/Ex: ${this.fmtM(r.shEx)}m` : 'No checking entry yet',
+      (Number(r.soldMtr) || 0) > 0 ? `Sold: ${this.fmtM(r.soldMtr)}m` : '',
+      (Number(r.packedStockMtr) || 0) > 0 ? `Packed Stock: ${this.fmtM(r.packedStockMtr)}m` : '',
+      (Number(r.checkStockMtr) || 0) > 0 ? `Check Stock: ${this.fmtM(r.checkStockMtr)}m` : '',
+      r.inspDlyInfo ? `Delivery: ${r.inspDlyInfo}` : ''
+    ].filter(Boolean).join('\n');
+    return `
+      <div class="leading-tight" title="${this.esc(tipParts)}">
+        <div class="fin-trunc text-[9.5px] tabular-nums">${nums.length ? nums.join(' · ') : '<span class="text-slate-400">No chk</span>'}</div>
+        <div class="flex items-center gap-1 mt-0.5 flex-nowrap overflow-hidden">
+          <span class="inline-block px-1 py-0 rounded border text-[9px] font-extrabold whitespace-nowrap ${this.inspStatusBadgeCls(st)}">${this.esc(soldBadgeTxt)}</span>
+          ${(Number(r.soldMtr) || 0) > 0 && remStk > 0.01 ? `<span class="text-[9px] font-bold text-sky-700 whitespace-nowrap">Stk ${this.fmtM(remStk)}</span>` : ''}
+        </div>
+      </div>`;
   },
 
   inwTypeShort(t) {
@@ -524,7 +578,7 @@ const FinishedSection = {
 
     if (!this.rows || this.rows.length === 0) {
       const empty = 'No finished cloth inward records found for the selected filters.';
-      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
     }
@@ -570,6 +624,7 @@ const FinishedSection = {
             </td>
             <td class="text-right tabular-nums font-semibold whitespace-nowrap">${this.fmtN(r.pcs)}</td>
             <td class="text-right tabular-nums font-extrabold text-teal-800 whitespace-nowrap" title="${this.fmtM(r.mtr)} m">${this.fmtM(r.mtr)}</td>
+            <td>${this.renderInspSummaryCell(r)}</td>
             <td class="text-right tabular-nums text-slate-500 whitespace-nowrap" title="${r.ordMtr > 0 ? `${this.fmtM(r.ordMtr)} m` : ''}">${r.ordMtr > 0 ? this.fmtM(r.ordMtr) : '—'}</td>
             <td class="text-right tabular-nums text-slate-700 whitespace-nowrap">${r.rate > 0 ? this.fmtM(r.rate) : '—'}</td>
             <td>
@@ -599,6 +654,7 @@ const FinishedSection = {
             <span>Lot: ${this.esc(r.lotNo || '-')}</span>
             <span class="truncate">${this.esc(r.fabricName || '-')}</span>
           </div>
+          <div class="pt-1 border-t border-slate-100">${this.renderInspSummaryCell(r)}</div>
         </div>
       `).join('');
     }
@@ -690,6 +746,14 @@ const FinishedSection = {
           </div>
         </div>
 
+        <div id="fin-modal-insp-wrap" class="rounded-xl border border-indigo-200 overflow-hidden bg-white">
+          <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2">
+            <span class="font-bold text-indigo-950">Inspection &amp; Status Report (OK / Rtn / Bit / Sh-Ex)</span>
+            <span class="text-[10.5px] font-semibold text-indigo-700">Lot: ${this.esc(r.lotNo || 'All')}</span>
+          </div>
+          <div class="px-3 py-4 text-center text-slate-400 text-[11px]">Loading piece-wise inspection &amp; lifecycle status...</div>
+        </div>
+
         <div class="rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-slate-800">
             Record Details (All Fields)
@@ -705,10 +769,171 @@ const FinishedSection = {
         </div>
       `;
     }
+
+    if (r.designNo && r.designNo !== '-') {
+      this.loadModalInspection(r.designNo, r.lotNo || '');
+    }
+  },
+
+  async loadModalInspection(designNo, lotNo) {
+    const wrap = document.getElementById('fin-modal-insp-wrap');
+    if (!wrap) return;
+    try {
+      const p = new URLSearchParams({ designNo });
+      if (lotNo && lotNo !== '-') p.set('lotNo', lotNo);
+      const res = await fetch(`/api/finished/inspection?${p.toString()}`);
+      const json = await res.json();
+      if (!json.success || !json.data) throw new Error(json.error || 'Failed to load inspection');
+      const d = json.data;
+      const t = d.totals || {};
+      const pieces = d.pieces || [];
+      const curWrap = document.getElementById('fin-modal-insp-wrap');
+      if (!curWrap) return;
+
+      const kpiBox = (lbl, val, cls) => `
+        <div class="rounded-lg border px-2 py-1.5 ${cls}">
+          <div class="text-[9px] font-bold uppercase opacity-75">${lbl}</div>
+          <div class="text-xs font-black tabular-nums mt-0.5">${val}</div>
+        </div>`;
+
+      curWrap.innerHTML = `
+        <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-indigo-950">Inspection &amp; Status Report — ${this.esc(d.designNo)}${d.lotNo ? ` • Lot ${this.esc(d.lotNo)}` : ''}</span>
+          <span class="text-[10.5px] font-bold text-indigo-800">${pieces.length} checked piece${pieces.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="p-2.5 space-y-2.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
+            ${kpiBox('OK Mtrs', `${this.fmtM(t.okMtr)} m`, 'border-emerald-200 bg-emerald-50 text-emerald-900')}
+            ${kpiBox('Rtn / Repro', `${this.fmtM(t.rtnMtr)} m`, 'border-rose-200 bg-rose-50 text-rose-900')}
+            ${kpiBox('Bit Mtrs', `${this.fmtM(t.bitMtr)} m`, 'border-amber-200 bg-amber-50 text-amber-900')}
+            ${kpiBox('Sh / Ex', `${this.fmtM(t.shEx)} m`, 'border-slate-200 bg-slate-50 text-slate-800')}
+            ${kpiBox('Sold (GRA)', `${this.fmtM(t.soldMtr)} m`, 'border-emerald-300 bg-emerald-100 text-emerald-950')}
+            ${kpiBox('Packed Stk', `${this.fmtM(t.packedStockMtr)} m`, 'border-indigo-200 bg-indigo-50 text-indigo-900')}
+            ${kpiBox('Check Stk', `${this.fmtM(t.checkStockMtr)} m`, 'border-sky-200 bg-sky-50 text-sky-900')}
+            ${kpiBox('Mill / Trf', `${this.fmtM(t.millDlyMtr)} m`, 'border-violet-200 bg-violet-50 text-violet-900')}
+          </div>
+          ${pieces.length === 0 ? `<div class="py-4 text-center text-slate-400 text-[11px]">Unchecked lot — no inspection rows recorded yet (${this.fmtM(t.rollMtr)} m pending).</div>` : `
+          <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-lg">
+            <table class="w-full text-left text-[10.5px]">
+              <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[9.5px] uppercase text-slate-500">
+                <tr>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Inw Date</th>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Inw Pcno</th>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Check Pcno</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">Chk Mtr</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">OK Mtrs</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">Rtn Mtrs</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">Bit Mtrs</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">Sh/Ex</th>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Status</th>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Bale / Invoice / Remarks</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${pieces.map(pc => `
+                  <tr class="hover:bg-slate-50">
+                    <td class="px-2 py-1 whitespace-nowrap text-slate-500">${this.esc(pc.inwDate)}</td>
+                    <td class="px-2 py-1 whitespace-nowrap font-semibold text-slate-700">${this.esc(pc.apcNo)}</td>
+                    <td class="px-2 py-1 whitespace-nowrap font-bold text-slate-900">${this.esc(pc.pcNo)}</td>
+                    <td class="px-2 py-1 text-right tabular-nums">${this.fmtM(pc.chkMtr)}</td>
+                    <td class="px-2 py-1 text-right tabular-nums font-bold text-emerald-700">${pc.okMtr > 0 ? this.fmtM(pc.okMtr) : '—'}</td>
+                    <td class="px-2 py-1 text-right tabular-nums font-bold ${pc.rtnMtr > 0 ? 'text-rose-700' : 'text-slate-300'}">${pc.rtnMtr > 0 ? this.fmtM(pc.rtnMtr) : '—'}</td>
+                    <td class="px-2 py-1 text-right tabular-nums font-bold ${pc.bitMtr > 0 ? 'text-amber-700' : 'text-slate-300'}">${pc.bitMtr > 0 ? this.fmtM(pc.bitMtr) : '—'}</td>
+                    <td class="px-2 py-1 text-right tabular-nums ${Math.abs(pc.shEx) > 0.005 ? 'text-slate-800 font-bold' : 'text-slate-300'}">${Math.abs(pc.shEx) > 0.005 ? this.fmtM(pc.shEx) : '—'}</td>
+                    <td class="px-2 py-1 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold ${this.inspStatusBadgeCls(pc.status)}">${this.esc(pc.status)}</span></td>
+                    <td class="px-2 py-1 max-w-[240px] truncate text-slate-600" title="${this.esc(pc.refInfo)}">${this.esc(pc.refInfo)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot class="bg-slate-50 border-t border-slate-200 font-black">
+                <tr>
+                  <td colspan="3" class="px-2 py-1.5 uppercase text-[9.5px] text-slate-600">Total (${pieces.length} pcs)</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtM(t.chkMtr)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-emerald-800">${this.fmtM(t.okMtr)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-rose-700">${this.fmtM(t.rtnMtr)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-amber-800">${this.fmtM(t.bitMtr)}</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtM(t.shEx)}</td>
+                  <td colspan="2" class="px-2 py-1.5 text-[10px] font-bold text-slate-600">Unchecked: ${this.fmtM(t.unchkMtr)} m</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>`}
+        </div>`;
+    } catch (err) {
+      const curWrap = document.getElementById('fin-modal-insp-wrap');
+      if (curWrap) curWrap.innerHTML = `<div class="px-3 py-3 text-rose-600 text-[11px] font-semibold">Unable to load inspection details right now.</div>`;
+    }
   },
 
   closeDetailModal() {
     document.getElementById('fin-detail-modal')?.classList.add('hidden');
+  },
+
+  exportCurrentCsv() {
+    if (typeof FinishedTransfers !== 'undefined' && FinishedTransfers.view === 'transfers') {
+      return FinishedTransfers.exportCsv();
+    }
+    return this.exportCsv();
+  },
+
+  async exportCsv() {
+    const btn = document.getElementById('fin-trf-export-btn');
+    const prevTxt = btn ? btn.textContent : 'CSV';
+    if (btn) { btn.disabled = true; btn.textContent = 'CSV…'; }
+    try {
+      const p = new URLSearchParams();
+      if (this.filters.fromDate) p.set('fromDate', this.filters.fromDate);
+      if (this.filters.toDate) p.set('toDate', this.filters.toDate);
+      if (this.filters.orderCategory && this.filters.orderCategory !== 'ALL') p.set('orderCategory', this.filters.orderCategory);
+      if (this.filters.yearId && this.filters.yearId !== 'ALL') p.set('yearId', this.filters.yearId);
+      if (this.filters.partyName && this.filters.partyName !== 'All') p.set('partyName', this.filters.partyName);
+      if (this.filters.fabricType && this.filters.fabricType !== 'All') p.set('fabricType', this.filters.fabricType);
+      if (this.filters.merchandiser && this.filters.merchandiser !== 'All') p.set('merchandiser', this.filters.merchandiser);
+      if (this.designQuery) p.set('designQuery', this.designQuery);
+      p.set('inwType', this.inwType || 'ALL');
+      p.set('sortBy', this.sortBy || 'date_desc');
+      p.set('page', '1');
+      p.set('limit', '50000');
+      p.set('export', '1');
+
+      const res = await fetch(`/api/finished/inward?${p.toString()}`);
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || 'CSV export failed');
+      const rows = json.rows || [];
+      if (!rows.length) {
+        alert('No Finished Cloth Inward rows to export for the current filters.');
+        return;
+      }
+      const ce = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const headers = [
+        'RefNo', 'InwardDate', 'Year', 'InwType', 'DesignNo', 'Merchandiser', 'VOrder', 'SOrder',
+        'PartyName', 'DCNo', 'DCDate', 'DlyNo', 'LotNo', 'InwDesignNo', 'FabricName', 'FabricType',
+        'Reed', 'Pick', 'Width', 'Pcs', 'InwardMtr', 'ChkMtr', 'OkMtr', 'RtnMtr', 'BitMtr', 'ShEx',
+        'SoldMtr', 'PackedStockMtr', 'CheckStockMtr', 'InspStatus', 'OrderMtr', 'Rate', 'Remarks', 'UserName'
+      ];
+      const lines = [headers.map(ce).join(',')];
+      for (const r of rows) {
+        lines.push([
+          r.refno, r.inwDate, r.year_id, r.inwType, r.designNo, r.merchandiser || '', r.vOrder, r.sOrder,
+          r.partyName, r.dcNo, r.dcDate, r.dlyNo, r.lotNo, r.inwDesignNo, r.fabricName, r.fabricType,
+          r.reed, r.pick, r.wid, r.pcs, r.mtr, r.chkMtr || 0, r.okMtr || 0, r.rtnMtr || 0, r.bitMtr || 0, r.shEx || 0,
+          r.soldMtr || 0, r.packedStockMtr || 0, r.checkStockMtr || 0, r.inspStatus || '', r.ordMtr, r.rate, r.remarks, r.userName
+        ].map(ce).join(','));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `finished_cloth_inward_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(`CSV export failed: ${err.message}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+    }
   },
 
   fmtN(v) {

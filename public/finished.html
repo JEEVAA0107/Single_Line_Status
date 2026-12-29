@@ -116,8 +116,9 @@
           </div>
         </div>
 
-        <button type="button" id="fin-trf-export-btn" onclick="FinishedTransfers.exportCsv()"
-          class="hidden h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap">CSV</button>
+        <button type="button" id="fin-trf-export-btn" onclick="FinishedSection.exportCurrentCsv()"
+          class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+          title="Export current tab rows to CSV">CSV</button>
         <button type="button" onclick="FinishedSection.loadData({ forceRefresh: true })"
           class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Finished Cloth">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -328,18 +329,19 @@
     <section id="fin-table-wrap" class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
       <table class="fin-tbl text-left erp-table">
         <colgroup>
-          <col style="width:6.5%">
-          <col style="width:5.0%">
+          <col style="width:6.0%">
+          <col style="width:4.2%">
+          <col style="width:10.5%">
+          <col style="width:7.5%">
           <col style="width:11.5%">
           <col style="width:8.5%">
-          <col style="width:13.5%">
-          <col style="width:10.5%">
+          <col style="width:12.0%">
+          <col style="width:3.3%">
+          <col style="width:5.8%">
           <col style="width:14.5%">
+          <col style="width:5.0%">
           <col style="width:4.0%">
-          <col style="width:6.8%">
-          <col style="width:6.2%">
-          <col style="width:4.5%">
-          <col style="width:8.5%">
+          <col style="width:7.2%">
         </colgroup>
         <thead
           class="bg-teal-50/70 border-b border-teal-200 sticky top-0 z-10 uppercase text-teal-950">
@@ -353,14 +355,15 @@
             <th title="Lot # & Fabric / Spec">Lot / Fabric</th>
             <th class="text-right">Pcs</th>
             <th class="text-right">Inw Mtr</th>
+            <th title="Inspection OK / Rtn / Bit / Sh-Ex meters & Status (Sold / Stock / Reprocess / Mill Dly)">Insp / Status</th>
             <th class="text-right">Ord Mtr</th>
             <th class="text-right">Rate</th>
-            <th title="Remarks / Entry User">Remarks / User</th>
+            <th title="Remarks / Entry User">Remarks</th>
           </tr>
         </thead>
         <tbody id="fin-tbody" class="divide-y divide-slate-100">
           <tr>
-            <td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Finished Cloth Inward data...</td>
+            <td colspan="13" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Finished Cloth Inward data...</td>
           </tr>
         </tbody>
       </table>
@@ -619,8 +622,8 @@
 
   <script src="/js/shared-filters.js?v=2.5"></script>
   <script src="/js/components/header-nav.js?v=1.16"></script>
-  <script src="/js/finished.js?v=1.5"></script>
-  <script src="/js/finished-transfers.js?v=1.7"></script>
+  <script src="/js/finished.js?v=1.8"></script>
+  <script src="/js/finished-transfers.js?v=1.8"></script>
 </body>
 
 </html>

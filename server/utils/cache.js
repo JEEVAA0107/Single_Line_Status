@@ -50,11 +50,18 @@ async function fetchWithDedupe(key, freshMs, staleMs, loaderFn, forceRefresh = f
     }
   }
 
+  const staleFallback = cache.get(key);
   const p = (async () => {
     try {
       const data = await loaderFn();
       setCached(key, data);
       return data;
+    } catch (err) {
+      if (staleFallback) {
+        console.warn(`[Cache Fallback] Serving last cached snapshot for ${key}:`, err.message);
+        return staleFallback.data;
+      }
+      throw err;
     } finally {
       inflight.delete(key);
     }

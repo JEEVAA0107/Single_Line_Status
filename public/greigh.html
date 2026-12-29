@@ -140,6 +140,9 @@
           </div>
         </div>
 
+        <button type="button" id="greigh-export-btn" onclick="GreighSection.exportCsv()"
+          class="h-[30px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-[11px] font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+          title="Export current tab rows to CSV">CSV</button>
         <button type="button" onclick="GreighSection.refreshCurrentView()"
           class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-2xs" title="Refresh Greigh Cloth">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -528,7 +531,7 @@
 
   <script src="/js/shared-filters.js?v=2.5"></script>
   <script src="/js/components/header-nav.js?v=1.16"></script>
-  <script src="/js/greigh.js?v=1.11"></script>
+  <script src="/js/greigh.js?v=1.12"></script>
 </body>
 
 </html>

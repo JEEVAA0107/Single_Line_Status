@@ -350,16 +350,12 @@ async function warmLandingCaches() {
           }
         ];
 
-        // Bounded concurrency (3 at a time) warms all 13 pages much faster without saturating SQL Server
-        let idx = 0;
-        const workers = Array.from({ length: 3 }, async () => {
-          while (idx < jobs.length) {
-            const runJob = jobs[idx++];
-            try { await runJob(); } catch (e) { console.error('[Warm Job Error]:', e.message); }
-            await yieldTick();
-          }
-        });
-        await Promise.all(workers);
+        // Serialized background warming (1 job at a time + short pause) so live user requests always have free SQL connections
+        for (const runJob of jobs) {
+          try { await runJob(); } catch (e) { console.error('[Warm Job Error]:', e.message); }
+          await new Promise(resolve => setTimeout(resolve, 150));
+          await yieldTick();
+        }
       } catch (err) {
         console.error('[Secondary Warm Error]:', err.message);
       }

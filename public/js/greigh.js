@@ -1850,6 +1850,76 @@ const GreighSection = {
     document.getElementById('greigh-detail-modal')?.classList.add('hidden');
   },
 
+  exportCsv() {
+    const ce = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const dateTag = new Date().toISOString().slice(0, 10);
+    let headers = [];
+    let dataRows = [];
+    let filename = `greigh_${this.viewTab}_${dateTag}.csv`;
+
+    if (this.viewTab === 'inward') {
+      if (!this.registerRows?.length) {
+        alert('No Greigh Inward rows to export for the current filters.');
+        return;
+      }
+      filename = `greigh_inward_${dateTag}.csv`;
+      headers = ['RefNo', 'InwardDate', 'PartyDCNo', 'PartyDCDate', 'InwType', 'DesignNo', 'FromDesign', 'PartyName', 'VOrder', 'LotNo', 'FabricName', 'Reed', 'Pick', 'Width', 'Pcs', 'OrderMtr', 'InwardMtr', 'Rate', 'RateSource', 'Remarks', 'UserName'];
+      dataRows = this.registerRows.map(r => [
+        r.refno, r.inwDate, r.partyDcNo, r.partyDcDate, r.inwLabel || r.inwType, r.designNo, r.fromDesign || '',
+        r.partyName, r.vOrder, r.lotNo, r.fabricName, r.reed, r.pick, r.width, r.pcs, r.ordMtr, r.inwMtr,
+        r.inwType === 'Purchase' ? (r.rate || '') : '', r.inwType === 'Purchase' ? (r.rateSource || '') : '', r.remarks || '', r.userName || ''
+      ]);
+    } else if (this.viewTab === 'outward') {
+      if (!this.registerRows?.length) {
+        alert('No Greigh Outward rows to export for the current filters.');
+        return;
+      }
+      filename = `greigh_outward_${dateTag}.csv`;
+      headers = ['DCNo', 'OutwardDate', 'DCType', 'ProcessType', 'DesignNo', 'FromDesign', 'PartyName', 'VOrder', 'LotNo', 'FabricName', 'Width', 'Pcs', 'OutwardMtr', 'VehicleNo', 'Transporter', 'Remarks', 'UserName'];
+      dataRows = this.registerRows.map(r => [
+        r.dcNoFull || r.dcNo, r.outDate, r.dcType, r.processType && r.processType !== '-' ? r.processType : '',
+        r.designNo, r.fromDesign || '', r.partyName, r.vOrder, r.lotNo, r.fabricName, r.width, r.pcs, r.outMtr,
+        r.vehicleNo || '', r.transporter || '', r.remarks || '', r.userName || ''
+      ]);
+    } else if (this.viewTab === 'transfers') {
+      const annotated = (this.transferRows || []).map(r => ({ ...r, _dir: this.classifyTransferDirection(r) }));
+      const vis = this.trfDeliveryDir === 'ALL' ? annotated : annotated.filter(r => r._dir === this.trfDeliveryDir);
+      if (!vis.length) {
+        alert('No Greigh Design Transfer rows to export for the current filters.');
+        return;
+      }
+      filename = `greigh_transfers_${dateTag}.csv`;
+      headers = ['DCNo', 'TransferDate', 'DeliveryType', 'TransferType', 'ProcessType', 'FromDesign', 'ToDesign', 'PartyName', 'LotNo', 'FabricName', 'Pcs', 'TransferredMtr', 'Remarks', 'UserName'];
+      dataRows = vis.map(r => [
+        r.dcNoFull || r.dcNo, r.trfDate, r._dir, r.dcType, r.processType && r.processType !== '-' ? r.processType : '',
+        r.fromDesign, r.toDesign, r.partyName, r.lotNo, r.fabricName, r.pcs, r.mtr, r.remarks || '', r.userName || ''
+      ]);
+    } else {
+      if (!this.orders?.length) {
+        alert('No Greigh design rows to export for the current filters.');
+        return;
+      }
+      filename = `greigh_design_summary_${dateTag}.csv`;
+      headers = ['DesignNo', 'OrderNo', 'Buyer', 'Merchandiser', 'FabricType', 'OrderMtr', 'PODate', 'DueDate', 'InwardDCs', 'InwardPcs', 'TotalInwardMtr', 'CheckedMtr', 'OkMtr', 'BitMtr', 'InspRtnMtr', 'OutwardDCs', 'TotalOutwardMtr', 'StoreBalanceMtr', 'FlowStage', 'LastInwardDate', 'LastOutwardDate'];
+      dataRows = this.orders.map(o => [
+        o.designNo, o.orderNo || '', o.partyName, o.merchandiser || '', o.fabricType, o.orderMtrs, o.poDate || '', o.targetDate || '',
+        o.inwDcCount, o.inwPcsCount, o.totalInwardMtr, o.checkedMtr, o.okMtr, o.bitMtr, o.inspRtnMtr,
+        o.outDcCount, o.totalOutwardMtr, o.greighBalanceMtr, o.flowLabel || o.flowStage, o.lastInwardDate || '', o.lastOutwardDate || ''
+      ]);
+    }
+
+    const lines = [headers.map(ce).join(','), ...dataRows.map(row => row.map(ce).join(','))];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },
+
   renderInwRate(r) {
     if (String(r?.inwType || '').toLowerCase() !== 'purchase') return '<span class="text-slate-300">—</span>';
     const rate = Number(r?.rate) || 0;
