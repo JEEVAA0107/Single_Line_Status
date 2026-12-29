@@ -17,13 +17,13 @@
   ];
 
   const REPORT_PAGES = [
-    { href: '/stock.html', label: 'Greigh Yarn Stock', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') && !p.includes('grey-stock') && !p.includes('final-stock') && !p.includes('dyed-color') && !p.includes('dyed-yarn-stock') && !p.includes('color-stock') },
+    { href: '/stock.html', label: 'Greigh Yarn Stock', shortLabel: 'Yarn Stock', desc: 'Inhouse, Dyeing, Warping & Weaving yarn stock', dot: 'bg-cyan-600', match: (p) => p.includes('stock') && !p.includes('process-stock') && !p.includes('cloth-process') && !p.includes('grey-stock') && !p.includes('final-stock') && !p.includes('dyed-color') && !p.includes('dyed-yarn-stock') && !p.includes('color-stock') },
     { href: '/cloth-process-stock.html', label: 'Process Stock', desc: 'Cloth processing stock & party-wise balance', dot: 'bg-orange-600', match: (p) => p.includes('cloth-process') || p.includes('process-stock') },
     { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey fabric stock balance', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
     { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished fabric stock balance', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
-    { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
-    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
-    { href: '/design-process-status.html', label: 'Process Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') }
+    { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', shortLabel: 'Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
+    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', shortLabel: 'OCR P&L', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
+    { href: '/design-process-status.html', label: 'Process Design Status', shortLabel: 'Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') }
   ];
 
   const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';
@@ -156,7 +156,8 @@
       const activeReport = REPORT_PAGES.find(p => p.match(path)) || null;
       const activeTop = PAGES.find(p => p.match(path)) || null;
       const activePage = activeReport || activeTop;
-      const btnLabel = activePage ? activePage.label : 'Go to Page';
+      const btnLabel = activePage ? (activePage.shortLabel || activePage.label) : 'Go to Page';
+      const btnTitle = activePage ? activePage.label : 'Switch Page';
       const btnClass = `dd-btn dd-btn-${accent}`;
 
       const itemsHtml = PAGES.map(p => renderLink(p, activePage)).join('');
@@ -185,11 +186,11 @@
       host.classList.add('dd');
       host.setAttribute('aria-label', 'Page navigation');
       host.innerHTML = `
-        <button type="button" class="${btnClass}" data-dd-toggle aria-haspopup="menu">
+        <button type="button" class="${btnClass}" data-dd-toggle aria-haspopup="menu" title="${btnTitle}">
           <svg class="w-3.5 h-3.5 opacity-80 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10"/>
           </svg>
-          <span>${btnLabel}</span>
+          <span class="dd-nav-label">${btnLabel}</span>
           ${CHEV_SVG}
         </button>
         <div class="dd-panel dd-nav" role="menu">

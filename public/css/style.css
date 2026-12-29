@@ -680,6 +680,23 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
   flex-shrink: 0;
 }
 
+.hdr-left [data-dd-page-nav] {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.hdr-left [data-dd-page-nav] .dd-btn {
+  max-width: 100%;
+  padding: 0 0.55rem;
+  overflow: hidden;
+}
+
+.hdr-left .dd-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hdr-right {
   display: flex;
   align-items: center;
