@@ -7,6 +7,11 @@ pipeline {
     timeout(time: 15, unit: 'MINUTES')
   }
 
+  triggers {
+    // Poll GitHub every 1 minute (local Jenkins cannot receive GitHub webhooks directly)
+    pollSCM('* * * * *')
+  }
+
   environment {
     TARGET_HOST   = '192.168.1.251'
     APP_DIR       = 'C:\\erp\\single_line_status'
@@ -208,31 +213,32 @@ pipeline {
                   Write-Host 'package-lock.json unchanged — skipping npm ci.'
                 }
 
-                $entryScript = (Join-Path $appDir 'server\\index.js').ToLowerInvariant()
-                $rawJlist = (& $pm2Cmd jlist 2>$null | Out-String)
-                $procs = @()
-                $jStart = $rawJlist.IndexOf('[')
-                $jEnd   = $rawJlist.LastIndexOf(']')
-                if ($jStart -ge 0 -and $jEnd -gt $jStart) {
-                  try {
-                    $parsed = $rawJlist.Substring($jStart, $jEnd - $jStart + 1) | ConvertFrom-Json
-                    if ($parsed) { $procs = @($parsed) }
-                  } catch {
-                    $procs = @()
+                $entryScript = (Join-Path $appDir 'server\\index.js').Replace('/', '\\').ToLowerInvariant()
+                $nodeCmdObj = Get-Command node.exe -ErrorAction SilentlyContinue
+                $nodeExe = if ($nodeCmdObj) { $nodeCmdObj.Source } else { 'C:\\Program Files\\nodejs\\node.exe' }
+
+                # Use pm2 pid + Node.js JSON parsing (avoids PS 5.1 ConvertFrom-Json crash on duplicate Windows env keys like Path/PATH)
+                $actualName = $null
+                $pidOut = ((& $pm2Cmd pid $pm2Name 2>$null) -join '').Trim()
+                $global:LASTEXITCODE = 0
+                if ($pidOut -match '^\\d+$') {
+                  $actualName = $pm2Name
+                } else {
+                  $rawJlist = (& $pm2Cmd jlist 2>$null | Out-String)
+                  $global:LASTEXITCODE = 0
+                  $jStart = $rawJlist.IndexOf('[')
+                  $jEnd   = $rawJlist.LastIndexOf(']')
+                  if ($jStart -ge 0 -and $jEnd -gt $jStart -and (Test-Path $nodeExe)) {
+                    $tmpJson = Join-Path ([System.IO.Path]::GetTempPath()) 'sls_pm2_jlist.json'
+                    [System.IO.File]::WriteAllText($tmpJson, $rawJlist.Substring($jStart, $jEnd - $jStart + 1), (New-Object System.Text.UTF8Encoding $false))
+                    $foundName = (& $nodeExe -e "const fs=require('fs'),bs=String.fromCharCode(92);const list=JSON.parse(fs.readFileSync(process.argv[1],'utf8').trim());const want=process.argv[2].toLowerCase();const entry=process.argv[3];const hit=list.find(p=>String(p.name||'').toLowerCase()===want)||list.find(p=>p.pm2_env&&String(p.pm2_env.pm_exec_path||'').split('/').join(bs).toLowerCase()===entry);if(hit)console.log(hit.name);" $tmpJson $pm2Name $entryScript 2>$null | Out-String).Trim()
+                    $global:LASTEXITCODE = 0
+                    Remove-Item $tmpJson -Force -ErrorAction SilentlyContinue
+                    if ($foundName) { $actualName = $foundName }
                   }
                 }
-                $global:LASTEXITCODE = 0
 
-                $targetProc = $procs | Where-Object { $_.name -eq $pm2Name } | Select-Object -First 1
-                if (-not $targetProc) {
-                  $targetProc = $procs | Where-Object {
-                    $_.pm2_env -and $_.pm2_env.pm_exec_path -and
-                    ([string]$_.pm2_env.pm_exec_path).Replace('/', '\\').ToLowerInvariant() -eq $entryScript
-                  } | Select-Object -First 1
-                }
-
-                if ($targetProc) {
-                  $actualName = [string]$targetProc.name
+                if ($actualName) {
                   Write-Host "Restarting ONLY PM2 app '$actualName' (other apps untouched)..."
                   & $pm2Cmd restart $actualName --update-env
                   if ($LASTEXITCODE -ne 0) { throw "pm2 restart $actualName failed with exit code $LASTEXITCODE" }
