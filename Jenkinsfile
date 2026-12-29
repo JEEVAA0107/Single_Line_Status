@@ -10,7 +10,7 @@ pipeline {
   environment {
     TARGET_HOST   = '192.168.1.251'
     APP_DIR       = 'C:\\erp\\single_line_status'
-    PM2_NAME      = 'single_line_status'
+    PM2_NAME      = 'Single_Line_Status'
     PM2_HOME      = 'C:\\Users\\Senthil\\.pm2'
     PM2_CMD       = 'C:\\Users\\Senthil\\AppData\\Roaming\\npm\\pm2.cmd'
     APP_PORT      = '5050'
@@ -302,7 +302,7 @@ pipeline {
 
   post {
     success {
-      echo 'Auto-deploy to 192.168.1.251 (PM2: single_line_status) succeeded and /api/health is healthy!'
+      echo 'Auto-deploy to 192.168.1.251 (PM2: Single_Line_Status) succeeded and /api/health is healthy!'
     }
     failure {
       echo 'Deploy to 192.168.1.251 failed — check console output above.'
