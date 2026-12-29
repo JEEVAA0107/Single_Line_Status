@@ -11,6 +11,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
   <link rel="stylesheet" href="/css/style.css?v=3.10">
+  <style>
+    .fin-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
+    .fin-tbl th, .fin-tbl td { padding: 6px 6px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+    .fin-tbl th { font-size: 9.5px; letter-spacing: 0.03em; white-space: nowrap; }
+    .fin-tbl td { font-size: 11px; }
+    .fin-trunc { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -245,6 +252,11 @@
           <option value="All">All Fabric</option>
         </select>
 
+        <select id="fin-filter-merch" onchange="FinishedSection.onFilterChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
+          <option value="All">All Merch</option>
+        </select>
+
         <div
           class="col-span-2 sm:col-span-2 lg:w-auto h-8 flex items-center justify-between gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2">
           <input id="fin-from-date" type="date" onchange="FinishedSection.onFilterChange()"
@@ -312,33 +324,46 @@
         Finished Cloth Inward data...</div>
     </section>
 
-    <!-- Desktop Table Container -->
+    <!-- Desktop Table Container (Fixed exact fit to Windows viewport width) -->
     <section id="fin-table-wrap" class="hidden lg:block bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs erp-table">
-          <thead
-            class="bg-teal-50/70 border-b border-teal-200 sticky top-0 z-10 text-[10.5px] uppercase tracking-wider text-teal-950">
-            <tr>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Ref # &amp; Date</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Inw Type &amp; Year</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Design No &amp; Order</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Party / Processing Mill</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Party DC# &amp; Dly DC#</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Lot # &amp; Fabric / Spec</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Pcs</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Inward Mtr</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Ord Mtr</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap text-right">Rate</th>
-              <th class="px-2.5 py-2.5 whitespace-nowrap">Remarks / User</th>
-            </tr>
-          </thead>
-          <tbody id="fin-tbody" class="divide-y divide-slate-100">
-            <tr>
-              <td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Finished Cloth Inward data...</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <table class="fin-tbl text-left erp-table">
+        <colgroup>
+          <col style="width:6.5%">
+          <col style="width:5.0%">
+          <col style="width:11.5%">
+          <col style="width:8.5%">
+          <col style="width:13.5%">
+          <col style="width:10.5%">
+          <col style="width:14.5%">
+          <col style="width:4.0%">
+          <col style="width:6.8%">
+          <col style="width:6.2%">
+          <col style="width:4.5%">
+          <col style="width:8.5%">
+        </colgroup>
+        <thead
+          class="bg-teal-50/70 border-b border-teal-200 sticky top-0 z-10 uppercase text-teal-950">
+          <tr>
+            <th title="Reference # & Inward Date">Ref / Date</th>
+            <th title="Inward Type (PI = Process Inward, PUR = Purchase, OPN = Opening, M2M = Mill to Mill, LOT = LOT Transfer, FI = Finishing Inward, SR = Sales Return, PR = Process Return, RPI = Reprocess Inward)">Type</th>
+            <th title="Design No & Order / Fabric Type">Design / Order</th>
+            <th title="Merchandiser Name">Merch</th>
+            <th title="Party / Processing Mill">Party / Mill</th>
+            <th title="Party DC # & Delivery DC #">DC # / Dly</th>
+            <th title="Lot # & Fabric / Spec">Lot / Fabric</th>
+            <th class="text-right">Pcs</th>
+            <th class="text-right">Inw Mtr</th>
+            <th class="text-right">Ord Mtr</th>
+            <th class="text-right">Rate</th>
+            <th title="Remarks / Entry User">Remarks / User</th>
+          </tr>
+        </thead>
+        <tbody id="fin-tbody" class="divide-y divide-slate-100">
+          <tr>
+            <td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">Loading Finished Cloth Inward data...</td>
+          </tr>
+        </tbody>
+      </table>
     </section>
 
     <!-- Bottom Quick Page Nav -->
@@ -594,7 +619,7 @@
 
   <script src="/js/shared-filters.js?v=2.5"></script>
   <script src="/js/components/header-nav.js?v=1.16"></script>
-  <script src="/js/finished.js?v=1.3"></script>
+  <script src="/js/finished.js?v=1.5"></script>
   <script src="/js/finished-transfers.js?v=1.7"></script>
 </body>
 

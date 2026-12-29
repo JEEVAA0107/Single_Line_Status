@@ -19,11 +19,11 @@ const GROUP_INW_TYPES = {
 };
 
 const SORT_SQL_MAP = {
-  date_desc: 'Inwdt DESC, refno DESC, year_id DESC, lotid DESC',
-  date_asc: 'Inwdt ASC, refno ASC, year_id ASC, lotid ASC',
-  mtr_desc: 'ISNULL(TMtr, 0) DESC, Inwdt DESC, refno DESC',
-  refno_desc: 'refno DESC, Inwdt DESC, year_id DESC',
-  design_asc: "LTRIM(RTRIM(ISNULL(DesignNo, ''))) ASC, Inwdt DESC, refno DESC"
+  date_desc: 'c.Inwdt DESC, c.refno DESC, c.year_id DESC, c.lotid DESC',
+  date_asc: 'c.Inwdt ASC, c.refno ASC, c.year_id ASC, c.lotid ASC',
+  mtr_desc: 'ISNULL(c.TMtr, 0) DESC, c.Inwdt DESC, c.refno DESC',
+  refno_desc: 'c.refno DESC, c.Inwdt DESC, c.year_id DESC',
+  design_asc: "LTRIM(RTRIM(ISNULL(c.DesignNo, ''))) ASC, c.Inwdt DESC, c.refno DESC"
 };
 
 function buildFinishedWhere(filters = {}, { includeInwType = true } = {}) {
@@ -32,28 +32,33 @@ function buildFinishedWhere(filters = {}, { includeInwType = true } = {}) {
 
   if (filters.fromDate) {
     params.fromDt = filters.fromDate;
-    conds.push('Inwdt >= @fromDt');
+    conds.push('c.Inwdt >= @fromDt');
   }
   if (filters.toDate) {
     params.toDt = `${filters.toDate} 23:59:59`;
-    conds.push('Inwdt <= @toDt');
+    conds.push('c.Inwdt <= @toDt');
   }
   if (filters.orderCategory && filters.orderCategory !== 'ALL') {
     const cat = cleanStr(filters.orderCategory).toUpperCase();
     params.catPrefix = `${cat}%`;
-    conds.push("LTRIM(RTRIM(ISNULL(DesignNo, ''))) LIKE @catPrefix");
+    conds.push("LTRIM(RTRIM(ISNULL(c.DesignNo, ''))) LIKE @catPrefix");
   }
   if (filters.yearId && filters.yearId !== 'ALL' && filters.yearId !== 'All') {
     params.yearId = cleanStr(filters.yearId);
-    conds.push("LTRIM(RTRIM(ISNULL(year_id, ''))) = @yearId");
+    conds.push("LTRIM(RTRIM(ISNULL(c.year_id, ''))) = @yearId");
   }
   if (filters.partyName && filters.partyName !== 'All' && filters.partyName !== 'ALL') {
     params.partyName = cleanStr(filters.partyName);
-    conds.push("LTRIM(RTRIM(ISNULL(yname, ''))) = @partyName");
+    conds.push("LTRIM(RTRIM(ISNULL(c.yname, ''))) = @partyName");
   }
   if (filters.fabricType && filters.fabricType !== 'All' && filters.fabricType !== 'ALL') {
     params.fabricType = cleanStr(filters.fabricType);
-    conds.push("LTRIM(RTRIM(ISNULL(Fabric_type, ''))) = @fabricType");
+    conds.push("LTRIM(RTRIM(ISNULL(c.Fabric_type, ''))) = @fabricType");
+  }
+  const hasMerchFilter = Boolean(filters.merchandiser && filters.merchandiser !== 'All' && filters.merchandiser !== 'ALL');
+  if (hasMerchFilter) {
+    params.merchName = cleanStr(filters.merchandiser);
+    conds.push("EXISTS (SELECT 1 FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp WHERE bp.Designno = c.DesignNo AND LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) = @merchName)");
   }
 
   const tokens = cleanStr(filters.designQuery).split(/[\s,;]+/).filter(Boolean).slice(0, 15);
@@ -61,7 +66,7 @@ function buildFinishedWhere(filters = {}, { includeInwType = true } = {}) {
     const orClauses = tokens.map((tok, i) => {
       const k = `fq${i}`;
       params[k] = `%${tok}%`;
-      return `(DesignNo LIKE @${k} OR Lotno LIKE @${k} OR DCNo LIKE @${k} OR V_order LIKE @${k} OR Dlyno LIKE @${k} OR yname LIKE @${k} OR Fabric_Name LIKE @${k} OR remarks LIKE @${k} OR CAST(refno AS VARCHAR(30)) LIKE @${k})`;
+      return `(c.DesignNo LIKE @${k} OR c.Lotno LIKE @${k} OR c.DCNo LIKE @${k} OR c.V_order LIKE @${k} OR c.Dlyno LIKE @${k} OR c.yname LIKE @${k} OR c.Fabric_Name LIKE @${k} OR c.remarks LIKE @${k} OR CAST(c.refno AS VARCHAR(30)) LIKE @${k})`;
     });
     conds.push(`(${orClauses.join(' OR ')})`);
   }
@@ -74,28 +79,38 @@ function buildFinishedWhere(filters = {}, { includeInwType = true } = {}) {
         params[`gt${idx}`] = t;
         return `@gt${idx}`;
       }).join(', ');
-      conds.push(`LTRIM(RTRIM(ISNULL(Inw_type, ''))) IN (${ph})`);
+      conds.push(`LTRIM(RTRIM(ISNULL(c.Inw_type, ''))) IN (${ph})`);
     } else {
       params.inwType = key;
-      conds.push("LTRIM(RTRIM(ISNULL(Inw_type, ''))) = @inwType");
+      conds.push("LTRIM(RTRIM(ISNULL(c.Inw_type, ''))) = @inwType");
     }
   }
 
-  return { whereSql: conds.join(' AND '), params };
+  return { whereSql: conds.join(' AND '), params, hasMerchFilter };
 }
 
 /**
  * Distinct dropdown filter options for Cloth_Pur_Inw
  */
 async function getFinishedInwardFilterOptions() {
-  const rows = await executeReadOnlyQuery(`
-    SELECT DISTINCT
-      LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
-      LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
-      LTRIM(RTRIM(ISNULL(Fabric_type, ''))) AS fabricType,
-      LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType
-    FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
-  `);
+  const [rows, merchRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT DISTINCT
+        LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
+        LTRIM(RTRIM(ISNULL(Fabric_type, ''))) AS fabricType,
+        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+    `),
+    executeReadOnlyQuery(`
+      SELECT DISTINCT LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) AS merchandiser
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw c
+      INNER JOIN Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp
+        ON LTRIM(RTRIM(bp.Designno)) = LTRIM(RTRIM(c.DesignNo))
+      WHERE LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) <> ''
+      ORDER BY merchandiser
+    `)
+  ]);
 
   const parties = new Set();
   const yearIds = new Set();
@@ -113,10 +128,29 @@ async function getFinishedInwardFilterOptions() {
     parties: Array.from(parties).sort((a, b) => a.localeCompare(b)),
     yearIds: Array.from(yearIds).sort((a, b) => b.localeCompare(a)),
     fabricTypes: Array.from(fabricTypes).sort((a, b) => a.localeCompare(b)),
+    merchandisers: merchRows.map(r => cleanStr(r.merchandiser)).filter(Boolean),
     inwTypes: Array.from(inwTypeCounts.entries())
       .sort((a, b) => b[1] - a[1])
       .map(([k]) => k)
   };
+}
+
+async function loadMerchByDesignMap() {
+  const res = await fetchWithDedupe('finished:merchByDesign', 2 * 60 * 1000, 20 * 60 * 1000, async () => {
+    const rows = await executeReadOnlyQuery(`
+      SELECT LTRIM(RTRIM(Designno)) AS dn, LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merch
+      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+      WHERE Designno IS NOT NULL AND LTRIM(RTRIM(Designno)) <> ''
+        AND LTRIM(RTRIM(ISNULL(Merchandiser, ''))) <> ''
+    `);
+    const m = new Map();
+    for (const r of rows) {
+      const k = cleanStr(r.dn).toUpperCase();
+      if (k) m.set(k, cleanStr(r.merch));
+    }
+    return m;
+  }, false);
+  return res.data || new Map();
 }
 
 /**
@@ -128,6 +162,7 @@ async function getFinishedInwardData({
   designQuery = '',
   partyName = 'All',
   fabricType = 'All',
+  merchandiser = 'All',
   yearId = 'ALL',
   orderCategory = 'ALL',
   inwType = 'ALL',
@@ -141,68 +176,69 @@ async function getFinishedInwardData({
   const offset = (safePage - 1) * safeLimit;
   const orderSql = SORT_SQL_MAP[cleanStr(sortBy)] || SORT_SQL_MAP.date_desc;
 
-  const baseFilter = { fromDate, toDate, designQuery, partyName, fabricType, yearId, orderCategory, inwType };
+  const baseFilter = { fromDate, toDate, designQuery, partyName, fabricType, merchandiser, yearId, orderCategory, inwType };
   const baseWhere = buildFinishedWhere(baseFilter, { includeInwType: false });
   const fullWhere = buildFinishedWhere(baseFilter, { includeInwType: true });
 
-  const [typeBreakdownRows, rowRecords] = await Promise.all([
+  const [merchMap, typeBreakdownRows, rowRecords] = await Promise.all([
+    loadMerchByDesignMap(),
     executeReadOnlyQuery(`
       SELECT
-        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(c.Inw_type, ''))) AS inwType,
         COUNT(*) AS rows,
-        ISNULL(SUM(Pcno), 0) AS pcs,
-        ISNULL(SUM(TMtr), 0) AS mtr,
-        MIN(Inwdt) AS minDt,
-        MAX(Inwdt) AS maxDt
-      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+        ISNULL(SUM(c.Pcno), 0) AS pcs,
+        ISNULL(SUM(c.TMtr), 0) AS mtr,
+        MIN(c.Inwdt) AS minDt,
+        MAX(c.Inwdt) AS maxDt
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw c
       WHERE ${baseWhere.whereSql}
-      GROUP BY LTRIM(RTRIM(ISNULL(Inw_type, '')))
+      GROUP BY LTRIM(RTRIM(ISNULL(c.Inw_type, '')))
       ORDER BY rows DESC
     `, baseWhere.params),
     executeReadOnlyQuery(`
       SELECT
-        LTRIM(RTRIM(ISNULL(year_id, ''))) AS year_id,
-        refno,
-        CONVERT(varchar(10), Inwdt, 120) AS inwDate,
-        LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
-        LTRIM(RTRIM(ISNULL(V_order, ''))) AS vOrder,
-        LTRIM(RTRIM(ISNULL(S_order, ''))) AS sOrder,
-        ycod,
-        LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
-        LTRIM(RTRIM(ISNULL(DCNo, ''))) AS dcNo,
-        CONVERT(varchar(10), Dcdt, 120) AS dcDate,
-        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
-        LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
-        LTRIM(RTRIM(ISNULL(Fabric_Name, ''))) AS fabricName,
-        ISNULL(reed, 0) AS reed,
-        ISNULL(pick, 0) AS pick,
-        ISNULL(wid, 0) AS wid,
-        ISNULL(pin, 0) AS pin,
-        ISNULL(Pcno, 0) AS pcs,
-        ISNULL(TMtr, 0) AS mtr,
-        LTRIM(RTRIM(ISNULL(Pcs_detail, ''))) AS pcsDetail,
-        LTRIM(RTRIM(ISNULL(desn, ''))) AS desn,
-        ISNULL(rate, 0) AS rate,
-        ISNULL(oth, 0) AS oth,
-        LTRIM(RTRIM(ISNULL(remarks, ''))) AS remarks,
-        LTRIM(RTRIM(ISNULL(UserId, ''))) AS userId,
-        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
-        ISNULL(Ord_Mtr, 0) AS ordMtr,
-        LTRIM(RTRIM(ISNULL(Pcty, ''))) AS pcty,
-        LTRIM(RTRIM(ISNULL(At, ''))) AS atVal,
-        ISNULL(InwSkg, 0) AS inwSkg,
-        LTRIM(RTRIM(ISNULL(Dlyno, ''))) AS dlyNo,
-        lotid,
-        ISNULL(MaxPcNo, 0) AS maxPcNo,
-        LTRIM(RTRIM(ISNULL(PCID, ''))) AS pcid,
-        ISNULL(chk, 0) AS chk,
-        YSt_Mode AS ystMode,
-        LTRIM(RTRIM(ISNULL(YSt, ''))) AS yst,
-        LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
-        ISNULL(Delivery_Mtr, 0) AS deliveryMtr,
-        LTRIM(RTRIM(ISNULL(Inw_Designno, ''))) AS inwDesignNo,
-        LTRIM(RTRIM(ISNULL(Fabric_type, ''))) AS fabricType
-      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+        LTRIM(RTRIM(ISNULL(c.year_id, ''))) AS year_id,
+        c.refno,
+        CONVERT(varchar(10), c.Inwdt, 120) AS inwDate,
+        LTRIM(RTRIM(ISNULL(c.Inw_type, ''))) AS inwType,
+        LTRIM(RTRIM(ISNULL(c.V_order, ''))) AS vOrder,
+        LTRIM(RTRIM(ISNULL(c.S_order, ''))) AS sOrder,
+        c.ycod,
+        LTRIM(RTRIM(ISNULL(c.yname, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(c.DCNo, ''))) AS dcNo,
+        CONVERT(varchar(10), c.Dcdt, 120) AS dcDate,
+        LTRIM(RTRIM(ISNULL(c.Lotno, ''))) AS lotNo,
+        LTRIM(RTRIM(ISNULL(c.DesignNo, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(c.Fabric_Name, ''))) AS fabricName,
+        ISNULL(c.reed, 0) AS reed,
+        ISNULL(c.pick, 0) AS pick,
+        ISNULL(c.wid, 0) AS wid,
+        ISNULL(c.pin, 0) AS pin,
+        ISNULL(c.Pcno, 0) AS pcs,
+        ISNULL(c.TMtr, 0) AS mtr,
+        LTRIM(RTRIM(ISNULL(c.Pcs_detail, ''))) AS pcsDetail,
+        LTRIM(RTRIM(ISNULL(c.desn, ''))) AS desn,
+        ISNULL(c.rate, 0) AS rate,
+        ISNULL(c.oth, 0) AS oth,
+        LTRIM(RTRIM(ISNULL(c.remarks, ''))) AS remarks,
+        LTRIM(RTRIM(ISNULL(c.UserId, ''))) AS userId,
+        LTRIM(RTRIM(ISNULL(c.UserName, ''))) AS userName,
+        ISNULL(c.Ord_Mtr, 0) AS ordMtr,
+        LTRIM(RTRIM(ISNULL(c.Pcty, ''))) AS pcty,
+        LTRIM(RTRIM(ISNULL(c.At, ''))) AS atVal,
+        ISNULL(c.InwSkg, 0) AS inwSkg,
+        LTRIM(RTRIM(ISNULL(c.Dlyno, ''))) AS dlyNo,
+        c.lotid,
+        ISNULL(c.MaxPcNo, 0) AS maxPcNo,
+        LTRIM(RTRIM(ISNULL(c.PCID, ''))) AS pcid,
+        ISNULL(c.chk, 0) AS chk,
+        c.YSt_Mode AS ystMode,
+        LTRIM(RTRIM(ISNULL(c.YSt, ''))) AS yst,
+        LTRIM(RTRIM(ISNULL(c.Org_sh, ''))) AS orgSh,
+        ISNULL(c.Delivery_Mtr, 0) AS deliveryMtr,
+        LTRIM(RTRIM(ISNULL(c.Inw_Designno, ''))) AS inwDesignNo,
+        LTRIM(RTRIM(ISNULL(c.Fabric_type, ''))) AS fabricType
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw c
       WHERE ${fullWhere.whereSql}
       ORDER BY ${orderSql}
       OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
@@ -272,6 +308,7 @@ async function getFinishedInwardData({
     },
     rows: rowRecords.map(r => ({
       ...r,
+      merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
       reed: round2(r.reed),
       pick: round2(r.pick),
       wid: round2(r.wid),

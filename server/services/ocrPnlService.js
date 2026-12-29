@@ -66,6 +66,7 @@ async function loadOcrDataset(forceRefresh = false) {
       debitRows,
       othRows,
       trfRows,
+      lotTrfRows,
       lotBillRows,
       poRateRows,
       vciInwRows,
@@ -156,7 +157,11 @@ async function loadOcrDataset(forceRefresh = false) {
         GROUP BY LTRIM(RTRIM(DesignNo))
       `),
       executeReadOnlyQuery(`
-        SELECT LTRIM(RTRIM(DesignNo)) AS dn, SUM(ISNULL(Amt, 0)) AS amt
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS dn,
+          SUM(ISNULL(Amt, 0)) AS amt,
+          SUM(ISNULL(RcvdMtr, 0)) AS rcvdMtr,
+          SUM(ISNULL(BillMtr, 0)) AS billMtr
         FROM Dinesh_Weaving_ERP.dbo.Washing_Bill
         WHERE DesignNo IS NOT NULL
         GROUP BY LTRIM(RTRIM(DesignNo))
@@ -221,6 +226,28 @@ async function loadOcrDataset(forceRefresh = false) {
                  LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
                  LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(DesignNo)),
                  LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          Dcno AS dcNo,
+          LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
+          CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+          LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
+          LTRIM(RTRIM(inw_Designno)) AS fromDesign,
+          LTRIM(RTRIM(DesignNo)) AS toDesign,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+          COUNT(*) AS pcs,
+          SUM(ISNULL(Mtr, 0)) AS mtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
+        WHERE LTRIM(RTRIM(ISNULL(Dc_type, ''))) = 'LOT Transfer'
+          AND ISNULL(LTRIM(RTRIM(inw_Designno)), '') <> ''
+          AND ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''
+          AND LTRIM(RTRIM(inw_Designno)) <> LTRIM(RTRIM(DesignNo))
+        GROUP BY Dcno, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
+                 LTRIM(RTRIM(ISNULL(Process_type, ''))), LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
+                 LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
+        ORDER BY trfDate ASC, dcNo ASC
       `),
       executeReadOnlyQuery(`
         SELECT
@@ -294,6 +321,11 @@ async function loadOcrDataset(forceRefresh = false) {
     const sizingMap = buildMap(sizingRows, r => Number(r.amt) || 0);
     const vendorBillMap = buildMap(vendorBillRows, r => Number(r.amt) || 0);
     const dlBulkMap = buildMap(dlBulkRows, r => Number(r.amt) || 0);
+    const washingInfoMap = buildMap(washingRows, r => ({
+      amt: Number(r.amt) || 0,
+      rcvdMtr: Number(r.rcvdMtr) || 0,
+      billMtr: Number(r.billMtr) || 0
+    }));
     const washingMap = buildMap(washingRows, r => Number(r.amt) || 0);
     const dyeingMap = buildMap(dyeingRows, r => Number(r.amt) || 0);
     const inwChkMap = buildMap(inwChkRows, r => Number(r.mtr) || 0);
@@ -391,6 +423,184 @@ async function loadOcrDataset(forceRefresh = false) {
       trfOutByDesign.get(fromKey).push(item);
     }
 
+    // Pre-compute each design's base manufacturing cost (before LOT Transfer) so LOT Transfer
+    // splits ALL processes done on the source order (Grey Yarn + Cloth Purchase + Grey Trf In +
+    // Dyeing + Sizing + Weaving + Washing/Process + Other - Yarn Return - Debit Note - Grey Trf Out)
+    // as ONE combined per-meter rate (actual pre-shrinkage billMtr for washed orders).
+    const computeBaseCosts = (key) => {
+      const gryYnAmt = yarnDelMap.get(key) || 0;
+      const clothPurOnlyAmt = clothPurMap.get(key) || 0;
+      const clPurAmt = gryYnAmt + clothPurOnlyAmt;
+      const sizingAmt = sizingMap.get(key) || 0;
+      const vendorWeaveAmt = vendorBillMap.get(key) || 0;
+      const dlBulkAmt = dlBulkMap.get(key) || 0;
+      const weavingAmt = vendorWeaveAmt + dlBulkAmt;
+      const washingAmt = washingMap.get(key) || 0;
+      const dyeingAmt = dyeingMap.get(key) || 0;
+      const tInList = trfInByDesign.get(key) || [];
+      const tOutList = trfOutByDesign.get(key) || [];
+      const trfInMtr = round2(tInList.reduce((s, x) => s + x.mtr, 0));
+      const trfInAmt = round2(tInList.reduce((s, x) => s + x.totalAmt, 0));
+      const trfOutMtr = round2(tOutList.reduce((s, x) => s + x.mtr, 0));
+      const trfOutAmt = round2(tOutList.reduce((s, x) => s + x.totalAmt, 0));
+
+      const othInfo = othMap.get(key) || { amt: 0, fabCostAmt: 0 };
+      const rawOthAmt = round2(othInfo.amt);
+      const hasValuedTrfIn = trfInMtr > 0.01 && trfInAmt > 0.01;
+      const hasClothPurchase = clothPurOnlyAmt > 0.01;
+      const hasProduction = gryYnAmt > 0.01 || dyeingAmt > 0.01 || sizingAmt > 0.01 || weavingAmt > 0.01;
+      const exclReasons = [];
+      if (hasValuedTrfIn) exclReasons.push('Cloth Transfer');
+      if (hasClothPurchase) exclReasons.push('Cloth Purchase');
+      if (hasProduction) exclReasons.push('Production');
+      const excludedOthFabricAmt = exclReasons.length > 0 ? round2(othInfo.fabCostAmt) : 0;
+      const excludedOthReason = excludedOthFabricAmt > 0 ? exclReasons.join(' & ') : '';
+      const othAmt = round2(rawOthAmt - excludedOthFabricAmt);
+
+      const ynRtnR = round2(yarnRetMap.get(key) || 0);
+      const debtR = round2(debitMap.get(key) || 0);
+      const grossExpen = round2(clPurAmt + sizingAmt + weavingAmt + washingAmt + dyeingAmt + othAmt);
+      const prodOnlyAmt = Math.max(0, round2(
+        clPurAmt + trfInAmt + sizingAmt + weavingAmt + dyeingAmt + othAmt - ynRtnR - debtR - trfOutAmt
+      ));
+      return {
+        gryYnAmt, clothPurOnlyAmt, clPurAmt, sizingAmt, vendorWeaveAmt, dlBulkAmt, weavingAmt,
+        washingAmt, dyeingAmt, tInList, tOutList, trfInMtr, trfInAmt, trfOutMtr, trfOutAmt,
+        rawOthAmt, excludedOthFabricAmt, excludedOthReason, othAmt, ynRtnR, debtR, grossExpen,
+        prodOnlyAmt
+      };
+    };
+
+    // Finished Fabric LOT Transfers (Cloth_Final_Dly Dc_type = 'LOT Transfer'):
+    // Combine ALL source order processes (Prod: Yarn/Dye/Size/Wve/Pur/TrfIn/Oth - Ret/DN/TrfOut)
+    // + Washing/Process into ONE fixed rate per meter (using actual pre-shrinkage billMtr).
+    // Pass 1 splits direct washed orders; Pass 2 propagates chained orders (A -> B -> C) with
+    // no own washing bill; Pass 3 splits unchained no-wash orders using their order/inward meters.
+    // Strict conservation: SUM(lotWashInAmt) === SUM(lotWashOutAmt) globally (₹0.00 diff).
+    const lotOutRowsByFrom = new Map();
+    const lotOutMtrByFrom = new Map();
+    for (const t of lotTrfRows) {
+      const fromDesign = cleanStr(t.fromDesign);
+      const toDesign = cleanStr(t.toDesign);
+      const mtr = round2(t.mtr);
+      if (!fromDesign || !toDesign || mtr <= 0) continue;
+      const fromKey = fromDesign.toUpperCase();
+      if (!lotOutRowsByFrom.has(fromKey)) lotOutRowsByFrom.set(fromKey, []);
+      lotOutRowsByFrom.get(fromKey).push({
+        dcNo: Number(t.dcNo) || 0,
+        dcNoFull: cleanStr(t.dcNoFull) || String(t.dcNo),
+        trfDate: t.trfDate || '',
+        processType: cleanStr(t.processType) || '-',
+        fromDesign,
+        toDesign,
+        lotNo: cleanStr(t.lotNo) || '-',
+        partyName: cleanStr(t.partyName) || '-',
+        pcs: Number(t.pcs) || 0,
+        mtr,
+        prodRate: 0,
+        washRate: 0,
+        rate: 0,
+        prodAmt: 0,
+        washOnlyAmt: 0,
+        rateSource: 'No Cost',
+        totalAmt: 0
+      });
+      lotOutMtrByFrom.set(fromKey, round2((lotOutMtrByFrom.get(fromKey) || 0) + mtr));
+    }
+
+    const lotTrfInByDesign = new Map();
+    const lotTrfOutByDesign = new Map();
+    const lotInProdPool = new Map();
+    const lotInWashPool = new Map();
+    const lotInMtrPool = new Map();
+    const propagatedFrom = new Set();
+
+    const applyLotSplitFrom = (fromKey, poolProdAmt, poolWashAmt, baseMtr, sourceLabel) => {
+      const outList = lotOutRowsByFrom.get(fromKey) || [];
+      const totalOutMtr = lotOutMtrByFrom.get(fromKey) || 0;
+      const denomMtr = Math.max(baseMtr, totalOutMtr);
+      const prodRate = poolProdAmt > 0.01 && denomMtr > 0.01 ? (poolProdAmt / denomMtr) : 0;
+      const washRate = poolWashAmt > 0.01 && denomMtr > 0.01 ? (poolWashAmt / denomMtr) : 0;
+      const totalRate = prodRate + washRate;
+      let remProd = round2(poolProdAmt);
+      let remWash = round2(poolWashAmt);
+      for (let i = 0; i < outList.length; i++) {
+        const it = outList[i];
+        let pAmt = 0;
+        let wAmt = 0;
+        if (prodRate > 0) {
+          pAmt = round2(it.mtr * prodRate);
+          if (pAmt > remProd) pAmt = remProd;
+          remProd = round2(Math.max(0, remProd - pAmt));
+        }
+        if (washRate > 0) {
+          wAmt = round2(it.mtr * washRate);
+          if (wAmt > remWash) wAmt = remWash;
+          remWash = round2(Math.max(0, remWash - wAmt));
+        }
+        const totAmt = round2(pAmt + wAmt);
+        const entry = {
+          ...it,
+          prodRate: prodRate > 0 ? round2(prodRate) : 0,
+          washRate: washRate > 0 ? round2(washRate) : 0,
+          rate: totalRate > 0 ? round2(totalRate) : 0,
+          prodAmt: pAmt,
+          washOnlyAmt: wAmt,
+          rateSource: totalRate > 0 ? sourceLabel : 'No Cost',
+          totalAmt: totAmt
+        };
+        const toKey = it.toDesign.toUpperCase();
+        if (!lotTrfInByDesign.has(toKey)) lotTrfInByDesign.set(toKey, []);
+        if (!lotTrfOutByDesign.has(fromKey)) lotTrfOutByDesign.set(fromKey, []);
+        lotTrfInByDesign.get(toKey).push(entry);
+        lotTrfOutByDesign.get(fromKey).push(entry);
+        if (pAmt > 0.01) lotInProdPool.set(toKey, round2((lotInProdPool.get(toKey) || 0) + pAmt));
+        if (wAmt > 0.01) lotInWashPool.set(toKey, round2((lotInWashPool.get(toKey) || 0) + wAmt));
+        lotInMtrPool.set(toKey, round2((lotInMtrPool.get(toKey) || 0) + it.mtr));
+      }
+      propagatedFrom.add(fromKey);
+    };
+
+    // Pass 1: Direct washed orders — combine ALL order prod costs + washing bill ÷ billMtr (fallback rcvdMtr)
+    for (const fromKey of lotOutRowsByFrom.keys()) {
+      const wInfo = washingInfoMap.get(fromKey);
+      if (wInfo && wInfo.amt > 0.01) {
+        const bc = computeBaseCosts(fromKey);
+        const ownWashMtr = wInfo.billMtr > 0.01 ? wInfo.billMtr : wInfo.rcvdMtr;
+        applyLotSplitFrom(fromKey, bc.prodOnlyAmt, round2(wInfo.amt), ownWashMtr, 'All Process');
+      }
+    }
+
+    // Pass 2: Chained pass-through (up to 5 hops) for designs with no own washing bill
+    for (let hop = 0; hop < 5; hop++) {
+      let progressed = false;
+      for (const fromKey of lotOutRowsByFrom.keys()) {
+        if (propagatedFrom.has(fromKey)) continue;
+        const inProd = lotInProdPool.get(fromKey) || 0;
+        const inWash = lotInWashPool.get(fromKey) || 0;
+        const inMtr = lotInMtrPool.get(fromKey) || 0;
+        if ((inProd + inWash) > 0.01 && inMtr > 0.01) {
+          applyLotSplitFrom(fromKey, inProd, inWash, inMtr, 'Chain Split');
+          progressed = true;
+        }
+      }
+      if (!progressed) break;
+    }
+
+    // Pass 3: Unchained no-wash LOT sources — split own prod cost using greyInw/order/desp+lotOut meters
+    for (const fromKey of lotOutRowsByFrom.keys()) {
+      if (propagatedFrom.has(fromKey)) continue;
+      const bc = computeBaseCosts(fromKey);
+      const outMtr = lotOutMtrByFrom.get(fromKey) || 0;
+      const baseMtr = Math.max(
+        vciInwMap.get(fromKey) || 0,
+        orMtrMap.get(fromKey) || 0,
+        (graMap.get(fromKey)?.mtr || 0) + outMtr,
+        outMtr
+      );
+      applyLotSplitFrom(fromKey, bc.prodOnlyAmt, 0, baseMtr, bc.prodOnlyAmt > 0.01 ? 'Prod Only' : 'No Cost');
+    }
+
     const buyersSet = new Set();
     const merchSet = new Set();
     const divSet = new Set();
@@ -418,42 +628,24 @@ async function loadOcrDataset(forceRefresh = false) {
         ? ((clothSalesMap.get(key) || 0) + (grySalesMap.get(key) || 0))
         : gra.taxVal;
 
-      const gryYnAmt = yarnDelMap.get(key) || 0;
-      const clothPurOnlyAmt = clothPurMap.get(key) || 0;
-      const clPurAmt = gryYnAmt + clothPurOnlyAmt; // exact ERP view definition
-      const sizingAmt = sizingMap.get(key) || 0;
-      const vendorWeaveAmt = vendorBillMap.get(key) || 0;
-      const dlBulkAmt = dlBulkMap.get(key) || 0;
-      const weavingAmt = vendorWeaveAmt + dlBulkAmt;
-      const washingAmt = washingMap.get(key) || 0;
-      const dyeingAmt = dyeingMap.get(key) || 0;
-      const tInList = trfInByDesign.get(key) || [];
-      const tOutList = trfOutByDesign.get(key) || [];
-      const trfInMtr = round2(tInList.reduce((s, x) => s + x.mtr, 0));
-      const trfInAmt = round2(tInList.reduce((s, x) => s + x.totalAmt, 0));
-      const trfOutMtr = round2(tOutList.reduce((s, x) => s + x.mtr, 0));
-      const trfOutAmt = round2(tOutList.reduce((s, x) => s + x.totalAmt, 0));
+      const {
+        gryYnAmt, clothPurOnlyAmt, clPurAmt, sizingAmt, vendorWeaveAmt, dlBulkAmt, weavingAmt,
+        washingAmt, dyeingAmt, tInList, tOutList, trfInMtr, trfInAmt, trfOutMtr, trfOutAmt,
+        rawOthAmt, excludedOthFabricAmt, excludedOthReason, othAmt, ynRtnR, debtR, grossExpen
+      } = computeBaseCosts(key);
 
-      const othInfo = othMap.get(key) || { amt: 0, fabCostAmt: 0 };
-      const rawOthAmt = round2(othInfo.amt);
-      // Do not retrieve/double-count manual Grey Stock / FABRIC COST from OtherGeneral_IBPOExpenses
-      // when valued Cloth Transfer In, Cloth Purchase, OR in-house Production (Yarn/Dyeing/Sizing/Weaving) is present.
-      const hasValuedTrfIn = trfInMtr > 0.01 && trfInAmt > 0.01;
-      const hasClothPurchase = clothPurOnlyAmt > 0.01;
-      const hasProduction = gryYnAmt > 0.01 || dyeingAmt > 0.01 || sizingAmt > 0.01 || weavingAmt > 0.01;
-      const exclReasons = [];
-      if (hasValuedTrfIn) exclReasons.push('Cloth Transfer');
-      if (hasClothPurchase) exclReasons.push('Cloth Purchase');
-      if (hasProduction) exclReasons.push('Production');
-      const excludedOthFabricAmt = exclReasons.length > 0 ? round2(othInfo.fabCostAmt) : 0;
-      const excludedOthReason = excludedOthFabricAmt > 0 ? exclReasons.join(' & ') : '';
-      const othAmt = round2(rawOthAmt - excludedOthFabricAmt);
-      const ynRtnAmt = yarnRetMap.get(key) || 0;
-      const debtAmt = debitMap.get(key) || 0;
+      const ltInList = lotTrfInByDesign.get(key) || [];
+      const ltOutList = lotTrfOutByDesign.get(key) || [];
+      const lotTrfInMtr = round2(ltInList.reduce((s, x) => s + x.mtr, 0));
+      const lotWashInAmt = round2(ltInList.reduce((s, x) => s + x.totalAmt, 0));
+      const lotInProdAmt = round2(ltInList.reduce((s, x) => s + (x.prodAmt || 0), 0));
+      const lotInWashOnlyAmt = round2(ltInList.reduce((s, x) => s + (x.washOnlyAmt || 0), 0));
+      const lotTrfOutMtr = round2(ltOutList.reduce((s, x) => s + x.mtr, 0));
+      const lotWashOutAmt = round2(ltOutList.reduce((s, x) => s + x.totalAmt, 0));
+      const lotOutProdAmt = round2(ltOutList.reduce((s, x) => s + (x.prodAmt || 0), 0));
+      const lotOutWashOnlyAmt = round2(ltOutList.reduce((s, x) => s + (x.washOnlyAmt || 0), 0));
+      const adjWashingAmt = round2(washingAmt + lotInWashOnlyAmt - lotOutWashOnlyAmt);
 
-      const grossExpen = round2(clPurAmt + sizingAmt + weavingAmt + washingAmt + dyeingAmt + othAmt);
-      const ynRtnR = round2(ynRtnAmt);
-      const debtR = round2(debtAmt);
       const netExpen = round2(grossExpen - ynRtnR - debtR);
       const salesValue = round2(desValue);
       const profitLoss = round2(salesValue - netExpen);
@@ -471,8 +663,8 @@ async function loadOcrDataset(forceRefresh = false) {
       const marginPct = salesValue > 0.01 ? (profitLoss / salesValue) * 100 : (netExpen > 0.01 ? -100 : (netExpen < -0.01 ? 100 : 0));
 
       const salesOtherChgAmt = round2(salesChgMap.get(key) || 0);
-      const adjGrossExpen = round2(grossExpen + trfInAmt + salesOtherChgAmt);
-      const totalLess = round2(ynRtnR + debtR + trfOutAmt);
+      const adjGrossExpen = round2(grossExpen + trfInAmt + lotWashInAmt + salesOtherChgAmt);
+      const totalLess = round2(ynRtnR + debtR + trfOutAmt + lotWashOutAmt);
       const adjNetExpen = round2(adjGrossExpen - totalLess);
       const adjProfitLoss = round2(salesValue - adjNetExpen);
       const adjCostPerDesMtr = desMtr > 0.01 ? adjNetExpen / desMtr : 0;
@@ -594,6 +786,25 @@ async function loadOcrDataset(forceRefresh = false) {
         trfOutAmt,
         trfOutRate: trfOutMtr > 0.01 ? round2(trfOutAmt / trfOutMtr) : 0,
         trfOutDesigns: Array.from(new Set(tOutList.map(x => x.toDesign))),
+        lotTrfInCount: ltInList.length,
+        lotTrfInMtr,
+        lotWashInAmt,
+        lotInProdAmt,
+        lotInWashOnlyAmt,
+        lotWashInRate: lotTrfInMtr > 0.01 ? round2(lotWashInAmt / lotTrfInMtr) : 0,
+        lotInProdRate: lotTrfInMtr > 0.01 ? round2(lotInProdAmt / lotTrfInMtr) : 0,
+        lotInWashRate: lotTrfInMtr > 0.01 ? round2(lotInWashOnlyAmt / lotTrfInMtr) : 0,
+        lotTrfInDesigns: Array.from(new Set(ltInList.map(x => x.fromDesign))),
+        lotTrfOutCount: ltOutList.length,
+        lotTrfOutMtr,
+        lotWashOutAmt,
+        lotOutProdAmt,
+        lotOutWashOnlyAmt,
+        lotWashOutRate: lotTrfOutMtr > 0.01 ? round2(lotWashOutAmt / lotTrfOutMtr) : 0,
+        lotOutProdRate: lotTrfOutMtr > 0.01 ? round2(lotOutProdAmt / lotTrfOutMtr) : 0,
+        lotOutWashRate: lotTrfOutMtr > 0.01 ? round2(lotOutWashOnlyAmt / lotTrfOutMtr) : 0,
+        lotTrfOutDesigns: Array.from(new Set(ltOutList.map(x => x.toDesign))),
+        adjWashingAmt,
         salesOtherChgAmt,
         adjGrossExpen,
         totalLess,
@@ -611,6 +822,8 @@ async function loadOcrDataset(forceRefresh = false) {
       rows,
       trfInByDesign,
       trfOutByDesign,
+      lotTrfInByDesign,
+      lotTrfOutByDesign,
       sqlTimeMs: Date.now() - t0,
       minDate,
       maxDate,
@@ -655,6 +868,8 @@ function aggregateGroup(rows, keyFn, labelFn) {
         clothPurOnlyAmt: 0,
         trfInAmt: 0,
         trfOutAmt: 0,
+        lotWashInAmt: 0,
+        lotWashOutAmt: 0,
         salesOtherChgAmt: 0,
         dyeingAmt: 0,
         sizingAmt: 0,
@@ -688,6 +903,8 @@ function aggregateGroup(rows, keyFn, labelFn) {
     g.clothPurOnlyAmt += r.clothPurOnlyAmt;
     g.trfInAmt += r.trfInAmt;
     g.trfOutAmt += r.trfOutAmt;
+    g.lotWashInAmt += r.lotWashInAmt;
+    g.lotWashOutAmt += r.lotWashOutAmt;
     g.salesOtherChgAmt += r.salesOtherChgAmt;
     g.dyeingAmt += r.dyeingAmt;
     g.sizingAmt += r.sizingAmt;
@@ -723,6 +940,8 @@ function aggregateGroup(rows, keyFn, labelFn) {
       clothPurOnlyAmt: round2(g.clothPurOnlyAmt),
       trfInAmt: round2(g.trfInAmt),
       trfOutAmt: round2(g.trfOutAmt),
+      lotWashInAmt: round2(g.lotWashInAmt),
+      lotWashOutAmt: round2(g.lotWashOutAmt),
       salesOtherChgAmt: round2(g.salesOtherChgAmt),
       dyeingAmt: round2(g.dyeingAmt),
       sizingAmt: round2(g.sizingAmt),
@@ -819,6 +1038,7 @@ async function getOcrPnlReport(params = {}) {
     DISPATCHED: 0,
     TRF_IN: 0,
     TRF_OUT: 0,
+    LOT_WASH: 0,
     HAS_TRF: 0,
     ZERO: 0
   };
@@ -834,6 +1054,7 @@ async function getOcrPnlReport(params = {}) {
     if (r.desMtr > 0.01) pillCounts.DISPATCHED += 1;
     if (r.trfInMtr > 0.01) pillCounts.TRF_IN += 1;
     if (r.trfOutMtr > 0.01) pillCounts.TRF_OUT += 1;
+    if (r.lotTrfInMtr > 0.01 || r.lotTrfOutMtr > 0.01) pillCounts.LOT_WASH += 1;
     if (r.trfInMtr > 0.01 || r.trfOutMtr > 0.01) pillCounts.HAS_TRF += 1;
     if (r.resultStatus === 'ZERO') pillCounts.ZERO += 1;
   }
@@ -851,6 +1072,7 @@ async function getOcrPnlReport(params = {}) {
       case 'DISPATCHED': return r.desMtr > 0.01;
       case 'TRF_IN': return r.trfInMtr > 0.01;
       case 'TRF_OUT': return r.trfOutMtr > 0.01;
+      case 'LOT_WASH': return r.lotTrfInMtr > 0.01 || r.lotTrfOutMtr > 0.01;
       case 'HAS_TRF': return r.trfInMtr > 0.01 || r.trfOutMtr > 0.01;
       case 'ACTIVE': return r.resultStatus !== 'ZERO';
       case 'ZERO': return r.resultStatus === 'ZERO';
@@ -888,6 +1110,8 @@ async function getOcrPnlReport(params = {}) {
     clothPurOnlyAmt: 0,
     trfInAmt: 0,
     trfOutAmt: 0,
+    lotWashInAmt: 0,
+    lotWashOutAmt: 0,
     salesOtherChgAmt: 0,
     clPurAmt: 0,
     sizingAmt: 0,
@@ -928,6 +1152,8 @@ async function getOcrPnlReport(params = {}) {
     kpis.clothPurOnlyAmt += r.clothPurOnlyAmt;
     kpis.trfInAmt += r.trfInAmt;
     kpis.trfOutAmt += r.trfOutAmt;
+    kpis.lotWashInAmt += r.lotWashInAmt;
+    kpis.lotWashOutAmt += r.lotWashOutAmt;
     kpis.salesOtherChgAmt += r.salesOtherChgAmt;
     kpis.clPurAmt += r.clPurAmt;
     kpis.sizingAmt += r.sizingAmt;
@@ -959,6 +1185,7 @@ async function getOcrPnlReport(params = {}) {
     { key: 'sizingAmt', label: 'Warping / Sizing', color: '#d97706', amt: kpis.sizingAmt },
     { key: 'weavingAmt', label: 'Weaving', color: '#059669', amt: kpis.weavingAmt },
     { key: 'washingAmt', label: 'Washing / Process', color: '#ea580c', amt: kpis.washingAmt },
+    { key: 'lotWashInAmt', label: 'LOT Transfer (Fin)', color: '#0d9488', amt: kpis.lotWashInAmt },
     { key: 'salesOtherChgAmt', label: 'Sales Charges', color: '#0284c7', amt: kpis.salesOtherChgAmt },
     { key: 'othAmt', label: 'Other Expenses', color: '#64748b', amt: kpis.othAmt }
   ].map(e => ({
@@ -1204,8 +1431,8 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   // Keep summary salesOtherChgAmt & totals synced to exact salesOtherCharges rows using identical rounding & status rules
   const exactSalesOtherChgAmt = round2(salesOtherCharges.reduce((s, c) => s + (Number(c.amt) || 0), 0));
   const summary = summaryRaw ? (() => {
-    const adjGross = round2(summaryRaw.expen + summaryRaw.trfInAmt + exactSalesOtherChgAmt);
-    const totalLess = round2(summaryRaw.ynRtnAmt + summaryRaw.debtAmt + summaryRaw.trfOutAmt);
+    const adjGross = round2(summaryRaw.expen + summaryRaw.trfInAmt + (summaryRaw.lotWashInAmt || 0) + exactSalesOtherChgAmt);
+    const totalLess = round2(summaryRaw.ynRtnAmt + summaryRaw.debtAmt + summaryRaw.trfOutAmt + (summaryRaw.lotWashOutAmt || 0));
     const adjNet = round2(adjGross - totalLess);
     const adjPnl = round2(summaryRaw.salesValue - adjNet);
     const hasDesp = summaryRaw.desMtr > 0.01;
@@ -1246,6 +1473,8 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
   const keyUpper = dn.toUpperCase();
   const transfersIn = (ds.trfInByDesign && ds.trfInByDesign.get(keyUpper)) || [];
   const transfersOut = (ds.trfOutByDesign && ds.trfOutByDesign.get(keyUpper)) || [];
+  const lotTransfersIn = (ds.lotTrfInByDesign && ds.lotTrfInByDesign.get(keyUpper)) || [];
+  const lotTransfersOut = (ds.lotTrfOutByDesign && ds.lotTrfOutByDesign.get(keyUpper)) || [];
   const shouldExcludeOthFabCost = Boolean(
     summary && (
       (summary.trfInMtr > 0.01 && summary.trfInAmt > 0.01) ||
@@ -1333,6 +1562,38 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
       rate: round2(t.rate),
       amt: round2(-t.totalAmt),
       linkDesign: t.toDesign
+    })),
+    ...lotTransfersIn.map(t => ({
+      stype: 'LOT Transfer In',
+      sid: 6.5,
+      docDate: t.trfDate || '',
+      billDate: t.trfDate || '',
+      refNo: t.dcNo,
+      docNo: t.dcNoFull,
+      partyName: `From ${t.fromDesign}`,
+      info: `LOT Transfer • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
+      itemDesc: `Finished LOT Transfer • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
+      qty1: round2(t.pcs),
+      qty: round2(t.mtr),
+      rate: round2(t.rate),
+      amt: round2(t.totalAmt),
+      linkDesign: t.fromDesign
+    })),
+    ...lotTransfersOut.map(t => ({
+      stype: 'LOT Transfer Out',
+      sid: 7.6,
+      docDate: t.trfDate || '',
+      billDate: t.trfDate || '',
+      refNo: t.dcNo,
+      docNo: t.dcNoFull,
+      partyName: `To ${t.toDesign}`,
+      info: `LOT Transfer • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
+      itemDesc: `Finished LOT Transfer • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
+      qty1: round2(t.pcs),
+      qty: round2(t.mtr),
+      rate: round2(t.rate),
+      amt: round2(-t.totalAmt),
+      linkDesign: t.toDesign
     }))
   ].sort((a, b) => (a.sid - b.sid) || (b.docDate || '').localeCompare(a.docDate || '') || (Number(b.refNo) - Number(a.refNo)));
 
@@ -1352,6 +1613,8 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
     summary,
     transfersIn,
     transfersOut,
+    lotTransfersIn,
+    lotTransfersOut,
     excludedOthRows,
     typeSummary: Array.from(mergedTypeMap.values())
       .map(g => ({ ...g, qty: round2(g.qty), amt: round2(g.amt) }))

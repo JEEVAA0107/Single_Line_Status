@@ -15,6 +15,7 @@ const FinishedSection = {
     yearId: 'ALL',
     partyName: 'All',
     fabricType: 'All',
+    merchandiser: 'All',
     fromDate: '',
     toDate: ''
   },
@@ -41,6 +42,7 @@ const FinishedSection = {
       this.filters.toDate = '';
     }
     if (!this.filters.yearId) this.filters.yearId = 'ALL';
+    if (!this.filters.merchandiser) this.filters.merchandiser = 'All';
 
     this.syncControlsFromFilters();
 
@@ -166,6 +168,7 @@ const FinishedSection = {
       this.populateSelect('fin-filter-year', d.yearIds || [], 'All Years', this.filters.yearId || 'ALL', 'ALL');
       this.populateSelect('fin-filter-party', d.parties || [], 'All Parties / Mills', this.filters.partyName || 'All', 'All');
       this.populateSelect('fin-filter-fabric', d.fabricTypes || [], 'All Fabric', this.filters.fabricType || 'All', 'All');
+      this.populateSelect('fin-filter-merch', d.merchandisers || [], 'All Merch', this.filters.merchandiser || 'All', 'All');
       this.optionsLoaded = true;
     } catch (err) {
       console.error('Finished filter options error:', err);
@@ -209,6 +212,7 @@ const FinishedSection = {
     setVal('fin-filter-year', this.filters.yearId || 'ALL');
     setVal('fin-filter-party', this.filters.partyName || 'All');
     setVal('fin-filter-fabric', this.filters.fabricType || 'All');
+    setVal('fin-filter-merch', this.filters.merchandiser || 'All');
     setVal('fin-from-date', this.filters.fromDate || '');
     setVal('fin-to-date', this.filters.toDate || '');
     this.updatePresetButtons();
@@ -276,6 +280,7 @@ const FinishedSection = {
     this.filters.yearId = document.getElementById('fin-filter-year')?.value || 'ALL';
     this.filters.partyName = document.getElementById('fin-filter-party')?.value || 'All';
     this.filters.fabricType = document.getElementById('fin-filter-fabric')?.value || 'All';
+    this.filters.merchandiser = document.getElementById('fin-filter-merch')?.value || 'All';
     this.filters.fromDate = document.getElementById('fin-from-date')?.value || '';
     this.filters.toDate = document.getElementById('fin-to-date')?.value || '';
     if (typeof SharedFilters !== 'undefined') SharedFilters.save(this.filters, 'finished');
@@ -313,6 +318,7 @@ const FinishedSection = {
       yearId: 'ALL',
       partyName: 'All',
       fabricType: 'All',
+      merchandiser: 'All',
       fromDate: '',
       toDate: ''
     };
@@ -360,6 +366,7 @@ const FinishedSection = {
       if (this.filters.yearId && this.filters.yearId !== 'ALL') p.set('yearId', this.filters.yearId);
       if (this.filters.partyName && this.filters.partyName !== 'All') p.set('partyName', this.filters.partyName);
       if (this.filters.fabricType && this.filters.fabricType !== 'All') p.set('fabricType', this.filters.fabricType);
+      if (this.filters.merchandiser && this.filters.merchandiser !== 'All') p.set('merchandiser', this.filters.merchandiser);
       if (this.designQuery) p.set('designQuery', this.designQuery);
       p.set('inwType', this.inwType || 'ALL');
       p.set('sortBy', this.sortBy || 'date_desc');
@@ -389,7 +396,7 @@ const FinishedSection = {
       if (seq !== this._loadSeq) return;
       console.error('Finished loadData error:', err);
       const tbody = document.getElementById('fin-tbody');
-      if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</td></tr>`;
       const mob = document.getElementById('fin-mobile-cards');
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-rose-200 px-4 py-8 text-center text-rose-600 font-semibold">${this.esc(err.message)}</div>`;
     } finally {
@@ -428,6 +435,27 @@ const FinishedSection = {
     setText('kpi-fin-rtn-rows', `${this.fmtN(rtn.rows)} rows`);
     setText('kpi-fin-rtn-mtr', `${this.fmtM(rtn.mtr)} m`);
     setText('kpi-fin-rtn-pcs', `${this.fmtN(rtn.pcs)} pcs`);
+  },
+
+  inwTypeShort(t) {
+    const k = String(t || '').trim().toLowerCase();
+    if (k === 'process inward') return 'PI';
+    if (k === 'purchase') return 'PUR';
+    if (k === 'opening') return 'OPN';
+    if (k.includes('mill to mill')) return 'M2M';
+    if (k === 'lot transfer') return 'LOT';
+    if (k === 'finishing inward') return 'FI';
+    if (k === 'sales return') return 'SR';
+    if (k === 'process return') return 'PR';
+    if (k === 'reprocess inward') return 'RPI';
+    if (k === 'vendor') return 'VND';
+    return String(t || '-').slice(0, 4).toUpperCase();
+  },
+
+  shortYear(y) {
+    const s = String(y || '').trim();
+    const m = s.match(/^(\d{4})-(\d{4})$/);
+    return m ? `${m[1].slice(2)}-${m[2].slice(2)}` : s;
   },
 
   inwTypeBadgeCls(t) {
@@ -496,7 +524,7 @@ const FinishedSection = {
 
     if (!this.rows || this.rows.length === 0) {
       const empty = 'No finished cloth inward records found for the selected filters.';
-      if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
     }
@@ -504,38 +532,49 @@ const FinishedSection = {
     if (tbody) {
       tbody.innerHTML = this.rows.map((r, idx) => {
         const spec = [r.reed, r.pick, r.wid].some(x => Number(x) > 0)
-          ? `${r.reed || '-'} × ${r.pick || '-'} × ${r.wid || '-'}"`
+          ? `${r.reed || '-'}×${r.pick || '-'}×${r.wid || '-'}"`
           : '';
+        const orderMeta = `${r.vOrder || '-'}${r.fabricType ? ` • ${r.fabricType}` : ''}`;
+        const dcLine = `DC: ${r.dcNo || '-'}${r.dcDate && r.dcDate !== '-' ? ` (${r.dcDate.slice(5)})` : ''}`;
+        const dlyLine = r.dlyNo && r.dlyNo !== '-' ? `Dly: ${r.dlyNo}` : '—';
+        const lotLine = `Lot: ${r.lotNo || '-'}${spec ? ` • ${spec}` : ''}`;
+        const inwShort = this.inwTypeShort(r.inwType);
+        const yrShort = this.shortYear(r.year_id);
         return `
           <tr class="hover:bg-teal-50/40 transition-colors cursor-pointer" onclick="FinishedSection.openRowModal(${idx})">
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="font-extrabold text-slate-900">#${this.esc(r.refno)}</div>
-              <div class="text-[10px] text-slate-500">${this.esc(r.inwDate)}</div>
+            <td>
+              <div class="fin-trunc font-extrabold text-slate-900" title="#${this.esc(r.refno)}">#${this.esc(r.refno)}</div>
+              <div class="fin-trunc text-[9.5px] text-slate-500" title="${this.esc(r.inwDate)}">${this.esc(r.inwDate)}</div>
             </td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${this.inwTypeBadgeCls(r.inwType)}">${this.esc(r.inwType || '-')}</span>
-              <div class="text-[10px] text-slate-400 mt-0.5">${this.esc(r.year_id)}</div>
+            <td title="${this.esc(r.inwType || '-')} • ${this.esc(r.year_id || '-')}">
+              <div><span class="inline-block px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold tracking-wide ${this.inwTypeBadgeCls(r.inwType)}">${this.esc(inwShort)}</span></div>
+              <div class="fin-trunc text-[9.5px] text-slate-400 mt-0.5">${this.esc(yrShort)}</div>
             </td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="font-extrabold text-indigo-700">${this.esc(r.designNo || '-')}</div>
-              <div class="text-[10px] text-slate-500">${this.esc(r.vOrder || '-')}${r.fabricType ? ` • ${this.esc(r.fabricType)}` : ''}</div>
+            <td>
+              <div class="fin-trunc font-extrabold text-indigo-700" title="${this.esc(r.designNo || '-')}">${this.esc(r.designNo || '-')}</div>
+              <div class="fin-trunc text-[9.5px] text-slate-500" title="${this.esc(orderMeta)}">${this.esc(orderMeta)}</div>
             </td>
-            <td class="px-2.5 py-2 max-w-[195px] truncate font-medium text-slate-800" title="${this.esc(r.partyName)}">${this.esc(r.partyName || '-')}</td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="font-semibold text-slate-800">DC: ${this.esc(r.dcNo || '-')} <span class="text-[10px] text-slate-400">(${this.esc(r.dcDate)})</span></div>
-              ${r.dlyNo && r.dlyNo !== '-' ? `<div class="text-[10px] font-semibold text-teal-700">Dly: ${this.esc(r.dlyNo)}</div>` : '<div class="text-[10px] text-slate-400">—</div>'}
+            <td>
+              ${r.merchandiser ? `<span class="fin-trunc font-bold text-slate-800" title="${this.esc(r.merchandiser)}">${this.esc(r.merchandiser)}</span>` : '<span class="text-slate-300">—</span>'}
             </td>
-            <td class="px-2.5 py-2 max-w-[210px]">
-              <div class="truncate font-medium text-slate-800" title="${this.esc(r.fabricName)}">${this.esc(r.fabricName || '-')}</div>
-              <div class="text-[10px] text-slate-400 truncate">Lot: ${this.esc(r.lotNo || '-')}${spec ? ` • ${this.esc(spec)}` : ''}</div>
+            <td>
+              <span class="fin-trunc font-medium text-slate-800" title="${this.esc(r.partyName || '-')}">${this.esc(r.partyName || '-')}</span>
             </td>
-            <td class="px-2.5 py-2 text-right tabular-nums font-semibold">${this.fmtN(r.pcs)}</td>
-            <td class="px-2.5 py-2 text-right tabular-nums font-extrabold text-teal-800 whitespace-nowrap">${this.fmtM(r.mtr)} m</td>
-            <td class="px-2.5 py-2 text-right tabular-nums text-slate-500 whitespace-nowrap">${r.ordMtr > 0 ? `${this.fmtM(r.ordMtr)} m` : '—'}</td>
-            <td class="px-2.5 py-2 text-right tabular-nums text-slate-700">${r.rate > 0 ? this.fmtM(r.rate) : '—'}</td>
-            <td class="px-2.5 py-2 max-w-[165px]">
-              ${r.remarks ? `<div class="truncate text-slate-700" title="${this.esc(r.remarks)}">${this.esc(r.remarks)}</div>` : ''}
-              ${r.userName ? `<div class="text-[10px] text-slate-400 truncate">${this.esc(r.userName)}</div>` : ''}
+            <td>
+              <div class="fin-trunc font-semibold text-slate-800" title="${this.esc(`DC: ${r.dcNo || '-'} (${r.dcDate || '-'})`)}">${this.esc(dcLine)}</div>
+              <div class="fin-trunc text-[9.5px] ${r.dlyNo && r.dlyNo !== '-' ? 'font-semibold text-teal-700' : 'text-slate-400'}" title="${this.esc(dlyLine)}">${this.esc(dlyLine)}</div>
+            </td>
+            <td>
+              <div class="fin-trunc font-medium text-slate-800" title="${this.esc(r.fabricName || '-')}">${this.esc(r.fabricName || '-')}</div>
+              <div class="fin-trunc text-[9.5px] text-slate-400" title="${this.esc(lotLine)}">${this.esc(lotLine)}</div>
+            </td>
+            <td class="text-right tabular-nums font-semibold whitespace-nowrap">${this.fmtN(r.pcs)}</td>
+            <td class="text-right tabular-nums font-extrabold text-teal-800 whitespace-nowrap" title="${this.fmtM(r.mtr)} m">${this.fmtM(r.mtr)}</td>
+            <td class="text-right tabular-nums text-slate-500 whitespace-nowrap" title="${r.ordMtr > 0 ? `${this.fmtM(r.ordMtr)} m` : ''}">${r.ordMtr > 0 ? this.fmtM(r.ordMtr) : '—'}</td>
+            <td class="text-right tabular-nums text-slate-700 whitespace-nowrap">${r.rate > 0 ? this.fmtM(r.rate) : '—'}</td>
+            <td>
+              ${r.remarks ? `<div class="fin-trunc text-slate-700" title="${this.esc(r.remarks)}">${this.esc(r.remarks)}</div>` : ''}
+              ${r.userName ? `<div class="fin-trunc text-[9.5px] text-slate-400" title="${this.esc(r.userName)}">${this.esc(r.userName)}</div>` : (!r.remarks ? '<span class="text-slate-300">—</span>' : '')}
             </td>
           </tr>
         `;
@@ -555,6 +594,7 @@ const FinishedSection = {
           </div>
           <div class="text-[11px] text-slate-700 font-medium truncate">${this.esc(r.partyName || '-')}</div>
           <div class="text-[10px] text-slate-400 flex flex-wrap gap-2">
+            ${r.merchandiser ? `<span class="font-bold text-slate-700">Merch: ${this.esc(r.merchandiser)}</span>` : ''}
             <span>DC: ${this.esc(r.dcNo || '-')}</span>
             <span>Lot: ${this.esc(r.lotNo || '-')}</span>
             <span class="truncate">${this.esc(r.fabricName || '-')}</span>
@@ -597,6 +637,7 @@ const FinishedSection = {
       ['Dcdt', r.dcDate],
       ['Lotno', r.lotNo],
       ['DesignNo', r.designNo],
+      ['Merchandiser', r.merchandiser],
       ['Inw_Designno', r.inwDesignNo],
       ['Fabric_Name', r.fabricName],
       ['Fabric_type', r.fabricType],

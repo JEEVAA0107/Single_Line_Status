@@ -41,15 +41,15 @@
     '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
     '/yarn.html': ['/js/yarn.js?v=1.27'],
-    '/greigh.html': ['/js/greigh.js?v=1.10'],
+    '/greigh.html': ['/js/greigh.js?v=1.11'],
     '/dyeing.html': ['/js/dyeing.js?v=1.9'],
-    '/finished.html': ['/js/finished.js?v=1.3', '/js/finished-transfers.js?v=1.7'],
+    '/finished.html': ['/js/finished.js?v=1.5', '/js/finished-transfers.js?v=1.7'],
     '/stock.html': ['/js/stock.js?v=1.6'],
     '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.2'],
     '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.15']
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.17']
   };
 
   function prefetchUrl(url, asType) {

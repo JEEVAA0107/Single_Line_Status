@@ -1153,6 +1153,31 @@ const GreighSection = {
     }
 
     if (tbody) {
+      const dcShortLabel = (dt) => {
+        const k = String(dt || '').trim().toLowerCase();
+        if (k === 'process delivery') return 'Proc Dly';
+        if (k === 'grey sales (gra)') return 'Grey Sales';
+        if (k === 'ho transfer') return 'HO Trf';
+        if (k === 'stock transfer') return 'Stk Trf';
+        if (k === 'purchase return') return 'Pur Ret';
+        if (k === 'weaver return') return 'Wvr Ret';
+        return dt || '-';
+      };
+      const formatProcessCompact = (pt) => {
+        const raw = String(pt || '').trim();
+        if (!raw || raw === '-') return '';
+        const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+        const fullTip = parts.length > 1
+          ? parts.map((s, idx) => `${idx + 1}. ${s}`).join('\n')
+          : raw;
+        if (parts.length > 1) {
+          return `<div class="flex items-center gap-1 min-w-0 mt-0.5" title="${this.esc(fullTip)}">
+            <span class="truncate text-[10px] font-bold text-indigo-700">${this.esc(parts[0])}</span>
+            <span class="px-1 py-0 rounded bg-indigo-100 text-indigo-800 border border-indigo-200 text-[9px] font-extrabold shrink-0">+${parts.length - 1}</span>
+          </div>`;
+        }
+        return `<div class="gr-trunc text-[10px] font-bold text-indigo-700 mt-0.5" title="${this.esc(fullTip)}">${this.esc(raw)}</div>`;
+      };
       tbody.innerHTML = this.registerRows.map(r => {
         const typeCls = r.dcType === 'Process Delivery'
           ? 'bg-violet-50 text-violet-800 border-violet-200'
@@ -1160,33 +1185,37 @@ const GreighSection = {
         const trpt = [r.vehicleNo, r.transporter].filter(Boolean).join(' • ');
         return `
           <tr class="hover:bg-indigo-50/40 transition-colors cursor-pointer" onclick="GreighSection.openDesignModal('${this.escAttr(r.designNo)}')">
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="font-extrabold text-slate-900">${this.esc(r.dcNoFull || r.dcNo)}</div>
-              <div class="text-[10px] text-slate-500">${this.esc(r.outDate)}</div>
+            <td>
+              <div class="gr-trunc font-extrabold text-slate-900" title="${this.esc(r.dcNoFull || r.dcNo)}">${this.esc(r.dcNoFull || r.dcNo)}</div>
+              <div class="gr-trunc text-[9.5px] text-slate-500">${this.esc(r.outDate)}</div>
             </td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${typeCls}">${this.esc(r.dcType)}</span>
-              ${r.processType && r.processType !== '-' ? `<div class="text-[10px] font-bold text-indigo-700 mt-0.5">${this.esc(r.processType)}</div>` : ''}
+            <td title="${this.esc(r.dcType + (r.processType && r.processType !== '-' ? `\n${r.processType}` : ''))}">
+              <div><span class="inline-block px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${typeCls}">${this.esc(dcShortLabel(r.dcType))}</span></div>
+              ${formatProcessCompact(r.processType)}
             </td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="font-extrabold text-indigo-700 hover:underline">${this.esc(r.designNo)}</div>
-              ${r.fromDesign ? `<div class="text-[10px] font-bold text-fuchsia-700">← From: ${this.esc(r.fromDesign)}</div>` : ''}
+            <td>
+              <div class="gr-trunc font-extrabold text-indigo-700 hover:underline" title="${this.esc(r.designNo)}">${this.esc(r.designNo)}</div>
+              ${r.fromDesign ? `<div class="gr-trunc text-[9.5px] font-bold text-fuchsia-700" title="From: ${this.esc(r.fromDesign)}">← ${this.esc(r.fromDesign)}</div>` : ''}
             </td>
-            <td class="px-2.5 py-2 max-w-[200px] truncate font-medium text-slate-800" title="${this.esc(r.partyName)}">${this.esc(r.partyName)}</td>
-            <td class="px-2.5 py-2 whitespace-nowrap">
-              <div class="text-slate-700 font-semibold">${this.esc(r.vOrder)}</div>
-              <div class="text-[10px] text-slate-400">Lot/Bale: ${this.esc(r.lotNo)}</div>
+            <td>
+              <span class="gr-trunc font-medium text-slate-800" title="${this.esc(r.partyName)}">${this.esc(r.partyName)}</span>
             </td>
-            <td class="px-2.5 py-2 max-w-[170px]">
-              <div class="truncate text-slate-800" title="${this.esc(r.fabricName)}">${this.esc(r.fabricName)}</div>
-              ${Number(r.width) > 0 ? `<div class="text-[10px] text-slate-400">Width: ${r.width}"</div>` : ''}
+            <td>
+              <div class="gr-trunc text-slate-700 font-semibold" title="${this.esc(r.vOrder)}">${this.esc(r.vOrder)}</div>
+              <div class="gr-trunc text-[9.5px] text-slate-400" title="Lot/Bale: ${this.esc(r.lotNo)}">Lot: ${this.esc(r.lotNo)}</div>
             </td>
-            <td class="px-2.5 py-2 text-right tabular-nums font-semibold">${r.pcs}</td>
-            <td class="px-2.5 py-2 text-right tabular-nums font-extrabold text-indigo-800">${this.fmtM(r.outMtr)} m</td>
-            <td class="px-2.5 py-2 max-w-[150px] truncate text-[10.5px] text-slate-600" title="${this.esc(trpt)}">${this.esc(trpt || '—')}</td>
-            <td class="px-2.5 py-2 max-w-[170px]">
-              ${r.remarks ? `<div class="truncate text-slate-700" title="${this.esc(r.remarks)}">${this.esc(r.remarks)}</div>` : ''}
-              ${r.userName ? `<div class="text-[10px] text-slate-400">${this.esc(r.userName)}</div>` : ''}
+            <td>
+              <div class="gr-trunc text-slate-800" title="${this.esc(r.fabricName)}">${this.esc(r.fabricName)}</div>
+              ${Number(r.width) > 0 ? `<div class="gr-trunc text-[9.5px] text-slate-400">W: ${r.width}"</div>` : ''}
+            </td>
+            <td class="text-right tabular-nums font-semibold whitespace-nowrap">${r.pcs}</td>
+            <td class="text-right tabular-nums font-extrabold text-indigo-800 whitespace-nowrap" title="${this.fmtM(r.outMtr)} m">${this.fmtM(r.outMtr)} m</td>
+            <td>
+              <span class="gr-trunc text-[10px] text-slate-600" title="${this.esc(trpt)}">${this.esc(trpt || '—')}</span>
+            </td>
+            <td>
+              ${r.remarks ? `<div class="gr-trunc text-slate-700" title="${this.esc(r.remarks)}">${this.esc(r.remarks)}</div>` : ''}
+              ${r.userName ? `<div class="gr-trunc text-[9.5px] text-slate-400" title="${this.esc(r.userName)}">${this.esc(r.userName)}</div>` : (!r.remarks ? '<span class="text-slate-300">—</span>' : '')}
             </td>
           </tr>
         `;

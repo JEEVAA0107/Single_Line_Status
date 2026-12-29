@@ -296,6 +296,7 @@ router.get('/finished/inward', async (req, res) => {
       designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
       partyName: String(req.query.partyName || 'All').trim(),
       fabricType: String(req.query.fabricType || 'All').trim(),
+      merchandiser: String(req.query.merchandiser || 'All').trim(),
       yearId: String(req.query.yearId || 'ALL').trim(),
       orderCategory: String(req.query.orderCategory || 'ALL').trim(),
       inwType: String(req.query.inwType || 'ALL').trim(),
