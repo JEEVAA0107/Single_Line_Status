@@ -1,6 +1,10 @@
 const ProcessDesignStatus = {
   tab: 'detail',
   status: 'ALL',
+  sord: 'ALL',
+  lcPage: 1,
+  lcTotalPages: 1,
+  lcRows: [],
   page: 1,
   totalPages: 1,
   rows: [],
@@ -58,14 +62,29 @@ const ProcessDesignStatus = {
   },
 
   setTab(tab) {
-    this.tab = (tab === 'buyer' || tab === 'merch') ? tab : 'detail';
+    this.tab = (tab === 'buyer' || tab === 'merch' || tab === 'lifecycle') ? tab : 'detail';
     document.querySelectorAll('[data-pds-tab]').forEach(btn => {
       const act = btn.dataset.pdsTab === this.tab;
       btn.className = act
         ? 'px-2.5 py-1 rounded-md bg-slate-900 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
         : 'px-2.5 py-1 rounded-md text-slate-700 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
     });
-    this.loadReport(1);
+    const isLc = this.tab === 'lifecycle';
+    document.getElementById('pds-lifecycle-wrap')?.classList.toggle('hidden', !isLc);
+    if (isLc) {
+      document.getElementById('pds-pager-wrap')?.classList.add('hidden');
+      document.getElementById('pds-group-wrap')?.classList.add('hidden');
+      const dw = document.getElementById('pds-detail-wrap'); if (dw) dw.className = 'hidden';
+      const mob = document.getElementById('pds-mobile-cards'); if (mob) mob.className = 'hidden';
+      this.loadLifecycle(1);
+    } else {
+      this.loadReport(1);
+    }
+  },
+
+  setSord(val) {
+    this.sord = (this.sord === val && val !== 'ALL') ? 'ALL' : val;
+    this.loadLifecycle(1);
   },
 
   setStatus(st) {
@@ -134,6 +153,9 @@ const ProcessDesignStatus = {
   },
 
   async loadReport(page = 1, forceRefresh = false) {
+    if (this.tab === 'lifecycle') {
+      return this.loadLifecycle(page, forceRefresh);
+    }
     const seq = ++this._seq;
     this.setLoading(true);
     try {
@@ -300,9 +322,9 @@ const ProcessDesignStatus = {
               <div class="pds-trunc text-[9.5px] tabular-nums">${inspParts.length ? inspParts.join(' · ') : '<span class="text-slate-300">—</span>'}</div>
               ${shExTxt ? `<div class="pds-trunc text-[9px] text-slate-500 tabular-nums">${shExTxt}</div>` : ''}
             </td>
-            <td class="text-right tabular-nums">
+            <td class="text-right tabular-nums" title="Buyer Delivered: ${this.fmtM(r.buyDelyMtr)} m • Ord Bal: ${this.fmtM(r.ordBal)} m • Stock: ${this.fmtM(r.stockMtr)} m (Grey ${this.fmtM(r.greyStockMtr)} + Fin ${this.fmtM(r.finStockMtr)})">
               <div class="font-bold text-emerald-800">${r.buyDelyMtr > 0 ? this.fmtM(r.buyDelyMtr) : '—'}</div>
-              ${r.ordBal > 0.5 ? `<div class="text-[9px] text-amber-800 font-semibold">Bal ${this.fmtM(r.ordBal)}</div>` : ''}
+              ${r.ordBal > 0.5 ? `<div class="text-[9px] text-amber-800 font-semibold">Bal ${this.fmtM(r.ordBal)}</div>` : (r.stockMtr > 0.5 ? `<div class="text-[9px] text-indigo-700 font-semibold">Stk ${this.fmtM(r.stockMtr)}</div>` : '')}
             </td>
             <td>
               <span class="inline-block px-1.5 py-0.5 rounded border text-[9px] font-extrabold whitespace-nowrap ${this.statusBadgeCls(r.status)}">${this.esc(r.statusLabel)}</span>
@@ -368,48 +390,67 @@ const ProcessDesignStatus = {
     this.setTab('detail');
   },
 
-  fmtOptM(v) {
+  fmtExactCell(v, mode = 'dash') {
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) return mode === 'blank' ? '' : '-';
     const n = Number(v);
-    if (!Number.isFinite(n) || Math.abs(n) < 0.005) return '-';
+    if (Math.abs(n) < 0.005) {
+      if (mode === 'blank') return '';
+      if (mode === 'zero') return '0.00';
+      return '-';
+    }
     return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   },
 
-  fmtOptPct(v) {
-    if (v === null || v === undefined || !Number.isFinite(Number(v))) return '-';
-    return `${Number(v).toFixed(2)}%`;
+  fmtExactPct(v, blankIfNull = true) {
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) return blankIfNull ? '' : '-';
+    return Number(v).toFixed(2);
   },
 
   renderStatusCardHtml({ badgeText, isBuyer, hdr, metrics, lots }) {
     const m = metrics;
-    const cellCls = 'px-2 py-2 border-r border-slate-200 text-right tabular-nums font-semibold text-xs whitespace-nowrap';
-    const thCls = 'px-2 py-1.5 border-r border-slate-200 text-[9.5px] font-extrabold text-slate-700 text-center whitespace-nowrap';
+    const cellCls = 'px-1 py-1.5 border-r border-slate-300 text-right tabular-nums text-[11px] font-semibold whitespace-nowrap';
+    const thCls = 'px-1 py-1 border-r border-slate-300 text-[9px] font-extrabold text-slate-800 text-center leading-tight';
+    const fmtDateDisplay = (d) => {
+      const s = String(d || '').trim();
+      const mt = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return mt ? `${mt[3]}-${mt[2]}-${mt[1]}` : s || '-';
+    };
+    const lotTip = Array.isArray(lots) && lots.length ? `Lots: ${lots.join(', ')}` : '';
     return `
-      <div class="border border-slate-300 rounded-xl bg-white overflow-hidden shadow-2xs"${isBuyer ? '' : ' style="border-top:2.5px solid #ef4444;"'}>
-        <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-0.5 rounded border text-[11px] font-extrabold ${isBuyer ? 'bg-indigo-50 text-indigo-900 border-indigo-300' : 'bg-amber-50 text-amber-900 border-amber-300'}">${this.esc(badgeText)}</span>
-            <div class="text-[11px] font-bold text-slate-700">
-              Order Mtr: <span class="text-indigo-700 font-black tabular-nums">${this.fmtOptM(hdr.ordMtr)}</span>
-              ${!isBuyer && hdr.rate > 0 ? `<span class="ml-3 text-slate-500">Rate: <b class="text-slate-900">₹${this.fmtOptM(hdr.rate)}</b></span>` : ''}
-            </div>
+      <div class="border border-slate-300 bg-white overflow-hidden"${isBuyer ? '' : ' style="border-top:2.5px solid #ef4444;"'}>
+        <div class="px-3 py-2 bg-white space-y-1">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="px-4 py-0.5 border border-slate-400 bg-slate-100 text-[11px] font-black text-indigo-950">${this.esc(badgeText)}</span>
+            <span class="text-[11px] font-bold text-slate-700">OrderMtr : <b class="text-indigo-700 tabular-nums">${this.fmtExactCell(hdr.ordMtr, 'zero')}</b></span>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 text-[11px]">
-            <div><span class="text-slate-500 font-semibold">Ref No:</span> <b class="text-slate-900">${this.esc(hdr.refno)}</b> <span class="ml-2 text-slate-500 font-semibold">Date:</span> <b class="text-slate-800">${this.esc(hdr.date)}</b></div>
-            <div><span class="text-slate-500 font-semibold">PO No:</span> <span class="px-1.5 py-0 rounded border border-rose-400 text-slate-900 font-black">${this.esc(hdr.pono)}</span></div>
-            <div><span class="text-slate-500 font-semibold">Design No:</span> <b class="text-indigo-700">${this.esc(hdr.designNo)}</b></div>
-            <div class="truncate" title="${this.esc(hdr.partyName)}"><span class="text-slate-500 font-semibold">Party:</span> <b class="text-slate-900">${this.esc(hdr.partyName)}</b></div>
-            <div class="truncate" title="${this.esc(hdr.quality)}"><span class="text-slate-500 font-semibold">Quality:</span> <b class="text-slate-800">${this.esc(hdr.quality)}</b></div>
-            <div><span class="text-slate-500 font-semibold">Order Type:</span> <b class="text-slate-900">${this.esc(hdr.orderType)}</b> <span class="ml-2 text-slate-500 font-semibold">Fabric:</span> <b class="text-slate-800">${this.esc(hdr.fabricType)}</b></div>
-            <div class="sm:col-span-2 lg:col-span-3">
-              <span class="text-slate-500 font-semibold">${isBuyer ? 'Colour:' : 'Process:'}</span>
-              <b class="text-slate-900">${this.esc(isBuyer ? hdr.colour : (hdr.processSteps || '—'))}</b>
-              ${Array.isArray(lots) && lots.length ? `<span class="ml-2 text-[10px] text-slate-500 font-semibold">(Lots: ${this.esc(lots.join(', '))})</span>` : ''}
-            </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-0.5 text-[11px]">
+            <div><span class="text-slate-600">refno :</span> <b class="text-slate-900">${this.esc(hdr.refno)}</b> <span class="ml-2 text-slate-600">pono :</span> <span class="px-1.5 py-0 border border-rose-400 font-black text-slate-900">${this.esc(hdr.pono)}</span></div>
+            <div class="truncate" title="${this.esc(hdr.partyName)}"><span class="text-slate-600">Party :</span> <b class="text-slate-900">${this.esc(hdr.partyName)}</b></div>
+            <div class="truncate"><span class="text-slate-600">${isBuyer ? 'Colour :' : 'Process :'}</span> <b class="text-slate-900" title="${this.esc(isBuyer ? hdr.colour : (hdr.processSteps || ''))}">${this.esc(isBuyer ? hdr.colour : (hdr.processSteps || '-'))}</b></div>
+            <div><span class="text-slate-600">refdt :</span> <b class="text-slate-900">${this.esc(fmtDateDisplay(hdr.date))}</b> <span class="ml-2 text-slate-600">Designno :</span> <b class="text-indigo-700">${this.esc(hdr.designNo)}</b></div>
+            <div class="truncate" title="${this.esc(hdr.quality)}"><span class="text-slate-600">Quality :</span> <span class="text-slate-900 font-medium">${this.esc(hdr.quality)}</span></div>
+            <div><span class="text-slate-600">Order Type :</span> <b class="text-slate-900">${this.esc(hdr.orderType)}</b> <span class="ml-2 text-slate-600">Fabric Type :</span> <b class="text-slate-900">${this.esc(hdr.fabricType)}</b></div>
           </div>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-xs">
-            <thead class="bg-slate-100 border-b border-slate-300">
+        <div class="w-full overflow-x-auto px-2 pb-2" title="${this.esc(lotTip)}">
+          <table class="w-full border border-slate-400 border-collapse" style="table-layout: fixed;">
+            <colgroup>
+              <col style="width:7.2%">
+              <col style="width:7.2%">
+              <col style="width:7.2%">
+              <col style="width:7.0%">
+              <col style="width:6.6%">
+              <col style="width:6.6%">
+              <col style="width:6.6%">
+              <col style="width:6.8%">
+              <col style="width:7.2%">
+              <col style="width:6.9%">
+              <col style="width:6.9%">
+              <col style="width:7.8%">
+              <col style="width:8.2%">
+              <col style="width:7.8%">
+            </colgroup>
+            <thead class="bg-white border-b border-slate-400">
               <tr>
                 <th class="${thCls}" rowspan="2">Grey Dely</th>
                 <th class="${thCls}" rowspan="2">Un-Pross<br>GreyRtn</th>
@@ -420,37 +461,182 @@ const ProcessDesignStatus = {
                 <th class="${thCls}" rowspan="2">Short<br>Mtr</th>
                 <th class="${thCls}" rowspan="2">Excess<br>Mtr</th>
                 <th class="${thCls}" rowspan="2">Process<br>Loss</th>
-                <th class="px-2 py-1 border-r border-b border-slate-200 text-[9.5px] font-extrabold text-rose-700 text-center" colspan="2">Shrinkage %</th>
-                ${isBuyer ? `
-                  <th class="${thCls}" rowspan="2">Buyer<br>DelyMtr</th>
-                  <th class="${thCls}" rowspan="2">Buyer Dely<br>Balance</th>
-                  <th class="px-2 py-1.5 text-[9.5px] font-extrabold text-slate-700 text-center whitespace-nowrap" rowspan="2">Stock<br>Mtr</th>
-                ` : ''}
+                <th class="px-1 py-0.5 border-r border-b border-slate-300 text-[9px] font-extrabold text-rose-700 text-center" colspan="2">Shrinkage %</th>
+                <th class="${thCls}" rowspan="2">${isBuyer ? 'Buyer<br>DelyMtr' : ''}</th>
+                <th class="${thCls}" rowspan="2">${isBuyer ? 'Buyer<br>Dely Balan' : ''}</th>
+                <th class="px-1 py-1 text-[9px] font-extrabold text-slate-800 text-center leading-tight" rowspan="2">${isBuyer ? 'Stock<br>Mtr' : ''}</th>
               </tr>
               <tr>
-                <th class="px-2 py-1 border-r border-slate-200 text-[9px] font-extrabold text-rose-700 text-center whitespace-nowrap">InwdMtr</th>
-                <th class="px-2 py-1 border-r border-slate-200 text-[9px] font-extrabold text-rose-700 text-center whitespace-nowrap">PassMtr</th>
+                <th class="px-1 py-0.5 border-r border-slate-300 text-[8.5px] font-extrabold text-rose-700 text-center">InwdMtr</th>
+                <th class="px-1 py-0.5 border-r border-slate-300 text-[8.5px] font-extrabold text-rose-700 text-center">PassMtr</th>
               </tr>
             </thead>
             <tbody>
-              <tr class="bg-white">
-                <td class="${cellCls} text-slate-900">${this.fmtOptM(m.greyDely)}</td>
-                <td class="${cellCls} text-slate-700">${this.fmtOptM(m.greyRtn)}</td>
-                <td class="${cellCls} text-teal-800">${this.fmtOptM(m.inwMtr)}</td>
-                <td class="${cellCls} text-emerald-800">${this.fmtOptM(m.passMtr)}</td>
-                <td class="${cellCls} text-rose-700">${this.fmtOptM(m.rtnMtr)}</td>
-                <td class="${cellCls} text-amber-800">${this.fmtOptM(m.bitMtr)}</td>
-                <td class="${cellCls} text-slate-700">${this.fmtOptM(m.shortMtr)}</td>
-                <td class="${cellCls} text-slate-700">${this.fmtOptM(m.excesMtr)}</td>
-                <td class="${cellCls} font-extrabold ${m.processLoss < 0 ? 'text-rose-700' : 'text-emerald-800'}">${m.greyNetDely > 0 ? this.fmtOptM(m.processLoss) : '-'}</td>
-                <td class="${cellCls} font-extrabold text-rose-700">${this.fmtOptPct(m.shrinkInwPct)}</td>
-                <td class="${cellCls} font-extrabold text-rose-700">${this.fmtOptPct(m.shrinkPassPct)}</td>
-                ${isBuyer ? `
-                  <td class="${cellCls} text-emerald-900 font-extrabold">${this.fmtOptM(m.buyDelyMtr)}</td>
-                  <td class="${cellCls} text-amber-900 font-extrabold">${this.fmtOptM(m.buyDelyBal)}</td>
-                  <td class="px-2 py-2 text-right tabular-nums font-bold text-indigo-800 whitespace-nowrap" title="Grey Stock: ${this.fmtOptM(m.greyStockMtr)} m • Finished Stock: ${this.fmtOptM(m.finStockMtr)} m">${this.fmtOptM(m.stockMtr)}</td>
-                ` : ''}
+              <tr class="bg-white" style="height:28px;">
+                <td class="${cellCls} text-slate-900">${this.fmtExactCell(m.greyDely, 'dash')}</td>
+                <td class="${cellCls} text-slate-900">${this.fmtExactCell(m.greyRtn, 'dash')}</td>
+                <td class="${cellCls} text-slate-900">${this.fmtExactCell(m.inwMtr, 'dash')}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.passMtr, 'blank') : this.fmtExactCell(m.passMtr, 'zero')}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.rtnMtr, 'blank') : this.fmtExactCell(m.rtnMtr, 'zero')}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.bitMtr, 'blank') : this.fmtExactCell(m.bitMtr, 'zero')}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.shortMtr, 'blank') : this.fmtExactCell(m.shortMtr, 'dash')}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.excesMtr, 'blank') : this.fmtExactCell(m.excesMtr, 'zero')}</td>
+                <td class="${cellCls} text-slate-900">${this.fmtExactCell(m.processLoss, 'dash')}</td>
+                <td class="${cellCls} font-extrabold text-rose-700">${this.fmtExactPct(m.shrinkInwPct, true)}</td>
+                <td class="${cellCls} font-extrabold text-rose-700">${this.fmtExactPct(m.shrinkPassPct, true)}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.buyDelyMtr, 'dash') : ''}</td>
+                <td class="${cellCls} text-slate-900">${isBuyer ? this.fmtExactCell(m.buyDelyBal, 'zero') : ''}</td>
+                <td class="px-1 py-1.5 text-right tabular-nums text-[11px] font-semibold text-slate-900 whitespace-nowrap">${isBuyer ? this.fmtExactCell(m.stockMtr, 'blank') : ''}</td>
               </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  },
+
+  sordBadgeCls(sord) {
+    if (sord === 1) return 'bg-violet-50 text-violet-800 border-violet-200';
+    if (sord === 2) return 'bg-amber-50 text-amber-900 border-amber-200';
+    if (sord === 3) return 'bg-teal-50 text-teal-800 border-teal-200';
+    if (sord === 4) return 'bg-emerald-50 text-emerald-900 border-emerald-200';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+  },
+
+  renderLifecycleDetailsCell(x) {
+    if (x.sord === 1) {
+      return `<span class="text-slate-700">Rate <b>₹${this.fmtM(x.rate)}</b> · Nett <b>₹${this.fmtM(x.nettAmt)}</b>${x.gryRate > 0 ? ` · Grey ₹${this.fmtM(x.gryRate)}` : ''}</span>`;
+    }
+    if (x.sord === 2) {
+      return `<span class="text-amber-900">${x.gryRate > 0 ? `Grey ₹${this.fmtM(x.gryRate)}` : ''}${x.rate > 0 ? ` · Rate ₹${this.fmtM(x.rate)}` : (x.gryRate > 0 ? '' : 'Sent')}</span>`;
+    }
+    if (x.sord === 3) {
+      const parts = [`<span class="text-emerald-700 font-bold">OK ${this.fmtM(x.passMtr)}</span>`];
+      if (x.rtnMtr > 0) parts.push(`<span class="text-rose-700 font-bold">Rtn ${this.fmtM(x.rtnMtr)}</span>`);
+      if (x.bitMtr > 0) parts.push(`<span class="text-amber-800 font-bold">Bit ${this.fmtM(x.bitMtr)}</span>`);
+      if (x.shortMtr !== 0) parts.push(`<span class="text-rose-700">Sh ${this.fmtM(x.shortMtr)}</span>`);
+      if (x.excesMtr !== 0) parts.push(`<span class="text-sky-700">Ex ${this.fmtM(x.excesMtr)}</span>`);
+      return parts.join(' · ');
+    }
+    if (x.sord === 4) {
+      return `<span class="text-emerald-900">Rate <b>₹${this.fmtM(x.rate)}</b> · Amt <b>₹${this.fmtM(x.billAmt)}</b>${x.otherAmt > 0 ? ` · Oth ₹${this.fmtM(x.otherAmt)}` : ''} · Nett <b>₹${this.fmtM(x.nettAmt)}</b></span>`;
+    }
+    return '—';
+  },
+
+  async loadLifecycle(page = 1, forceRefresh = false) {
+    const seq = ++this._seq;
+    this.setLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        orgSh: document.getElementById('pds-filter-org')?.value || 'ALL',
+        yearId: document.getElementById('pds-filter-year')?.value || 'ALL',
+        partyName: document.getElementById('pds-filter-party')?.value || 'ALL',
+        sord: this.sord || 'ALL',
+        q: (document.getElementById('pds-search')?.value || '').trim(),
+        fromDate: document.getElementById('pds-from-date')?.value || '',
+        toDate: document.getElementById('pds-to-date')?.value || '',
+        page: String(Math.max(1, page)),
+        limit: String(document.getElementById('pds-page-limit')?.value || 100)
+      });
+      if (forceRefresh) qs.set('refresh', '1');
+      const res = await fetch(`/api/process-design-status/lifecycle?${qs.toString()}`);
+      const json = await res.json();
+      if (seq !== this._seq) return;
+      if (!json.success) throw new Error(json.error || 'Failed to load PO lifecycle');
+
+      this.lcRows = json.rows || [];
+      this.lcPage = json.page || 1;
+      this.lcTotalPages = json.totalPages || 1;
+      const by = json.bySord || {};
+      const pills = [
+        ['ALL', 'All', (by.ALL && by.ALL.rows) || 0, 'bg-slate-900 text-white', 'bg-slate-100 text-slate-700 border border-slate-200'],
+        ['1', '1. Order Details', (by[1] && by[1].rows) || 0, 'bg-violet-700 text-white', 'bg-violet-50 text-violet-800 border border-violet-200'],
+        ['2', '2. Delivery Details', (by[2] && by[2].rows) || 0, 'bg-amber-600 text-white', 'bg-amber-50 text-amber-900 border border-amber-200'],
+        ['3', '3. Process Inward', (by[3] && by[3].rows) || 0, 'bg-teal-700 text-white', 'bg-teal-50 text-teal-800 border border-teal-200'],
+        ['4', '4. Bills Received', (by[4] && by[4].rows) || 0, 'bg-emerald-700 text-white', 'bg-emerald-50 text-emerald-900 border border-emerald-200']
+      ];
+      document.getElementById('pds-sord-pills').innerHTML = pills.map(([k, lbl, cnt, act, idle]) => `
+        <button type="button" onclick="ProcessDesignStatus.setSord('${k}')"
+          class="px-2.5 py-0.5 rounded-md cursor-pointer ${this.sord === k ? `font-bold ${act}` : `font-semibold ${idle}`}">
+          ${lbl} (${this.fmtN(cnt)})
+        </button>`).join('');
+
+      const total = Number(json.totalMatched) || 0;
+      const lim = Number(json.limit) || 100;
+      const start = total === 0 ? 0 : ((this.lcPage - 1) * lim) + 1;
+      const end = Math.min(total, this.lcPage * lim);
+      document.getElementById('pds-lc-range').textContent = `Showing ${this.fmtN(start)} – ${this.fmtN(end)} of ${this.fmtN(total)} rows (${json.queryTimeMs || 0}ms)`;
+      document.getElementById('pds-lc-ind').textContent = `Page ${this.fmtN(this.lcPage)} / ${this.fmtN(this.lcTotalPages)}`;
+      document.getElementById('pds-lc-prev').disabled = this.lcPage <= 1;
+      document.getElementById('pds-lc-next').disabled = this.lcPage >= this.lcTotalPages;
+      document.getElementById('pds-result-meta').textContent = `${this.fmtN(total)} rows • ${json.queryTimeMs || 0}ms`;
+
+      const tb = document.getElementById('pds-lc-tbody');
+      if (tb) {
+        tb.innerHTML = this.lcRows.length === 0
+          ? '<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400">No PO lifecycle records found.</td></tr>'
+          : this.lcRows.map(x => `
+            <tr class="hover:bg-indigo-50/40">
+              <td class="px-2 py-1.5 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${this.sordBadgeCls(x.sord)}">${x.sord}. ${this.esc(x.stype)}</span></td>
+              <td class="px-2 py-1.5 text-slate-600 whitespace-nowrap">${this.esc(x.podt)}</td>
+              <td class="px-2 py-1.5 font-semibold text-slate-700 whitespace-nowrap">#${this.esc(x.refno)}</td>
+              <td class="px-2 py-1.5 font-bold text-indigo-700 whitespace-nowrap">${this.esc(x.pono)}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-900 whitespace-nowrap">${this.esc(x.designNo)}</td>
+              <td class="px-2 py-1.5 max-w-[180px] truncate" title="${this.esc(x.partyName)}">${this.esc(x.partyName)}</td>
+              <td class="px-2 py-1.5 whitespace-nowrap text-slate-700">${x.sord === 4 ? `Bill: <b>${this.esc(x.billNo || '-')}</b> · DC: ${this.esc(x.lotNo)}` : this.esc(x.lotNo !== '-' ? x.lotNo : (x.color || '-'))}</td>
+              <td class="px-2 py-1.5 text-right tabular-nums">${x.pcs > 0 ? this.fmtN(x.pcs) : '—'}</td>
+              <td class="px-2 py-1.5 text-right tabular-nums font-bold text-slate-900">${this.fmtM(x.mtrs)}</td>
+              <td class="px-2 py-1.5 whitespace-nowrap text-[10.5px]">${this.renderLifecycleDetailsCell(x)}</td>
+              <td class="px-2 py-1.5 max-w-[180px] truncate text-slate-500" title="${this.esc(x.remarks)}">${this.esc(x.remarks || '—')}</td>
+            </tr>`).join('');
+      }
+    } catch (err) {
+      if (seq !== this._seq) return;
+      const tb = document.getElementById('pds-lc-tbody');
+      if (tb) tb.innerHTML = '<tr><td colspan="11" class="px-4 py-8 text-center text-rose-700 font-semibold">Unable to load PO lifecycle rows.</td></tr>';
+      console.error(err);
+    } finally {
+      if (seq === this._seq) this.setLoading(false);
+    }
+  },
+
+  renderModalLifecycleHtml(lcRows) {
+    if (!Array.isArray(lcRows) || lcRows.length === 0) return '';
+    return `
+      <div class="border border-slate-300 bg-white overflow-hidden">
+        <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-300 flex items-center justify-between">
+          <span class="text-[11px] font-black uppercase text-slate-800">PO Lifecycle — Order → Delivery → Process Inward → Bills (${lcRows.length} rows)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-[10.5px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[9px] uppercase text-slate-600">
+              <tr>
+                <th class="px-2 py-1.5 whitespace-nowrap">Stage</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">PO #</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Date</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Ref #</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Mill / Party</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Lot / Bill #</th>
+                <th class="px-2 py-1.5 text-right whitespace-nowrap">Pcs</th>
+                <th class="px-2 py-1.5 text-right whitespace-nowrap">Mtrs</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Rate / OK-Rtn-Bit / Amount</th>
+                <th class="px-2 py-1.5 whitespace-nowrap">Remarks</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${lcRows.map(x => `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${this.sordBadgeCls(x.sord)}">${x.sord}. ${this.esc(x.stype)}</span></td>
+                  <td class="px-2 py-1 font-bold text-indigo-700 whitespace-nowrap">${this.esc(x.pono)}</td>
+                  <td class="px-2 py-1 text-slate-600 whitespace-nowrap">${this.esc(x.podt)}</td>
+                  <td class="px-2 py-1 text-slate-700 whitespace-nowrap">#${this.esc(x.refno)}</td>
+                  <td class="px-2 py-1 max-w-[160px] truncate" title="${this.esc(x.partyName)}">${this.esc(x.partyName)}</td>
+                  <td class="px-2 py-1 whitespace-nowrap">${x.sord === 4 ? `Bill: <b>${this.esc(x.billNo || '-')}</b> · ${this.esc(x.lotNo)}` : this.esc(x.lotNo !== '-' ? x.lotNo : (x.color || '-'))}</td>
+                  <td class="px-2 py-1 text-right tabular-nums">${x.pcs > 0 ? this.fmtN(x.pcs) : '—'}</td>
+                  <td class="px-2 py-1 text-right tabular-nums font-bold">${this.fmtM(x.mtrs)}</td>
+                  <td class="px-2 py-1 whitespace-nowrap">${this.renderLifecycleDetailsCell(x)}</td>
+                  <td class="px-2 py-1 max-w-[160px] truncate text-slate-500" title="${this.esc(x.remarks)}">${this.esc(x.remarks || '—')}</td>
+                </tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -498,32 +684,28 @@ const ProcessDesignStatus = {
           orderType: b.ordType || r.ordType,
           fabricType: b.fabricType || r.fabricType,
           colour: b.pattern || r.pattern,
-          ordMtr: b.ordMtr ?? r.ordMtr,
-          rate: 0
+          ordMtr: b.ordMtr ?? r.ordMtr
         },
         metrics: {
-          greyDely: b.greyDely || 0,
-          greyRtn: b.greyRtn || 0,
-          greyNetDely: b.greyNetDely || 0,
-          inwMtr: b.prosInwd || 0,
-          passMtr: b.passMtr || 0,
-          rtnMtr: b.rtnMtr || 0,
-          bitMtr: b.bitMtr || 0,
-          shortMtr: b.shortMtr || 0,
-          excesMtr: b.excesMtr || 0,
-          processLoss: b.processLoss || 0,
+          greyDely: b.greyDely ?? 0,
+          greyRtn: b.greyRtn ?? 0,
+          inwMtr: b.prosInwd ?? 0,
+          passMtr: b.passMtr,
+          rtnMtr: b.rtnMtr,
+          bitMtr: b.bitMtr,
+          shortMtr: b.shortMtr,
+          excesMtr: b.excesMtr,
+          processLoss: b.processLoss,
           shrinkInwPct: b.shrinkInwPct,
           shrinkPassPct: b.shrinkPassPct,
-          buyDelyMtr: b.buyDelyMtr || 0,
-          buyDelyBal: b.buyDelyBal || 0,
-          stockMtr: b.stockMtr || 0,
-          greyStockMtr: b.greyStockMtr || 0,
-          finStockMtr: b.finStockMtr || 0
+          buyDelyMtr: b.buyDelyMtr ?? 0,
+          buyDelyBal: b.buyDelyBal ?? 0,
+          stockMtr: b.stockMtr
         }
       });
 
       const poCardsHtml = pos.length === 0
-        ? '<div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-slate-400">No Cloth Dyeing / Process Orders raised for this design yet.</div>'
+        ? '<div class="border border-slate-300 bg-slate-50 p-4 text-center text-slate-400">No Process Orders raised for this design yet.</div>'
         : pos.map(po => this.renderStatusCardHtml({
             badgeText: 'Process Order',
             isBuyer: false,
@@ -536,21 +718,19 @@ const ProcessDesignStatus = {
               quality: po.fabric || b.qlty || '-',
               orderType: po.stage || '-',
               fabricType: po.fabricType || b.fabricType || '-',
-              processSteps: po.processSteps || po.color || '—',
-              ordMtr: po.ordQty || 0,
-              rate: po.rate || 0
+              processSteps: po.processSteps || po.color || '-',
+              ordMtr: po.ordQty ?? 0
             },
             metrics: {
-              greyDely: po.greyDely || 0,
-              greyRtn: po.greyRtn || 0,
-              greyNetDely: po.greyNetDely || 0,
-              inwMtr: po.inwMtr || 0,
-              passMtr: po.passMtr || 0,
-              rtnMtr: po.rtnMtr || 0,
-              bitMtr: po.bitMtr || 0,
-              shortMtr: po.shortMtr || 0,
-              excesMtr: po.excesMtr || 0,
-              processLoss: po.processLoss || 0,
+              greyDely: po.greyDely ?? 0,
+              greyRtn: po.greyRtn ?? 0,
+              inwMtr: po.inwMtr ?? 0,
+              passMtr: po.passMtr ?? 0,
+              rtnMtr: po.rtnMtr ?? 0,
+              bitMtr: po.bitMtr ?? 0,
+              shortMtr: po.shortMtr,
+              excesMtr: po.excesMtr ?? 0,
+              processLoss: po.processLoss,
               shrinkInwPct: po.shrinkInwPct,
               shrinkPassPct: po.shrinkPassPct
             },
@@ -558,7 +738,8 @@ const ProcessDesignStatus = {
           })).join('');
 
       if (body) {
-        body.innerHTML = `<div class="space-y-3">${buyerHtml}${poCardsHtml}</div>`;
+        const lcHtml = this.renderModalLifecycleHtml(d.lifecycleRows || []);
+        body.innerHTML = `<div class="space-y-3">${buyerHtml}${poCardsHtml}${lcHtml}</div>`;
       }
     } catch (err) {
       if (body) body.innerHTML = '<div class="py-8 text-center text-rose-700 font-semibold">Unable to load process order details.</div>';
@@ -673,6 +854,39 @@ const ProcessDesignStatus = {
     const prev = btn ? btn.textContent : 'CSV';
     if (btn) { btn.disabled = true; btn.textContent = 'CSV…'; }
     try {
+      if (this.tab === 'lifecycle') {
+        const qs = new URLSearchParams({
+          orgSh: document.getElementById('pds-filter-org')?.value || 'ALL',
+          yearId: document.getElementById('pds-filter-year')?.value || 'ALL',
+          partyName: document.getElementById('pds-filter-party')?.value || 'ALL',
+          sord: this.sord || 'ALL',
+          q: (document.getElementById('pds-search')?.value || '').trim(),
+          fromDate: document.getElementById('pds-from-date')?.value || '',
+          toDate: document.getElementById('pds-to-date')?.value || '',
+          page: '1', limit: '50000', export: '1'
+        });
+        const res = await fetch(`/api/process-design-status/lifecycle?${qs.toString()}`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'CSV export failed');
+        const rows = json.rows || [];
+        if (!rows.length) return;
+        const ce = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const headers = ['Sord', 'Type', 'Org', 'Year', 'RefNo', 'PONo', 'Date', 'Party', 'DesignNo', 'Fabric', 'ColorOrBillNo', 'GreyRate', 'LotOrPartyDC', 'Pcs', 'Mtrs', 'Rate', 'PassMtr', 'ReturnMtr', 'BitMtr', 'ShortMtr', 'ExcessMtr', 'OtherAmt', 'BillAmt', 'NettAmt', 'Remarks'];
+        const lines = [headers.map(ce).join(',')];
+        rows.forEach(x => lines.push([
+          x.sord, x.stype, x.orgSh, x.yearId, x.refno, x.pono, x.podt, x.partyName, x.designNo, x.fabric,
+          x.sord === 4 ? x.billNo : x.color, x.gryRate, x.lotNo, x.pcs, x.mtrs, x.rate,
+          x.passMtr, x.rtnMtr, x.bitMtr, x.shortMtr, x.excesMtr, x.otherAmt, x.billAmt, x.nettAmt, x.remarks
+        ].map(ce).join(',')));
+        const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `process_po_lifecycle_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        return;
+      }
       const qs = this.buildParams({ page: 1, limit: 50000, exportCsv: true });
       const res = await fetch(`/api/process-design-status?${qs.toString()}`);
       const json = await res.json();
@@ -683,19 +897,19 @@ const ProcessDesignStatus = {
       const headers = [
         'Year', 'Division', 'RefNo', 'OrderNo', 'OrderDate', 'OrderType', 'Buyer', 'DesignNo',
         'FabricType', 'OrderBy', 'Merchandiser', 'Quality', 'Pattern', 'OrderMtr',
-        'GreySentMtr', 'GreyReturnMtr', 'GreyNetSentMtr', 'FinalDlyMtr', 'ProcessInwardMtr', 'InwardBalMtr',
+        'GreySentMtr', 'GreyReturnMtr', 'GreyNetSentMtr', 'FinalDlyMtr', 'ProcessInwardMtr', 'FinalPOInwardMtr', 'SemiPOInwardMtr', 'ReprocessInwardMtr', 'M2MInwardMtr', 'InwardBalMtr',
         'ProcessLossMtr', 'ShrinkageInwdPct', 'ShrinkagePassPct',
-        'FinalPOCount', 'LatestFinalPO', 'ProcessMill', 'CheckedMtr', 'PassOKMtr', 'ReturnMtr',
-        'BitMtr', 'ShortMtr', 'ExcessMtr', 'BuyerDeliveredMtr', 'OrderBalMtr', 'Status'
+        'TotalPOCount', 'FinalPOCount', 'LatestPO', 'ProcessMill', 'CheckedMtr', 'PassOKMtr', 'ReturnMtr',
+        'BitMtr', 'ShortMtr', 'ExcessMtr', 'BuyerDeliveredMtr', 'OrderBalMtr', 'StockMtr', 'GreyStockMtr', 'FinStockMtr', 'Status'
       ];
       const lines = [headers.map(ce).join(',')];
       rows.forEach(r => lines.push([
         r.yearId, r.orgSh, r.refno, r.pono, r.refdt, r.ordType, r.partyName, r.designNo,
         r.fabricType, r.orderBy, r.merchandiser, r.qlty, r.pattern, r.ordMtr,
-        r.greyDely, r.greyRtn, r.greyNetDely, r.finalDely, r.prosInwd, r.inwBal,
-        r.processLoss, r.shrinkInwPct ?? '', r.shrinkPassPct ?? '',
-        r.proOrdCount, r.proOrd, r.processMill, r.chkMtr, r.passMtr, r.rtnMtr,
-        r.bitMtr, r.shortMtr, r.excesMtr, r.buyDelyMtr, r.ordBal, r.statusLabel
+        r.greyDely, r.greyRtn, r.greyNetDely, r.finalDely, r.prosInwd, r.finalPoInwd || 0, r.semiPoInwd || 0, r.reprocInwd || 0, r.m2mInwd || 0, r.inwBal,
+        r.processLoss ?? '', r.shrinkInwPct ?? '', r.shrinkPassPct ?? '',
+        r.totalPoCount || 0, r.finalPoCount || 0, r.proOrd, r.processMill, r.chkMtr, r.passMtr, r.rtnMtr,
+        r.bitMtr, r.shortMtr, r.excesMtr, r.buyDelyMtr, r.ordBal, r.stockMtr || 0, r.greyStockMtr || 0, r.finStockMtr || 0, r.statusLabel
       ].map(ce).join(',')));
       const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);

@@ -71,6 +71,10 @@
             class="px-2.5 py-1 rounded-md text-slate-700 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
             By Merch
           </button>
+          <button type="button" data-pds-tab="lifecycle" onclick="ProcessDesignStatus.setTab('lifecycle')"
+            class="px-2.5 py-1 rounded-md text-slate-700 hover:bg-white cursor-pointer transition-colors whitespace-nowrap">
+            PO Flow &amp; Bills
+          </button>
         </div>
       </div>
 
@@ -340,13 +344,50 @@
         <tbody id="pds-group-tbody" class="divide-y divide-slate-100"></tbody>
       </table>
     </section>
+    <!-- PO Lifecycle View (Order -> Delivery -> Process Inward -> Bills) -->
+    <section id="pds-lifecycle-wrap" class="hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-2xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div id="pds-sord-pills" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        <div class="flex items-center gap-2 text-[11px] font-bold">
+          <span id="pds-lc-range" class="text-slate-600 font-semibold">Showing 0 – 0 of 0 rows</span>
+          <button type="button" id="pds-lc-prev" onclick="ProcessDesignStatus.loadLifecycle(ProcessDesignStatus.lcPage - 1)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">‹ Prev</button>
+          <span id="pds-lc-ind" class="px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-900 border border-indigo-200 tabular-nums">Page 1 / 1</span>
+          <button type="button" id="pds-lc-next" onclick="ProcessDesignStatus.loadLifecycle(ProcessDesignStatus.lcPage + 1)"
+            class="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 cursor-pointer">Next ›</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-x-auto">
+        <table class="w-full text-left text-[11px] erp-table">
+          <thead class="bg-indigo-50/70 border-b border-indigo-200 text-[9.5px] uppercase text-indigo-950">
+            <tr>
+              <th class="px-2 py-2 whitespace-nowrap">Stage</th>
+              <th class="px-2 py-2 whitespace-nowrap">Date</th>
+              <th class="px-2 py-2 whitespace-nowrap">Ref #</th>
+              <th class="px-2 py-2 whitespace-nowrap">PO #</th>
+              <th class="px-2 py-2 whitespace-nowrap">Design No</th>
+              <th class="px-2 py-2 whitespace-nowrap">Party / Mill</th>
+              <th class="px-2 py-2 whitespace-nowrap">Lot / Bill #</th>
+              <th class="px-2 py-2 text-right whitespace-nowrap">Pcs</th>
+              <th class="px-2 py-2 text-right whitespace-nowrap">Mtrs</th>
+              <th class="px-2 py-2 whitespace-nowrap">Details (Rate / Checking / Amount)</th>
+              <th class="px-2 py-2 whitespace-nowrap">Remarks</th>
+            </tr>
+          </thead>
+          <tbody id="pds-lc-tbody" class="divide-y divide-slate-100">
+            <tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">Loading PO lifecycle rows...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <!-- Process Orders Detail Modal -->
   <div id="pds-detail-modal"
     class="fixed inset-0 z-50 hidden bg-slate-900/55 backdrop-blur-2xs flex items-center justify-center p-2 sm:p-4"
     onclick="if (event.target === this) ProcessDesignStatus.closeModal()">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-h-[92vh] flex flex-col overflow-hidden" style="max-width: 1180px;">
       <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <h2 id="pds-modal-title" class="text-sm sm:text-base font-black text-slate-900">Design Process Orders</h2>
@@ -377,7 +418,7 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/components/header-nav.js?v=1.20"></script>
-  <script src="/js/design-process-status.js?v=1.1"></script>
+  <script src="/js/design-process-status.js?v=1.4"></script>
 </body>
 
 </html>

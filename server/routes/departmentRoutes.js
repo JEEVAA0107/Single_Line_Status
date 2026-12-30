@@ -26,7 +26,8 @@ const {
 } = require('../services/finishedClothService');
 const {
   getProcessDesignStatus,
-  getProcessDesignStatusDetail
+  getProcessDesignStatusDetail,
+  getProcessPoLifecycle
 } = require('../services/processDesignStatusService');
 const {
   getDyeingSummary,
@@ -750,6 +751,28 @@ router.get('/process-design-status', async (req, res) => {
     res.json({ success: true, ...data });
   } catch (err) {
     console.error('Error fetching process design status:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/process-design-status/lifecycle', async (req, res) => {
+  try {
+    const data = await getProcessPoLifecycle({
+      orgSh: String(req.query.orgSh || 'ALL').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      sord: String(req.query.sord || 'ALL').trim(),
+      partyName: String(req.query.partyName || 'ALL').trim(),
+      q: String(req.query.q || '').trim(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 100),
+      exportCsv: req.query.export === '1',
+      forceRefresh: req.query.refresh === '1'
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching process PO lifecycle:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

@@ -24,128 +24,199 @@ function deriveStatus(r) {
   if (pass > 0.5 || r.rtnMtr > 0.5 || r.bitMtr > 0.5) return { code: 'INSPECTED', label: 'Inspected' };
   if (inw > 0.5) return { code: 'RECEIVED', label: 'Proc Received' };
   if (greyNet > 0.5) return { code: 'GREY_SENT', label: 'Grey Sent' };
-  if (r.proOrdCount > 0) return { code: 'PO_RAISED', label: 'Process PO' };
+  if (r.totalPoCount > 0) return { code: 'PO_RAISED', label: 'Process PO' };
   return { code: 'PENDING', label: 'Pending' };
 }
 
 /**
- * Loads all Design-No Process Status rows (mirrors dbo.Process_Status_DesignNoWise
- * with fixed per-design Final Processing PO aggregation, strictly READ-ONLY).
+ * Loads exact Design-No Process Status across ALL BuyOrd_Posting designs (strictly READ-ONLY):
+ * - Fixes ERP's broken ungrouped TOP 1 Pro_ord/ProsInwd bug
+ * - Links Cloth_Inw_Chk by (Designno, Lotno) instead of v_order (recovers 17.35M+ blank v_order OK mtrs)
+ * - Uses row-level Short (<0) and Excess (>0) instead of hiding shortages inside net SUM(Sh_Ex)
+ * - Separates Process/Finishing Inward from Opening, Sales Return, Purchase, Process Return & Reprocess
+ * - Includes ALL Process POs (Final + Semi + Unassigned) and live Stock_Report_IBPO balance
  */
 async function loadAllProcessDesignStatus(forceRefresh = false) {
-  return fetchWithDedupe('procDesignStatus:all', PDS_FRESH_MS, PDS_STALE_MS, async () => {
+  return fetchWithDedupe('procDesignStatus:all:v2', PDS_FRESH_MS, PDS_STALE_MS, async () => {
     const t0 = Date.now();
-    const rows = await executeReadOnlyQuery(`
-      WITH CdoFin AS (
+
+    // Batch 1 (4 light independent scans — zero cross-table LTRIM/RTRIM SQL joins!)
+    const [bpRows, cdoRows, greyOutRows, greyRetRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
+          LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+          refno,
+          LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
+          CONVERT(varchar(10), refdt, 120) AS refdt,
+          LTRIM(RTRIM(ISNULL(ord_type, ''))) AS ordType,
+          LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyName,
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(Fabric_type, ''))) AS fabricType,
+          LTRIM(RTRIM(ISNULL(Order_by, ''))) AS orderBy,
+          LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
+          LTRIM(RTRIM(ISNULL(Qlty, ''))) AS qlty,
+          LTRIM(RTRIM(ISNULL(Patten, ''))) AS pattern,
+          ROUND(ISNULL(Order_Mtr, 0) + ISNULL(AMD_Mtr, 0), 2) AS ordMtr,
+          ROUND((ISNULL(Des_Mtr, 0) + ISNULL(gry_Des_Mtr, 0)) - ISNULL(rtn, 0), 2) AS buyDelyMtr
+        FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+        WHERE (ISNULL(Order_Mtr, 0) + ISNULL(AMD_Mtr, 0)) <> 0
+          AND Designno IS NOT NULL
+        ORDER BY refdt DESC, refno DESC
+      `),
+      executeReadOnlyQuery(`
         SELECT
           LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
-          COUNT(DISTINCT LTRIM(RTRIM(ISNULL(pono, '')))) AS poCount,
-          MAX(LTRIM(RTRIM(ISNULL(pono, '')))) AS lastPo,
-          MAX(LTRIM(RTRIM(ISNULL(pnam, '')))) AS lastMill
+          LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
+          LTRIM(RTRIM(ISNULL(remark4, ''))) AS stage,
+          LTRIM(RTRIM(ISNULL(pnam, ''))) AS mill
         FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
-        WHERE LTRIM(RTRIM(ISNULL(remark4, ''))) = 'Final Processing'
-          AND ISNULL(LTRIM(RTRIM(Designno)), '') <> ''
-        GROUP BY LTRIM(RTRIM(ISNULL(Designno, '')))
-      ),
-      GreyOut AS (
+        WHERE ISNULL(LTRIM(RTRIM(Designno)), '') <> ''
+          AND ISNULL(LTRIM(RTRIM(pono)), '') <> ''
+      `),
+      executeReadOnlyQuery(`
         SELECT
           LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
           ISNULL(SUM(ISNULL(Mtr, 0)), 0) AS greyDely
         FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
         WHERE LTRIM(RTRIM(ISNULL(Dc_type, ''))) = 'Process Delivery'
         GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, '')))
-      ),
-      GreyRet AS (
+      `),
+      executeReadOnlyQuery(`
         SELECT
           LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
           ISNULL(SUM(ISNULL(Mtr, 0)), 0) AS greyRtn
         FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
         WHERE LTRIM(RTRIM(ISNULL(Inw_type, ''))) = 'Process_Return'
         GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, '')))
-      ),
-      FinDly AS (
+      `)
+    ]);
+
+    // Batch 2 (4 independent scans — gentle on SQL Server pool)
+    const [finDlyRows, finInwRows, chkLotRows, stkRows] = await Promise.all([
+      executeReadOnlyQuery(`
         SELECT
           LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
           ISNULL(SUM(ISNULL(Mtr, 0)), 0) AS finalDely
         FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
         GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, '')))
-      ),
-      FinInw AS (
+      `),
+      executeReadOnlyQuery(`
         SELECT
-          cdo.dn,
-          ISNULL(SUM(ISNULL(fi.Mtr, 0)), 0) AS prosInwd
-        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw fi
-        INNER JOIN (
-          SELECT DISTINCT
-            LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
-            LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn
-          FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
-          WHERE LTRIM(RTRIM(ISNULL(remark4, ''))) = 'Final Processing'
-            AND ISNULL(LTRIM(RTRIM(Designno)), '') <> ''
-            AND ISNULL(LTRIM(RTRIM(pono)), '') <> ''
-        ) cdo
-          ON LTRIM(RTRIM(ISNULL(fi.V_order, ''))) = cdo.pono
-         AND LTRIM(RTRIM(ISNULL(fi.DesignNo, ''))) = cdo.dn
-        GROUP BY cdo.dn
-      ),
-      Chk AS (
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(Inw_type, ''))) AS inwType,
+          LTRIM(RTRIM(ISNULL(V_order, ''))) AS vOrder,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          ISNULL(SUM(ISNULL(Mtr, 0)), 0) AS mtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw
+        WHERE LTRIM(RTRIM(ISNULL(Inw_type, ''))) IN ('Process Inward', 'Finishing Inward', 'Reprocess Inward', 'MIll to Mill')
+        GROUP BY LTRIM(RTRIM(ISNULL(DesignNo, ''))), LTRIM(RTRIM(ISNULL(Inw_type, ''))), LTRIM(RTRIM(ISNULL(V_order, ''))), LTRIM(RTRIM(ISNULL(Lotno, '')))
+      `),
+      executeReadOnlyQuery(`
         SELECT
-          LTRIM(RTRIM(ISNULL(chk.Designno, ''))) AS dn,
-          ISNULL(SUM(ISNULL(chk.Chk_Mtr, 0)), 0) AS chkMtr,
-          ISNULL(SUM(ISNULL(chk.okmtr, 0)), 0) AS passMtr,
-          ISNULL(SUM(ISNULL(chk.Rtn_mtr, 0)), 0) AS rtnMtr,
-          ISNULL(SUM(ISNULL(chk.BitMtr, 0)), 0) AS bitMtr,
-          CASE WHEN SUM(ISNULL(chk.Sh_Ex, 0)) > 0 THEN 0 ELSE ROUND(SUM(ISNULL(chk.Sh_Ex, 0)), 2) END AS shortMtr,
-          CASE WHEN SUM(ISNULL(chk.Sh_Ex, 0)) < 0 THEN 0 ELSE ROUND(SUM(ISNULL(chk.Sh_Ex, 0)), 2) END AS excesMtr
-        FROM Dinesh_Weaving_ERP.dbo.Cloth_Inw_Chk chk
-        INNER JOIN (
-          SELECT DISTINCT LTRIM(RTRIM(ISNULL(pono, ''))) AS pono
-          FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
-          WHERE LTRIM(RTRIM(ISNULL(remark4, ''))) = 'Final Processing'
-            AND ISNULL(LTRIM(RTRIM(pono)), '') <> ''
-        ) cdo ON LTRIM(RTRIM(ISNULL(chk.v_order, ''))) = cdo.pono
-        GROUP BY LTRIM(RTRIM(ISNULL(chk.Designno, '')))
-      )
-      SELECT
-        LTRIM(RTRIM(ISNULL(bp.year_id, ''))) AS yearId,
-        LTRIM(RTRIM(ISNULL(bp.Org_sh, ''))) AS orgSh,
-        bp.refno,
-        LTRIM(RTRIM(ISNULL(bp.pono, ''))) AS pono,
-        CONVERT(varchar(10), bp.refdt, 120) AS refdt,
-        LTRIM(RTRIM(ISNULL(bp.ord_type, ''))) AS ordType,
-        LTRIM(RTRIM(ISNULL(bp.pnam, ''))) AS partyName,
-        LTRIM(RTRIM(ISNULL(bp.Designno, ''))) AS designNo,
-        LTRIM(RTRIM(ISNULL(bp.Fabric_type, ''))) AS fabricType,
-        LTRIM(RTRIM(ISNULL(bp.Order_by, ''))) AS orderBy,
-        LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) AS merchandiser,
-        LTRIM(RTRIM(ISNULL(bp.Qlty, ''))) AS qlty,
-        LTRIM(RTRIM(ISNULL(bp.Patten, ''))) AS pattern,
-        ROUND(ISNULL(bp.Order_Mtr, 0) + ISNULL(bp.AMD_Mtr, 0), 2) AS ordMtr,
-        ROUND(ISNULL(go.greyDely, 0), 2) AS greyDely,
-        ROUND(ISNULL(gr.greyRtn, 0), 2) AS greyRtn,
-        ROUND(ISNULL(fd.finalDely, 0), 2) AS finalDely,
-        ROUND(ISNULL(fi.prosInwd, 0), 2) AS prosInwd,
-        ISNULL(cdo.poCount, 0) AS proOrdCount,
-        ISNULL(cdo.lastPo, '') AS proOrd,
-        ISNULL(cdo.lastMill, '') AS processMill,
-        ROUND(ISNULL(ck.chkMtr, 0), 2) AS chkMtr,
-        ROUND(ISNULL(ck.passMtr, 0), 2) AS passMtr,
-        ROUND(ISNULL(ck.rtnMtr, 0), 2) AS rtnMtr,
-        ROUND(ISNULL(ck.bitMtr, 0), 2) AS bitMtr,
-        ROUND(ISNULL(ck.shortMtr, 0), 2) AS shortMtr,
-        ROUND(ISNULL(ck.excesMtr, 0), 2) AS excesMtr,
-        ROUND((ISNULL(bp.Des_Mtr, 0) + ISNULL(bp.gry_Des_Mtr, 0)) - ISNULL(bp.rtn, 0), 2) AS buyDelyMtr
-      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp
-      LEFT JOIN CdoFin cdo ON cdo.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      LEFT JOIN GreyOut go ON go.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      LEFT JOIN GreyRet gr ON gr.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      LEFT JOIN FinDly fd ON fd.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      LEFT JOIN FinInw fi ON fi.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      LEFT JOIN Chk ck ON ck.dn = LTRIM(RTRIM(ISNULL(bp.Designno, '')))
-      WHERE (ISNULL(bp.Order_Mtr, 0) + ISNULL(bp.AMD_Mtr, 0)) <> 0
-        AND bp.Designno IS NOT NULL
-      ORDER BY bp.refdt DESC, bp.refno DESC
-    `);
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          ISNULL(SUM(ISNULL(Chk_Mtr, 0)), 0) AS chkMtr,
+          ISNULL(SUM(ISNULL(okmtr, 0)), 0) AS passMtr,
+          ISNULL(SUM(ISNULL(Rtn_mtr, 0)), 0) AS rtnMtr,
+          ISNULL(SUM(ISNULL(BitMtr, 0)), 0) AS bitMtr,
+          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) < 0 THEN Sh_Ex ELSE 0 END), 0) AS shortMtr,
+          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) > 0 THEN Sh_Ex ELSE 0 END), 0) AS excesMtr
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Inw_Chk
+        WHERE LTRIM(RTRIM(ISNULL(Lotno, ''))) NOT IN ('', '-')
+          AND LTRIM(RTRIM(ISNULL(Designno, ''))) <> ''
+        GROUP BY LTRIM(RTRIM(ISNULL(Designno, ''))), LTRIM(RTRIM(ISNULL(Lotno, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS dn,
+          ROUND(SUM(ISNULL(Gry_Unchk_Mtr, 0) + ISNULL(Gry_Unpack_Mtr, 0) + ISNULL(Gry_Unbilled_Mtr, 0)), 2) AS greyStockMtr,
+          ROUND(SUM(ISNULL(Unchked_Mtr, 0) + ISNULL(Unpacked_Mtr, 0) + ISNULL(Unbilled_Mtr, 0)), 2) AS finStockMtr,
+          ROUND(SUM(ISNULL(Total_Mtr, 0)), 2) AS totalStockMtr
+        FROM Dinesh_Weaving_ERP.dbo.Stock_Report_IBPO
+        WHERE ISNULL(LTRIM(RTRIM(Designno)), '') <> ''
+        GROUP BY LTRIM(RTRIM(ISNULL(Designno, '')))
+      `).catch(() => [])
+    ]);
+
+    // Build fast in-memory Maps
+    const cdoMap = new Map();
+    const poStageMap = new Map();
+    for (const r of cdoRows) {
+      const dn = cleanStr(r.dn).toUpperCase();
+      const po = cleanStr(r.pono);
+      const poUp = po.toUpperCase();
+      const st = cleanStr(r.stage);
+      const mill = cleanStr(r.mill);
+      if (!dn || !po) continue;
+      poStageMap.set(`${dn}|${poUp}`, st);
+      let c = cdoMap.get(dn);
+      if (!c) {
+        c = { poSet: new Set(), finSet: new Set(), semiSet: new Set(), lastFinalPo: '', lastAnyPo: '', lastFinalMill: '', lastAnyMill: '' };
+        cdoMap.set(dn, c);
+      }
+      c.poSet.add(poUp);
+      if (po > c.lastAnyPo) { c.lastAnyPo = po; c.lastAnyMill = mill; }
+      if (st === 'Final Processing') {
+        c.finSet.add(poUp);
+        if (po > c.lastFinalPo) { c.lastFinalPo = po; c.lastFinalMill = mill; }
+      } else if (st === 'Semi Processing') {
+        c.semiSet.add(poUp);
+      }
+    }
+
+    const greyOutMap = new Map(greyOutRows.map(r => [cleanStr(r.dn).toUpperCase(), Number(r.greyDely) || 0]));
+    const greyRetMap = new Map(greyRetRows.map(r => [cleanStr(r.dn).toUpperCase(), Number(r.greyRtn) || 0]));
+    const finDlyMap = new Map(finDlyRows.map(r => [cleanStr(r.dn).toUpperCase(), Number(r.finalDely) || 0]));
+    const stkMap = new Map(stkRows.map(r => [cleanStr(r.dn).toUpperCase(), r]));
+
+    // Aggregate Cloth_Final_Inw per design + collect pure processed Lotno keys
+    const finInwMap = new Map();
+    const procLotSet = new Set();
+    for (const r of finInwRows) {
+      const dn = cleanStr(r.dn).toUpperCase();
+      const tLow = cleanStr(r.inwType).toLowerCase();
+      const poUp = cleanStr(r.vOrder).toUpperCase();
+      const lnUp = cleanStr(r.lotNo).toUpperCase();
+      const m = Number(r.mtr) || 0;
+      if (!dn) continue;
+      if (lnUp && lnUp !== '-') procLotSet.add(`${dn}|${lnUp}`);
+
+      let agg = finInwMap.get(dn);
+      if (!agg) {
+        agg = { prosInwd: 0, finalPoInwd: 0, semiPoInwd: 0, reprocInwd: 0, m2mInwd: 0 };
+        finInwMap.set(dn, agg);
+      }
+      if (tLow === 'process inward' || tLow === 'finishing inward') {
+        agg.prosInwd += m;
+        const st = poStageMap.get(`${dn}|${poUp}`);
+        if (st === 'Final Processing') agg.finalPoInwd += m;
+        else if (st === 'Semi Processing') agg.semiPoInwd += m;
+      } else if (tLow === 'reprocess inward') {
+        agg.reprocInwd += m;
+      } else if (tLow === 'mill to mill') {
+        agg.m2mInwd += m;
+      }
+    }
+
+    // Aggregate Cloth_Inw_Chk joined in memory by (DesignNo, Lotno) against ProcLots (recovers 17.35M+ blank v_order!)
+    const chkMap = new Map();
+    for (const c of chkLotRows) {
+      const dn = cleanStr(c.dn).toUpperCase();
+      const ln = cleanStr(c.lotNo).toUpperCase();
+      if (!procLotSet.has(`${dn}|${ln}`)) continue;
+      let agg = chkMap.get(dn);
+      if (!agg) {
+        agg = { chkMtr: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shortMtr: 0, excesMtr: 0 };
+        chkMap.set(dn, agg);
+      }
+      agg.chkMtr += Number(c.chkMtr) || 0;
+      agg.passMtr += Number(c.passMtr) || 0;
+      agg.rtnMtr += Number(c.rtnMtr) || 0;
+      agg.bitMtr += Number(c.bitMtr) || 0;
+      agg.shortMtr += Number(c.shortMtr) || 0;
+      agg.excesMtr += Number(c.excesMtr) || 0;
+    }
 
     const yearSet = new Set();
     const ordTypeSet = new Set();
@@ -153,24 +224,48 @@ async function loadAllProcessDesignStatus(forceRefresh = false) {
     const merchSet = new Set();
     const partySet = new Set();
 
-    const mapped = rows.map(r => {
+    const mapped = bpRows.map(r => {
+      const dnKey = cleanStr(r.designNo).toUpperCase();
+      const cdo = cdoMap.get(dnKey);
+      const fi = finInwMap.get(dnKey);
+      const ck = chkMap.get(dnKey);
+      const stObj = stkMap.get(dnKey);
+
       const ordMtr = round2(r.ordMtr);
-      const greyDely = round2(r.greyDely);
-      const greyRtn = round2(r.greyRtn);
+      const greyDely = round2(greyOutMap.get(dnKey) || 0);
+      const greyRtn = round2(greyRetMap.get(dnKey) || 0);
       const greyNetDely = round2(Math.max(0, greyDely - greyRtn));
-      const finalDely = round2(r.finalDely);
-      const prosInwd = round2(r.prosInwd);
-      const inwBal = round2(Math.max(0, greyNetDely - prosInwd));
-      const passMtr = round2(r.passMtr);
-      const rtnMtr = round2(r.rtnMtr);
-      const bitMtr = round2(r.bitMtr);
-      const shortMtr = round2(r.shortMtr);
-      const excesMtr = round2(r.excesMtr);
+      const finalDely = round2(finDlyMap.get(dnKey) || 0);
+      const prosInwd = round2(fi ? fi.prosInwd : 0);
+      const finalPoInwd = round2(fi ? fi.finalPoInwd : 0);
+      const semiPoInwd = round2(fi ? fi.semiPoInwd : 0);
+      const reprocInwd = round2(fi ? fi.reprocInwd : 0);
+      const m2mInwd = round2(fi ? fi.m2mInwd : 0);
+      const totalPoCount = cdo ? cdo.poSet.size : 0;
+      const finalPoCount = cdo ? cdo.finSet.size : 0;
+      const semiPoCount = cdo ? cdo.semiSet.size : 0;
+      const passMtr = round2(ck ? ck.passMtr : 0);
+      const rtnMtr = round2(ck ? ck.rtnMtr : 0);
+      const bitMtr = round2(ck ? ck.bitMtr : 0);
+      const shortMtr = round2(ck ? ck.shortMtr : 0);
+      const excesMtr = round2(ck ? ck.excesMtr : 0);
       const buyDelyMtr = round2(r.buyDelyMtr);
       const ordBal = round2(ordMtr - buyDelyMtr);
-      const processLoss = greyNetDely > 0 ? round2(prosInwd - greyNetDely) : 0;
-      const shrinkInwPct = greyNetDely > 0 ? round2((1 - (prosInwd / greyNetDely)) * 100) : null;
-      const shrinkPassPct = greyNetDely > 0 ? round2((1 - (passMtr / greyNetDely)) * 100) : null;
+      const stockMtr = round2(stObj ? stObj.totalStockMtr : 0);
+      const greyStockMtr = round2(stObj ? stObj.greyStockMtr : 0);
+      const finStockMtr = round2(stObj ? stObj.finStockMtr : 0);
+
+      // Loss / Shrinkage basis: prefer Final Processing PO inward when Final POs exist (avoids multi-stage double count).
+      const inwBasis = finalPoInwd > 0 ? finalPoInwd : prosInwd;
+      const isMultiStageSemiOnly = finalPoCount === 0 && semiPoCount > 1 && greyNetDely > 0 && prosInwd > greyNetDely * 1.15;
+      const inwBal = greyNetDely > 0 ? round2(Math.max(0, greyNetDely - inwBasis)) : 0;
+      const processLoss = (greyNetDely > 0 && !isMultiStageSemiOnly) ? round2(inwBasis - greyNetDely) : null;
+      const shrinkInwPct = (greyNetDely > 0 && inwBasis > 0 && !isMultiStageSemiOnly)
+        ? round2((1 - (inwBasis / greyNetDely)) * 100)
+        : null;
+      const shrinkPassPct = (greyNetDely > 0 && passMtr > 0 && passMtr <= greyNetDely * 1.15)
+        ? round2((1 - (passMtr / greyNetDely)) * 100)
+        : null;
 
       const obj = {
         yearId: cleanStr(r.yearId) || '-',
@@ -192,21 +287,33 @@ async function loadAllProcessDesignStatus(forceRefresh = false) {
         greyNetDely,
         finalDely,
         prosInwd,
+        finalPoInwd,
+        semiPoInwd,
+        reprocInwd,
+        m2mInwd,
+        inwBasis,
         inwBal,
         processLoss,
         shrinkInwPct,
         shrinkPassPct,
-        proOrdCount: Number(r.proOrdCount) || 0,
-        proOrd: cleanStr(r.proOrd) || '',
-        processMill: cleanStr(r.processMill) || '',
-        chkMtr: round2(r.chkMtr),
+        isMultiStageSemiOnly,
+        totalPoCount,
+        finalPoCount,
+        semiPoCount,
+        proOrdCount: totalPoCount,
+        proOrd: cdo ? (cdo.lastFinalPo || cdo.lastAnyPo || '') : '',
+        processMill: cdo ? (cdo.lastFinalMill || cdo.lastAnyMill || '') : '',
+        chkMtr: round2(ck ? ck.chkMtr : 0),
         passMtr,
         rtnMtr,
         bitMtr,
         shortMtr,
         excesMtr,
         buyDelyMtr,
-        ordBal
+        ordBal,
+        stockMtr,
+        greyStockMtr,
+        finStockMtr
       };
       const st = deriveStatus(obj);
       obj.status = st.code;
@@ -249,6 +356,7 @@ function summarize(rows) {
   let excesMtr = 0;
   let buyDelyMtr = 0;
   let ordBal = 0;
+  let stockMtr = 0;
   let withPo = 0;
   let withGrey = 0;
   let withInw = 0;
@@ -280,8 +388,9 @@ function summarize(rows) {
     shortMtr += r.shortMtr;
     excesMtr += r.excesMtr;
     buyDelyMtr += r.buyDelyMtr;
+    stockMtr += r.stockMtr;
     if (r.ordBal > 0) ordBal += r.ordBal;
-    if (r.proOrdCount > 0) withPo += 1;
+    if (r.totalPoCount > 0) withPo += 1;
     if (r.greyDely > 0) withGrey += 1;
     if (r.prosInwd > 0) withInw += 1;
     if (r.passMtr > 0 || r.rtnMtr > 0 || r.bitMtr > 0) withInsp += 1;
@@ -312,6 +421,7 @@ function summarize(rows) {
     excesMtr: round2(excesMtr),
     buyDelyMtr: round2(buyDelyMtr),
     ordBal: round2(ordBal),
+    stockMtr: round2(stockMtr),
     statusCounts,
     minDate: minDate || '-',
     maxDate: maxDate || '-'
@@ -343,12 +453,13 @@ function groupRows(rows, keyField, label) {
         shortMtr: 0,
         excesMtr: 0,
         buyDelyMtr: 0,
-        ordBal: 0
+        ordBal: 0,
+        stockMtr: 0
       };
       map.set(k, g);
     }
     g.orders += 1;
-    if (r.proOrdCount > 0) g.withPo += 1;
+    if (r.totalPoCount > 0) g.withPo += 1;
     if (r.status === 'DELIVERED') g.delivered += 1;
     g.ordMtr += r.ordMtr;
     g.greyDely += r.greyDely;
@@ -363,6 +474,7 @@ function groupRows(rows, keyField, label) {
     g.shortMtr += r.shortMtr;
     g.excesMtr += r.excesMtr;
     g.buyDelyMtr += r.buyDelyMtr;
+    g.stockMtr += r.stockMtr;
     if (r.ordBal > 0) g.ordBal += r.ordBal;
   }
 
@@ -381,7 +493,8 @@ function groupRows(rows, keyField, label) {
     shortMtr: round2(g.shortMtr),
     excesMtr: round2(g.excesMtr),
     buyDelyMtr: round2(g.buyDelyMtr),
-    ordBal: round2(g.ordBal)
+    ordBal: round2(g.ordBal),
+    stockMtr: round2(g.stockMtr)
   })).sort((a, b) => b.ordMtr - a.ordMtr);
 }
 
@@ -508,20 +621,21 @@ async function getProcessDesignStatus({
 }
 
 /**
- * Full DESIGN No. wise Status Report for Cloth Dyeing / Processing:
- * - Buyer Order summary block (with Process Loss, Shrinkage % Inwd/Pass, Buyer Dly, Balance & Stock Mtr)
- * - Every Process Order block (Semi + Final Processing) linked by Lotno to Checking (Pass/Rtn/Bit/Short/Excess)
+ * Exact Reports51 (Report_Master.aspx) parity for DESIGN No. wise Status Report:
+ * - Buyer Order row reads dbo.Process_Status_DesignNoWise verbatim
+ * - Each Process Order block shows design-level Grey Dely, Un-Pross GreyRtn, PO Process Inward,
+ *   Lot-linked Pass/Rtn/Bit/Short/Excess, Process Loss, and Shrinkage % (InwdMtr / PassMtr).
  * Strictly READ-ONLY.
  */
 async function getProcessDesignStatusDetail(designNo) {
   const dn = cleanStr(designNo);
   if (!dn) return { designNo: '', buyerOrder: null, processOrders: [], pos: [] };
 
-  const [bpRows, pos, greyDelyRows, greyRetRows, finInwLotRows, chkLotRows, stockRows] = await Promise.all([
+  const [rawViewRows, pos, greyDelyRows, greyRetRows, finInwLotRows, chkLotRows, lifecycleRows] = await Promise.all([
     executeReadOnlyQuery(`
       SELECT TOP 1
-        LTRIM(RTRIM(ISNULL(year_id, ''))) AS yearId,
-        LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        year_id AS yearId,
+        Org_sh AS orgSh,
         refno,
         LTRIM(RTRIM(ISNULL(pono, ''))) AS pono,
         CONVERT(varchar(10), refdt, 120) AS refdt,
@@ -533,9 +647,18 @@ async function getProcessDesignStatusDetail(designNo) {
         LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser,
         LTRIM(RTRIM(ISNULL(Qlty, ''))) AS qlty,
         LTRIM(RTRIM(ISNULL(Patten, ''))) AS pattern,
-        ROUND(ISNULL(Order_Mtr, 0) + ISNULL(AMD_Mtr, 0), 2) AS ordMtr,
-        ROUND((ISNULL(Des_Mtr, 0) + ISNULL(gry_Des_Mtr, 0)) - ISNULL(rtn, 0), 2) AS buyDelyMtr
-      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+        OrdMtr AS ordMtr,
+        GreyDely AS greyDely,
+        GreyRtn AS greyRtn,
+        FinalDely AS finalDely,
+        ProsInwd AS prosInwd,
+        PassMtr AS passMtr,
+        RtnMtr AS rtnMtr,
+        BitMtr AS bitMtr,
+        ShortMtr AS shortMtr,
+        ExcesMtr AS excesMtr,
+        BuyDelyMtr AS buyDelyMtr
+      FROM Dinesh_Weaving_ERP.dbo.Process_Status_DesignNoWise
       WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
     `, { dn }),
     executeReadOnlyQuery(`
@@ -552,22 +675,16 @@ async function getProcessDesignStatusDetail(designNo) {
         ISNULL(ord_qty, 0) AS ordQty,
         ISNULL(Rate, 0) AS rate,
         ISNULL(GryRate, 0) AS gryRate,
-        ISNULL(nett, 0) AS nett,
-        LTRIM(RTRIM(ISNULL(DespDate, ''))) AS despDate,
-        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName
+        ISNULL(nett, 0) AS nett
       FROM Dinesh_Weaving_ERP.dbo.Cloth_DyeingOrder
       WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
       ORDER BY podt ASC, Refno ASC
     `, { dn }),
     executeReadOnlyQuery(`
-      SELECT
-        LTRIM(RTRIM(ISNULL(V_Order, ''))) AS vOrder,
-        ROUND(ISNULL(SUM(ISNULL(Mtr, 0)), 0), 2) AS mtr,
-        COUNT(*) AS pcs
+      SELECT ROUND(ISNULL(SUM(ISNULL(Mtr, 0)), 0), 2) AS mtr
       FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
       WHERE LTRIM(RTRIM(ISNULL(Dc_type, ''))) = 'Process Delivery'
         AND LTRIM(RTRIM(ISNULL(DesignNo, ''))) = @dn
-      GROUP BY LTRIM(RTRIM(ISNULL(V_Order, '')))
     `, { dn }),
     executeReadOnlyQuery(`
       SELECT ROUND(ISNULL(SUM(ISNULL(Mtr, 0)), 0), 2) AS mtr
@@ -583,6 +700,7 @@ async function getProcessDesignStatusDetail(designNo) {
         ROUND(ISNULL(SUM(ISNULL(Mtr, 0)), 0), 2) AS mtr
       FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Inw
       WHERE LTRIM(RTRIM(ISNULL(DesignNo, ''))) = @dn
+        AND LTRIM(RTRIM(ISNULL(Inw_type, ''))) IN ('Process Inward', 'Finishing Inward')
       GROUP BY LTRIM(RTRIM(ISNULL(V_order, ''))), LTRIM(RTRIM(ISNULL(Lotno, '')))
     `, { dn }),
     executeReadOnlyQuery(`
@@ -599,47 +717,66 @@ async function getProcessDesignStatusDetail(designNo) {
       GROUP BY LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(v_order, '')))
     `, { dn }),
     executeReadOnlyQuery(`
-      SELECT TOP 1
-        ROUND(ISNULL(Gry_Unchk_Mtr, 0) + ISNULL(Gry_Unpack_Mtr, 0) + ISNULL(Gry_Unbilled_Mtr, 0), 2) AS greyStockMtr,
-        ROUND(ISNULL(Unchked_Mtr, 0) + ISNULL(Unpacked_Mtr, 0) + ISNULL(Unbilled_Mtr, 0), 2) AS finStockMtr,
-        ROUND(ISNULL(Total_Mtr, 0), 2) AS totalStockMtr
-      FROM Dinesh_Weaving_ERP.dbo.Stock_Report_IBPO
+      SELECT
+        Sord AS sord,
+        LTRIM(RTRIM(ISNULL(Stype, ''))) AS stype,
+        LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+        LTRIM(RTRIM(ISNULL(Year_id, ''))) AS yearId,
+        Refno AS refno,
+        LTRIM(RTRIM(ISNULL(Pono, ''))) AS pono,
+        CONVERT(varchar(10), Podt, 120) AS podt,
+        LTRIM(RTRIM(ISNULL(Pnam, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(Fabric, ''))) AS fabric,
+        LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
+        ISNULL(GryRate, 0) AS gryRate,
+        LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+        ISNULL(TPcs, 0) AS pcs,
+        ISNULL(TMtrs, 0) AS mtrs,
+        ISNULL(Rate, 0) AS rate,
+        ISNULL(nett, 0) AS nett,
+        ISNULL(BitMtr, 0) AS bitMtr,
+        ISNULL(ShortMtr, 0) AS shortMtr,
+        ISNULL(ExcesMtr, 0) AS excesMtr,
+        LTRIM(RTRIM(ISNULL(Remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Process_order_DelyRcvdBills_Detail
       WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
-    `, { dn }).catch(() => [])
+      ORDER BY Pono ASC, Sord ASC, Podt ASC, Refno ASC
+    `, { dn })
   ]);
 
-  const designGreyDely = round2(greyDelyRows.reduce((s, r) => s + (Number(r.mtr) || 0), 0));
-  const greyByPo = new Map(greyDelyRows.map(r => [cleanStr(r.vOrder).toUpperCase(), round2(r.mtr)]));
-  const designGreyRtn = round2((greyRetRows[0] && greyRetRows[0].mtr) || 0);
-  const netGreyDely = round2(Math.max(0, designGreyDely - designGreyRtn));
+  const rv = rawViewRows[0] || {};
+  const designGreyDely = round2(rv.greyDely !== undefined && rv.greyDely !== null ? rv.greyDely : (greyDelyRows[0] && greyDelyRows[0].mtr) || 0);
+  const designGreyRtn = round2(rv.greyRtn !== undefined && rv.greyRtn !== null ? rv.greyRtn : (greyRetRows[0] && greyRetRows[0].mtr) || 0);
+  const netGreyDely = round2(designGreyDely - designGreyRtn);
 
-  // Map Lotno -> inspection aggregates (solves Cloth_Inw_Chk rows where v_order is '-')
+  // Build Lotno -> Checking map (handles Cloth_Inw_Chk rows where v_order is '-')
   const chkByLot = new Map();
   const chkByPoDirect = new Map();
+  const emptyChk = () => ({ chkMtr: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shEx: 0 });
+  const addChk = (target, c) => {
+    target.chkMtr = round2(target.chkMtr + (Number(c.chkMtr) || 0));
+    target.passMtr = round2(target.passMtr + (Number(c.passMtr) || 0));
+    target.rtnMtr = round2(target.rtnMtr + (Number(c.rtnMtr) || 0));
+    target.bitMtr = round2(target.bitMtr + (Number(c.bitMtr) || 0));
+    target.shEx = round2(target.shEx + (Number(c.shEx) || 0));
+  };
+
   for (const c of chkLotRows) {
     const lk = cleanStr(c.lotNo).toUpperCase();
     if (lk && lk !== '-') {
       let agg = chkByLot.get(lk);
-      if (!agg) { agg = { chkMtr: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shEx: 0 }; chkByLot.set(lk, agg); }
-      agg.chkMtr = round2(agg.chkMtr + (Number(c.chkMtr) || 0));
-      agg.passMtr = round2(agg.passMtr + (Number(c.passMtr) || 0));
-      agg.rtnMtr = round2(agg.rtnMtr + (Number(c.rtnMtr) || 0));
-      agg.bitMtr = round2(agg.bitMtr + (Number(c.bitMtr) || 0));
-      agg.shEx = round2(agg.shEx + (Number(c.shEx) || 0));
+      if (!agg) { agg = emptyChk(); chkByLot.set(lk, agg); }
+      addChk(agg, c);
     }
     const pk = cleanStr(c.vOrder).toUpperCase();
     if (pk && pk !== '-') {
       let agg = chkByPoDirect.get(pk);
-      if (!agg) { agg = { chkMtr: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shEx: 0 }; chkByPoDirect.set(pk, agg); }
-      agg.chkMtr = round2(agg.chkMtr + (Number(c.chkMtr) || 0));
-      agg.passMtr = round2(agg.passMtr + (Number(c.passMtr) || 0));
-      agg.rtnMtr = round2(agg.rtnMtr + (Number(c.rtnMtr) || 0));
-      agg.bitMtr = round2(agg.bitMtr + (Number(c.bitMtr) || 0));
-      agg.shEx = round2(agg.shEx + (Number(c.shEx) || 0));
+      if (!agg) { agg = emptyChk(); chkByPoDirect.set(pk, agg); }
+      addChk(agg, c);
     }
   }
 
-  // Group Cloth_Final_Inw lots by PO
   const inwByPo = new Map();
   for (const r of finInwLotRows) {
     const pk = cleanStr(r.vOrder).toUpperCase();
@@ -652,39 +789,27 @@ async function getProcessDesignStatusDetail(designNo) {
     if (ln && ln !== '-' && !cur.lots.includes(ln)) cur.lots.push(ln);
   }
 
-  const calcMetrics = (inwMtr, passMtr) => {
-    const loss = netGreyDely > 0 ? round2(inwMtr - netGreyDely) : 0;
-    const shrinkInwPct = netGreyDely > 0 ? round2((1 - (inwMtr / netGreyDely)) * 100) : null;
-    const shrinkPassPct = netGreyDely > 0 ? round2((1 - (passMtr / netGreyDely)) * 100) : null;
-    return { processLoss: loss, shrinkInwPct, shrinkPassPct };
-  };
+  const fabricType = cleanStr(rv.fabricType) || '-';
 
-  const bp = bpRows[0] || {};
-  const stk = stockRows[0] || {};
-  const fabricType = cleanStr(bp.fabricType) || '-';
-
+  // Exact Report_Master.aspx Process Order rows (design-level GreyDely/GreyRtn, PO Process Inward, Lot-linked Checking)
   const processOrders = pos.map(p => {
     const k = cleanStr(p.pono).toUpperCase();
     const iw = inwByPo.get(k) || { mtr: 0, pcs: 0, lots: [] };
-    let chkMtr = 0, passMtr = 0, rtnMtr = 0, bitMtr = 0, shEx = 0;
+    const agg = emptyChk();
     if (iw.lots.length > 0) {
       for (const ln of iw.lots) {
         const hit = chkByLot.get(ln.toUpperCase());
-        if (hit) {
-          chkMtr = round2(chkMtr + hit.chkMtr);
-          passMtr = round2(passMtr + hit.passMtr);
-          rtnMtr = round2(rtnMtr + hit.rtnMtr);
-          bitMtr = round2(bitMtr + hit.bitMtr);
-          shEx = round2(shEx + hit.shEx);
-        }
+        if (hit) addChk(agg, hit);
       }
     } else if (chkByPoDirect.has(k)) {
-      const hit = chkByPoDirect.get(k);
-      chkMtr = hit.chkMtr; passMtr = hit.passMtr; rtnMtr = hit.rtnMtr; bitMtr = hit.bitMtr; shEx = hit.shEx;
+      addChk(agg, chkByPoDirect.get(k));
     }
-    const shortMtr = shEx < 0 ? round2(shEx) : 0;
-    const excesMtr = shEx > 0 ? round2(shEx) : 0;
-    const met = calcMetrics(iw.mtr, passMtr);
+
+    const shortMtr = agg.shEx < 0 ? round2(agg.shEx) : null;
+    const excesMtr = agg.shEx >= 0 ? round2(agg.shEx) : 0;
+    const processLoss = netGreyDely > 0 ? round2(iw.mtr - netGreyDely) : round2(iw.mtr);
+    const shrinkInwPct = netGreyDely > 0 ? round2((1 - (iw.mtr / netGreyDely)) * 100) : null;
+    const shrinkPassPct = netGreyDely > 0 ? round2((1 - (agg.passMtr / netGreyDely)) * 100) : null;
 
     return {
       ...p,
@@ -694,79 +819,250 @@ async function getProcessDesignStatusDetail(designNo) {
       gryRate: round2(p.gryRate),
       nett: round2(p.nett),
       greyDely: designGreyDely,
-      poGreyDely: greyByPo.get(k) || 0,
       greyRtn: designGreyRtn,
       greyNetDely: netGreyDely,
       inwMtr: iw.mtr,
       inwPcs: iw.pcs,
       lots: iw.lots,
-      chkMtr,
-      passMtr,
-      rtnMtr,
-      bitMtr,
+      passMtr: agg.passMtr,
+      rtnMtr: agg.rtnMtr,
+      bitMtr: agg.bitMtr,
       shortMtr,
       excesMtr,
-      shEx,
-      ...met
+      processLoss,
+      shrinkInwPct,
+      shrinkPassPct
     };
   });
 
-  // Buyer Order row (mirrors Crystal Report: Final Processing totals if any exist, else 0 like the screenshot)
-  const finalPos = processOrders.filter(p => /final/i.test(p.stage));
-  const sumF = (field) => round2(finalPos.reduce((s, p) => s + (Number(p[field]) || 0), 0));
-  const buyInwMtr = finalPos.length > 0 ? sumF('inwMtr') : 0;
-  const buyPassMtr = finalPos.length > 0 ? sumF('passMtr') : 0;
-  const buyRtnMtr = finalPos.length > 0 ? sumF('rtnMtr') : 0;
-  const buyBitMtr = finalPos.length > 0 ? sumF('bitMtr') : 0;
-  const buyShortMtr = finalPos.length > 0 ? sumF('shortMtr') : 0;
-  const buyExcesMtr = finalPos.length > 0 ? sumF('excesMtr') : 0;
-  const buyOrdMtr = round2(bp.ordMtr);
-  const buyDelyMtr = round2(bp.buyDelyMtr);
+  // Exact Report_Master.aspx Buyer Order row (from dbo.Process_Status_DesignNoWise verbatim)
+  const rawInw = round2(rv.prosInwd || 0);
+  const rawPass = rv.passMtr === null || rv.passMtr === undefined ? null : round2(rv.passMtr);
+  const rawRtn = rv.rtnMtr === null || rv.rtnMtr === undefined ? null : round2(rv.rtnMtr);
+  const rawBit = rv.bitMtr === null || rv.bitMtr === undefined ? null : round2(rv.bitMtr);
+  const rawShort = rv.shortMtr === null || rv.shortMtr === undefined ? null : round2(rv.shortMtr);
+  const rawExcess = rv.excesMtr === null || rv.excesMtr === undefined ? null : round2(rv.excesMtr);
+  const buyOrdMtr = round2(rv.ordMtr || 0);
+  const buyDelyMtr = round2(rv.buyDelyMtr || 0);
   const buyDelyBal = round2(buyOrdMtr - buyDelyMtr);
-  const buyMet = calcMetrics(buyInwMtr, buyPassMtr);
+  const buyLoss = netGreyDely > 0 ? round2(rawInw - netGreyDely) : round2(rawInw);
+  const buyShrinkInw = netGreyDely > 0 ? round2((1 - (rawInw / netGreyDely)) * 100) : null;
+  const buyShrinkPass = (netGreyDely > 0 && rawPass !== null) ? round2((1 - (rawPass / netGreyDely)) * 100) : null;
 
   const buyerOrder = {
-    yearId: cleanStr(bp.yearId) || '-',
-    orgSh: cleanStr(bp.orgSh) || '-',
-    refno: bp.refno ?? '-',
-    pono: cleanStr(bp.pono) || '-',
-    refdt: bp.refdt || '-',
-    partyName: cleanStr(bp.partyName) || '-',
-    designNo: cleanStr(bp.designNo) || dn,
-    qlty: cleanStr(bp.qlty) || '-',
-    pattern: cleanStr(bp.pattern) || '-',
-    ordType: cleanStr(bp.ordType) || '-',
+    yearId: cleanStr(rv.yearId) || '-',
+    orgSh: cleanStr(rv.orgSh) || '-',
+    refno: rv.refno ?? '-',
+    pono: cleanStr(rv.pono) || '-',
+    refdt: rv.refdt || '-',
+    partyName: cleanStr(rv.partyName) || '-',
+    designNo: cleanStr(rv.designNo) || dn,
+    qlty: cleanStr(rv.qlty) || '-',
+    pattern: cleanStr(rv.pattern) || '-',
+    ordType: cleanStr(rv.ordType) || '-',
     fabricType,
-    merchandiser: cleanStr(bp.merchandiser) || '-',
-    orderBy: cleanStr(bp.orderBy) || '-',
+    merchandiser: cleanStr(rv.merchandiser) || '-',
+    orderBy: cleanStr(rv.orderBy) || '-',
     ordMtr: buyOrdMtr,
     greyDely: designGreyDely,
     greyRtn: designGreyRtn,
     greyNetDely: netGreyDely,
-    prosInwd: buyInwMtr,
-    passMtr: buyPassMtr,
-    rtnMtr: buyRtnMtr,
-    bitMtr: buyBitMtr,
-    shortMtr: buyShortMtr,
-    excesMtr: buyExcesMtr,
-    ...buyMet,
+    prosInwd: rawInw,
+    passMtr: rawPass,
+    rtnMtr: rawRtn,
+    bitMtr: rawBit,
+    shortMtr: rawShort,
+    excesMtr: rawExcess,
+    processLoss: buyLoss,
+    shrinkInwPct: buyShrinkInw,
+    shrinkPassPct: buyShrinkPass,
     buyDelyMtr,
     buyDelyBal,
-    stockMtr: round2(stk.totalStockMtr),
-    greyStockMtr: round2(stk.greyStockMtr),
-    finStockMtr: round2(stk.finStockMtr),
-    hasFinalPo: finalPos.length > 0
+    stockMtr: null
   };
 
   return {
     designNo: dn,
     buyerOrder,
     processOrders,
-    pos: processOrders
+    pos: processOrders,
+    lifecycleRows: lifecycleRows.map(normalizeLifecycleRow)
   };
+}
+
+function normalizeLifecycleRow(r) {
+  const sord = Number(r.sord) || 0;
+  const base = {
+    sord,
+    stype: cleanStr(r.stype),
+    orgSh: cleanStr(r.orgSh) || '-',
+    yearId: cleanStr(r.yearId) || '-',
+    refno: r.refno,
+    pono: cleanStr(r.pono) || '-',
+    podt: r.podt || '-',
+    partyName: cleanStr(r.partyName) || '-',
+    designNo: cleanStr(r.designNo) || '-',
+    fabric: cleanStr(r.fabric) || '-',
+    color: cleanStr(r.color) || '-',
+    gryRate: round2(r.gryRate),
+    lotNo: cleanStr(r.lotNo) || '-',
+    pcs: Number(r.pcs) || 0,
+    mtrs: round2(r.mtrs),
+    remarks: cleanStr(r.remarks),
+    // Normalized meaning (translating ERP's overloaded Rate/nett/BitMtr/ShortMtr/ExcesMtr per Sord!)
+    rate: 0,
+    nettAmt: 0,
+    billAmt: 0,
+    otherAmt: 0,
+    billNo: '',
+    passMtr: 0,
+    rtnMtr: 0,
+    bitMtr: 0,
+    shortMtr: 0,
+    excesMtr: 0
+  };
+  if (sord === 1) {
+    // Order Details
+    base.rate = round2(r.rate);
+    base.nettAmt = round2(r.nett);
+  } else if (sord === 2) {
+    // Delivery Details
+    base.rate = round2(r.rate);
+  } else if (sord === 3) {
+    // Process Inward (in view: Rate=Pass/OK, nett=Rtn, BitMtr=Bit, ShortMtr=Exces(+), ExcesMtr=Short(-))
+    base.passMtr = round2(r.rate);
+    base.rtnMtr = round2(r.nett);
+    base.bitMtr = round2(r.bitMtr);
+    base.excesMtr = round2(r.shortMtr);
+    base.shortMtr = round2(r.excesMtr);
+  } else if (sord === 4) {
+    // Bills Received (in view: Color=BillNo, Lotno=PtyDcno, Rate=Rate, nett=Oth, BitMtr=Amt, ShortMtr=NettAmt)
+    base.billNo = cleanStr(r.color);
+    base.rate = round2(r.rate);
+    base.otherAmt = round2(r.nett);
+    base.billAmt = round2(r.bitMtr);
+    base.nettAmt = round2(r.shortMtr);
+  }
+  return base;
+}
+
+/**
+ * Direct paginated query over dbo.Process_order_DelyRcvdBills_Detail (128k+ rows)
+ * Strictly READ-ONLY.
+ */
+async function getProcessPoLifecycle({
+  orgSh = 'ALL',
+  yearId = 'ALL',
+  sord = 'ALL',
+  partyName = 'ALL',
+  q = '',
+  fromDate = '',
+  toDate = '',
+  page = 1,
+  limit = 100,
+  exportCsv = false,
+  forceRefresh = false
+} = {}) {
+  const safePage = exportCsv ? 1 : Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = exportCsv
+    ? Math.min(Math.max(1, parseInt(limit, 10) || 50000), 50000)
+    : Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const offset = (safePage - 1) * safeLimit;
+
+  const params = { off: offset, lim: safeLimit };
+  const baseConds = ['1=1'];
+  if (orgSh && orgSh !== 'ALL') { params.orgSh = cleanStr(orgSh).toUpperCase(); baseConds.push("LTRIM(RTRIM(ISNULL(Org_sh, ''))) = @orgSh"); }
+  if (yearId && yearId !== 'ALL') { params.yearId = cleanStr(yearId); baseConds.push("LTRIM(RTRIM(ISNULL(Year_id, ''))) = @yearId"); }
+  if (partyName && partyName !== 'ALL' && partyName !== 'All') { params.party = cleanStr(partyName); baseConds.push("LTRIM(RTRIM(ISNULL(Pnam, ''))) = @party"); }
+  if (fromDate) { params.fromDt = fromDate; baseConds.push('Podt >= @fromDt'); }
+  if (toDate) { params.toDt = `${toDate} 23:59:59`; baseConds.push('Podt <= @toDt'); }
+
+  const tokens = cleanStr(q).split(/[\s,;]+/).filter(Boolean).slice(0, 12);
+  if (tokens.length > 0) {
+    const ors = tokens.map((tok, i) => {
+      params[`lq${i}`] = `%${tok}%`;
+      return `(Designno LIKE @lq${i} OR Pono LIKE @lq${i} OR Pnam LIKE @lq${i} OR Lotno LIKE @lq${i} OR Color LIKE @lq${i} OR Fabric LIKE @lq${i} OR Remarks LIKE @lq${i} OR CAST(Refno AS VARCHAR(30)) LIKE @lq${i})`;
+    });
+    baseConds.push(`(${ors.join(' OR ')})`);
+  }
+
+  const baseWhere = baseConds.join(' AND ');
+  const fullConds = [...baseConds];
+  if (sord && sord !== 'ALL' && ['1', '2', '3', '4'].includes(String(sord))) {
+    params.sord = Number(sord);
+    fullConds.push('Sord = @sord');
+  }
+  const fullWhere = fullConds.join(' AND ');
+
+  const cacheKey = `procLifecycle:${JSON.stringify({ orgSh, yearId, sord, partyName, q, fromDate, toDate, safePage, safeLimit, exportCsv })}`;
+  const res = await fetchWithDedupe(cacheKey, PDS_FRESH_MS, PDS_STALE_MS, async () => {
+    const t0 = Date.now();
+    const [breakdownRows, rows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT Sord AS sord, COUNT(*) AS rows, ROUND(ISNULL(SUM(ISNULL(TMtrs, 0)), 0), 2) AS mtrs
+        FROM Dinesh_Weaving_ERP.dbo.Process_order_DelyRcvdBills_Detail
+        WHERE ${baseWhere}
+        GROUP BY Sord
+        ORDER BY Sord
+      `, params),
+      executeReadOnlyQuery(`
+        SELECT
+          Sord AS sord,
+          LTRIM(RTRIM(ISNULL(Stype, ''))) AS stype,
+          LTRIM(RTRIM(ISNULL(Org_sh, ''))) AS orgSh,
+          LTRIM(RTRIM(ISNULL(Year_id, ''))) AS yearId,
+          Refno AS refno,
+          LTRIM(RTRIM(ISNULL(Pono, ''))) AS pono,
+          CONVERT(varchar(10), Podt, 120) AS podt,
+          LTRIM(RTRIM(ISNULL(Pnam, ''))) AS partyName,
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(Fabric, ''))) AS fabric,
+          LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
+          ISNULL(GryRate, 0) AS gryRate,
+          LTRIM(RTRIM(ISNULL(Lotno, ''))) AS lotNo,
+          ISNULL(TPcs, 0) AS pcs,
+          ISNULL(TMtrs, 0) AS mtrs,
+          ISNULL(Rate, 0) AS rate,
+          ISNULL(nett, 0) AS nett,
+          ISNULL(BitMtr, 0) AS bitMtr,
+          ISNULL(ShortMtr, 0) AS shortMtr,
+          ISNULL(ExcesMtr, 0) AS excesMtr,
+          LTRIM(RTRIM(ISNULL(Remarks, ''))) AS remarks
+        FROM Dinesh_Weaving_ERP.dbo.Process_order_DelyRcvdBills_Detail
+        WHERE ${fullWhere}
+        ORDER BY Podt DESC, Pono DESC, Sord ASC, Refno DESC
+        OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+      `, params)
+    ]);
+
+    const bySord = { ALL: { rows: 0, mtrs: 0 }, 1: { rows: 0, mtrs: 0 }, 2: { rows: 0, mtrs: 0 }, 3: { rows: 0, mtrs: 0 }, 4: { rows: 0, mtrs: 0 } };
+    for (const b of breakdownRows) {
+      const k = Number(b.sord);
+      const cnt = Number(b.rows) || 0;
+      const m = round2(b.mtrs);
+      bySord.ALL.rows += cnt;
+      bySord.ALL.mtrs = round2(bySord.ALL.mtrs + m);
+      if (bySord[k]) { bySord[k].rows = cnt; bySord[k].mtrs = m; }
+    }
+    const activeKey = (sord && ['1', '2', '3', '4'].includes(String(sord))) ? Number(sord) : 'ALL';
+    const totalMatched = bySord[activeKey].rows;
+    const totalPages = Math.max(1, Math.ceil(totalMatched / safeLimit));
+
+    return {
+      queryTimeMs: Date.now() - t0,
+      page: Math.min(safePage, totalPages),
+      limit: safeLimit,
+      totalPages,
+      totalMatched,
+      bySord,
+      rows: rows.map(normalizeLifecycleRow)
+    };
+  }, forceRefresh);
+  return res.data;
 }
 
 module.exports = {
   getProcessDesignStatus,
-  getProcessDesignStatusDetail
+  getProcessDesignStatusDetail,
+  getProcessPoLifecycle
 };
