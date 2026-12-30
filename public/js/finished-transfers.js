@@ -7,6 +7,7 @@ const FinishedTransfers = {
   dcType: 'ALL',
   salesStatus: 'ALL',
   loaded: false,
+  _lastQuery: null,
   _seq: 0,
 
   esc(v) {
@@ -45,6 +46,9 @@ const FinishedTransfers = {
     const viewParam = params.get('view');
     if (viewParam === 'transfers') {
       this.switchView('transfers');
+    } else if (viewParam === 'sales') {
+      this.switchView('sales');
+      this.prefetchCount();
     } else if (viewParam === 'outward') {
       this.switchView('outward');
       this.prefetchCount();
@@ -66,40 +70,65 @@ const FinishedTransfers = {
   },
 
   switchView(view) {
-    this.view = (view === 'transfers' || view === 'outward') ? view : 'inward';
+    this.view = (view === 'transfers' || view === 'outward' || view === 'sales') ? view : 'inward';
     const isInw = this.view === 'inward';
     const isOut = this.view === 'outward';
+    const isSal = this.view === 'sales';
     const isTrf = this.view === 'transfers';
+
+    // Carry the current Design No across ALL sub-tabs (Inward | Outward | Sales | Transfers)
+    const activeQ = (
+      document.getElementById('fin-design-search')?.value ||
+      (typeof FinishedSection !== 'undefined' ? FinishedSection.designQuery : '') ||
+      ''
+    ).trim();
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.syncSearchQuery) {
+      FinishedSection.syncSearchQuery(activeQ);
+    }
 
     document.getElementById('fin-inward-section')?.classList.toggle('hidden', !isInw);
     document.getElementById('fin-outward-section')?.classList.toggle('hidden', !isOut);
+    document.getElementById('fin-sales-section')?.classList.toggle('hidden', !isSal);
     document.getElementById('fin-transfers-section')?.classList.toggle('hidden', !isTrf);
     const expBtn = document.getElementById('fin-trf-export-btn');
     if (expBtn) expBtn.classList.remove('hidden');
 
     const bInw = document.getElementById('fin-view-inward');
     const bOut = document.getElementById('fin-view-outward');
+    const bSal = document.getElementById('fin-view-sales');
     const bTrf = document.getElementById('fin-view-transfers');
     if (bInw) {
       bInw.className = isInw
-        ? 'px-2.5 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-        : 'px-2.5 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+        ? 'px-2 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
     }
     if (bOut) {
       bOut.className = isOut
-        ? 'px-2.5 py-1 rounded-md bg-amber-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-        : 'px-2.5 py-1 rounded-md text-amber-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+        ? 'px-2 py-1 rounded-md bg-amber-600 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2 py-1 rounded-md text-amber-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+    }
+    if (bSal) {
+      bSal.className = isSal
+        ? 'px-2 py-1 rounded-md bg-sky-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2 py-1 rounded-md text-sky-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
     }
     if (bTrf) {
       bTrf.className = isTrf
-        ? 'px-2.5 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-        : 'px-2.5 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+        ? 'px-2 py-1 rounded-md bg-teal-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+        : 'px-2 py-1 rounded-md text-teal-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
     }
 
-    if (isOut && typeof FinishedOutward !== 'undefined' && !FinishedOutward.loaded) {
+    if (isInw && typeof FinishedSection !== 'undefined' && FinishedSection._lastQuery !== null && FinishedSection._lastQuery !== activeQ) {
+      FinishedSection.page = 1;
+      FinishedSection.loadData();
+    }
+    if (isOut && typeof FinishedOutward !== 'undefined' && (!FinishedOutward.loaded || FinishedOutward._lastQuery !== activeQ)) {
       FinishedOutward.loadData(1);
     }
-    if (isTrf && !this.loaded) {
+    if (isSal && typeof FinishedSales !== 'undefined' && (!FinishedSales.loaded || FinishedSales._lastQuery !== activeQ)) {
+      FinishedSales.loadData(1);
+    }
+    if (isTrf && (!this.loaded || this._lastQuery !== activeQ)) {
       this.loadData(1);
     }
   },
@@ -118,16 +147,22 @@ const FinishedTransfers = {
 
   onSearch(e) {
     if (e) e.preventDefault();
-    this.loadData(1);
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.onSearchSubmit) {
+      return FinishedSection.onSearchSubmit(e);
+    }
+    return this.loadData(1);
   },
 
   clearSearch() {
-    document.getElementById('trf-search').value = '';
-    this.loadData(1);
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.clearSearch) {
+      return FinishedSection.clearSearch();
+    }
+    return this.loadData(1);
   },
 
   resetAll() {
-    document.getElementById('trf-search').value = '';
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.syncSearchQuery) FinishedSection.syncSearchQuery('');
+    else { const s = document.getElementById('fin-design-search'); if (s) s.value = ''; }
     document.getElementById('trf-cat').value = 'ALL';
     document.getElementById('trf-dctype').value = 'ALL';
     document.getElementById('trf-sort').value = 'date_desc';
@@ -139,13 +174,16 @@ const FinishedTransfers = {
   },
 
   async loadData(page = 1, forceRefresh = false) {
+    const liveQ = (document.getElementById('fin-design-search')?.value || (typeof FinishedSection !== 'undefined' ? FinishedSection.designQuery : '') || '').trim();
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.syncSearchQuery) FinishedSection.syncSearchQuery(liveQ);
+    this._lastQuery = liveQ;
     const seq = ++this._seq;
     this.setLoading(true);
     try {
       const qs = new URLSearchParams({
         fromDate: document.getElementById('trf-from').value || '',
         toDate: document.getElementById('trf-to').value || '',
-        designQuery: (document.getElementById('trf-search').value || '').trim(),
+        designQuery: liveQ,
         orderCategory: document.getElementById('trf-cat').value || 'ALL',
         dcType: this.dcType || 'ALL',
         salesStatus: this.salesStatus || 'ALL',

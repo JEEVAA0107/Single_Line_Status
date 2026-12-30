@@ -23,6 +23,7 @@ const FinishedSection = {
   suggestTimer: null,
   _loadSeq: 0,
   _pendingLoads: 0,
+  _lastQuery: null,
 
   setLoadingBar(delta) {
     this._pendingLoads = Math.max(0, (this._pendingLoads || 0) + delta);
@@ -50,24 +51,23 @@ const FinishedSection = {
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         const val = e.target.value.trim();
+        const prevQ = this.designQuery;
         clearTimeout(this.suggestTimer);
         const lastToken = val.split(/[\s,;]+/).pop() || '';
         if (lastToken.length >= 2) {
           this.suggestTimer = setTimeout(() => this.fetchDesignSuggestions(lastToken), 220);
         }
-        if (val === '' && this.designQuery !== '') {
-          this.designQuery = '';
-          this.page = 1;
-          this.loadData();
+        this.syncSearchQuery(val, 'fin-design-search');
+        if (val === '' && prevQ !== '') {
+          this.reloadActiveView(true);
         }
       });
 
       searchInput.addEventListener('change', () => {
         const val = searchInput.value.trim();
-        if (val !== this.designQuery) {
-          this.designQuery = val;
-          this.page = 1;
-          this.loadData();
+        if (val !== this._lastQuery) {
+          this.syncSearchQuery(val, 'fin-design-search');
+          this.reloadActiveView(true);
         }
       });
     }
@@ -96,8 +96,7 @@ const FinishedSection = {
     const urlParams = new URLSearchParams(window.location.search);
     const qParam = urlParams.get('q') || urlParams.get('design');
     if (qParam) {
-      this.designQuery = qParam.trim();
-      if (searchInput) searchInput.value = this.designQuery;
+      this.syncSearchQuery(qParam.trim());
     } else {
       this.restoreState();
     }
@@ -128,9 +127,7 @@ const FinishedSection = {
       if (!raw) return;
       const s = JSON.parse(raw);
       if (s.designQuery !== undefined) {
-        this.designQuery = s.designQuery || '';
-        const searchEl = document.getElementById('fin-design-search');
-        if (searchEl) searchEl.value = this.designQuery;
+        this.syncSearchQuery(s.designQuery || '');
       }
       if (s.inwType) this.inwType = s.inwType;
       if (s.sortBy) {
@@ -289,28 +286,49 @@ const FinishedSection = {
     this.loadData();
   },
 
+  syncSearchQuery(val, sourceId = '') {
+    const q = String(val ?? '').trim();
+    this.designQuery = q;
+    if (sourceId !== 'fin-design-search') {
+      const el = document.getElementById('fin-design-search');
+      if (el && el.value !== q) el.value = q;
+    }
+    return q;
+  },
+
+  reloadActiveView(resetPage = true) {
+    if (typeof FinishedTransfers !== 'undefined') {
+      if (FinishedTransfers.view === 'outward' && typeof FinishedOutward !== 'undefined') {
+        return FinishedOutward.loadData(resetPage ? 1 : (FinishedOutward.page || 1));
+      }
+      if (FinishedTransfers.view === 'sales' && typeof FinishedSales !== 'undefined') {
+        return FinishedSales.loadData(resetPage ? 1 : (FinishedSales.page || 1));
+      }
+      if (FinishedTransfers.view === 'transfers') {
+        return FinishedTransfers.loadData(resetPage ? 1 : (FinishedTransfers.page || 1));
+      }
+    }
+    if (resetPage) this.page = 1;
+    return this.loadData();
+  },
+
   onSearchSubmit(e) {
     if (e) e.preventDefault();
-    this.designQuery = (document.getElementById('fin-design-search')?.value || '').trim();
-    this.page = 1;
-    this.loadData();
+    const val = (document.getElementById('fin-design-search')?.value || '').trim();
+    this.syncSearchQuery(val);
+    this.reloadActiveView(true);
   },
 
   clearSearch() {
-    this.designQuery = '';
-    const el = document.getElementById('fin-design-search');
-    if (el) el.value = '';
-    this.page = 1;
-    this.loadData();
+    this.syncSearchQuery('');
+    this.reloadActiveView(true);
   },
 
   resetAllFilters() {
-    this.designQuery = '';
+    this.syncSearchQuery('');
     this.inwType = 'ALL';
     this.sortBy = 'date_desc';
     this.page = 1;
-    const el = document.getElementById('fin-design-search');
-    if (el) el.value = '';
     const sortEl = document.getElementById('fin-sort-by');
     if (sortEl) sortEl.value = 'date_desc';
     this.filters = {
@@ -355,6 +373,7 @@ const FinishedSection = {
   },
 
   async loadData({ forceRefresh = false, _retry = 0 } = {}) {
+    this._lastQuery = this.designQuery || '';
     const seq = ++this._loadSeq;
     this.setLoadingBar(1);
 
@@ -891,6 +910,9 @@ const FinishedSection = {
       if (FinishedTransfers.view === 'outward' && typeof FinishedOutward !== 'undefined') {
         return FinishedOutward.loadData(FinishedOutward.page || 1, true);
       }
+      if (FinishedTransfers.view === 'sales' && typeof FinishedSales !== 'undefined') {
+        return FinishedSales.loadData(FinishedSales.page || 1, true);
+      }
       if (FinishedTransfers.view === 'transfers') {
         return FinishedTransfers.loadData(FinishedTransfers.page || 1, true);
       }
@@ -902,6 +924,9 @@ const FinishedSection = {
     if (typeof FinishedTransfers !== 'undefined') {
       if (FinishedTransfers.view === 'outward' && typeof FinishedOutward !== 'undefined') {
         return FinishedOutward.exportCsv();
+      }
+      if (FinishedTransfers.view === 'sales' && typeof FinishedSales !== 'undefined') {
+        return FinishedSales.exportCsv();
       }
       if (FinishedTransfers.view === 'transfers') {
         return FinishedTransfers.exportCsv();

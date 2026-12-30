@@ -20,6 +20,9 @@ const {
   getFinishedOutwardFilterOptions,
   getFinishedOutwardData,
   getFinishedOutwardDetail,
+  getFinishedSalesFilterOptions,
+  getFinishedSalesData,
+  getFinishedSalesDetail,
   getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail
@@ -392,6 +395,75 @@ router.get('/finished/outward/detail', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching finished cloth outward detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/sales/filters', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('finishedSalesFiltersAll', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getFinishedSalesFilterOptions(), force);
+    const entry = getOrBuildResponsePayload('resp:finishedSalesFiltersAll', result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished sales filters:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/sales', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const params = {
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      designQuery: String(req.query.designQuery || req.query.designNo || '').trim(),
+      partyName: String(req.query.partyName || 'All').trim(),
+      merchandiser: String(req.query.merchandiser || 'All').trim(),
+      yearId: String(req.query.yearId || 'ALL').trim(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      invMode: String(req.query.invMode || 'ALL').trim(),
+      viewMode: String(req.query.viewMode || 'lines').trim(),
+      sortBy: String(req.query.sortBy || 'date_desc').trim(),
+      page: parseInt(req.query.page, 10) || 1,
+      limit: parseInt(req.query.limit, 10) || 100,
+      exportCsv: req.query.export === '1'
+    };
+    const cacheKey = `finishedSales:${JSON.stringify(params)}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedSalesData(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished sales delivery:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/finished/sales/detail', async (req, res) => {
+  try {
+    const invNoFull = String(req.query.invNoFull || '').trim();
+    const designNo = String(req.query.designNo || '').trim();
+    if (!invNoFull && !designNo) return res.status(400).json({ success: false, error: 'invNoFull or designNo is required' });
+    const force = req.query.refresh === '1';
+    const cacheKey = `finishedSalesDtl:${invNoFull.toUpperCase()}:${designNo.toUpperCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getFinishedSalesDetail({ invNoFull, designNo }), force);
+    if (!result.data) return res.status(404).json({ success: false, error: 'Sales record not found' });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching finished sales detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

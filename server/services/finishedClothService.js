@@ -2117,12 +2117,614 @@ async function getFinishedOutwardDetail({ dcNoFull = '', designNo = '', lotNo = 
   };
 }
 
+const SALES_LINE_SORT_MAP = {
+  date_desc: 'cs.INVDt DESC, cs.INVNo DESC, cs.Sno ASC',
+  date_asc: 'cs.INVDt ASC, cs.INVNo ASC, cs.Sno ASC',
+  mtr_desc: 'ISNULL(cs.Mtr, 0) DESC, cs.INVDt DESC, cs.INVNo DESC',
+  invno_desc: 'cs.INVNo DESC, cs.INVDt DESC, cs.Sno ASC',
+  design_asc: "LTRIM(RTRIM(ISNULL(cs.Designno, ''))) ASC, cs.INVDt DESC, cs.INVNo DESC"
+};
+
+const SALES_DESIGN_SORT_MAP = {
+  date_desc: 'MAX(cs.INVDt) DESC, SUM(ISNULL(cs.Mtr, 0)) DESC',
+  date_asc: 'MIN(cs.INVDt) ASC, SUM(ISNULL(cs.Mtr, 0)) DESC',
+  mtr_desc: 'SUM(ISNULL(cs.Mtr, 0)) DESC, MAX(cs.INVDt) DESC',
+  invno_desc: "COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))) DESC, SUM(ISNULL(cs.Mtr, 0)) DESC",
+  design_asc: "LTRIM(RTRIM(ISNULL(cs.Designno, ''))) ASC"
+};
+
+function buildFinishedSalesWhere(filters = {}, { includeMode = true } = {}) {
+  const conds = ['ISNULL(cs.cancel, 0) = 0'];
+  const params = {};
+
+  if (filters.fromDate) {
+    params.sFrom = filters.fromDate;
+    conds.push('cs.INVDt >= @sFrom');
+  }
+  if (filters.toDate) {
+    params.sTo = `${filters.toDate} 23:59:59`;
+    conds.push('cs.INVDt <= @sTo');
+  }
+  if (filters.orderCategory && filters.orderCategory !== 'ALL') {
+    const cat = cleanStr(filters.orderCategory).toUpperCase();
+    params.sCat = `${cat}%`;
+    conds.push("LTRIM(RTRIM(ISNULL(cs.Designno, ''))) LIKE @sCat");
+  }
+  if (filters.yearId && filters.yearId !== 'ALL' && filters.yearId !== 'All') {
+    params.sYear = cleanStr(filters.yearId);
+    conds.push("LTRIM(RTRIM(ISNULL(cs.Year_id, ''))) = @sYear");
+  }
+  if (filters.partyName && filters.partyName !== 'All' && filters.partyName !== 'ALL') {
+    params.sParty = cleanStr(filters.partyName);
+    conds.push("LTRIM(RTRIM(ISNULL(cs.Party_Name, ''))) = @sParty");
+  }
+  if (filters.merchandiser && filters.merchandiser !== 'All' && filters.merchandiser !== 'ALL') {
+    params.sMerch = cleanStr(filters.merchandiser);
+    conds.push("EXISTS (SELECT 1 FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp WHERE bp.Designno = cs.Designno AND LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) = @sMerch)");
+  }
+
+  const tokens = cleanStr(filters.designQuery).split(/[\s,;]+/).filter(Boolean).slice(0, 15);
+  if (tokens.length > 0) {
+    const orClauses = tokens.map((tok, i) => {
+      const k = `sq${i}`;
+      params[k] = `%${tok}%`;
+      return `(cs.Designno LIKE @${k} OR CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) LIKE @${k} OR CAST(cs.INVNo AS VARCHAR(20)) LIKE @${k} OR cs.Party_Name LIKE @${k} OR cs.Baleno LIKE @${k} OR CAST(cs.GRANo AS VARCHAR(20)) LIKE @${k} OR cs.Porefno LIKE @${k} OR cs.Fabric_Qlty LIKE @${k} OR cs.Designcolor LIKE @${k} OR cs.Ewaybill LIKE @${k} OR cs.Remarks LIKE @${k})`;
+    });
+    conds.push(`(${orClauses.join(' OR ')})`);
+  }
+
+  if (includeMode && filters.invMode && filters.invMode !== 'ALL') {
+    const m = cleanStr(filters.invMode).toUpperCase();
+    if (m === 'EXPORT') {
+      conds.push("LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export'");
+    } else if (m === 'DOMESTIC' || m === 'REGULARE') {
+      conds.push("LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) <> 'Export'");
+    }
+  }
+
+  return { whereSql: conds.join(' AND '), params };
+}
+
+/**
+ * Distinct dropdown filter options for Sales Delivery (dbo.Cloth_Sales)
+ * STRICTLY READ-ONLY
+ */
+async function getFinishedSalesFilterOptions() {
+  const [rows, merchRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT DISTINCT
+        LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Year_id, ''))) AS yearId
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
+      WHERE ISNULL(cancel, 0) = 0
+    `),
+    executeReadOnlyQuery(`
+      SELECT DISTINCT LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) AS merchandiser
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      INNER JOIN Dinesh_Weaving_ERP.dbo.BuyOrd_Posting bp
+        ON LTRIM(RTRIM(bp.Designno)) = LTRIM(RTRIM(cs.Designno))
+      WHERE ISNULL(cs.cancel, 0) = 0
+        AND LTRIM(RTRIM(ISNULL(bp.Merchandiser, ''))) <> ''
+      ORDER BY merchandiser
+    `)
+  ]);
+
+  const parties = new Set();
+  const yearIds = new Set();
+  for (const r of rows) {
+    if (r.partyName) parties.add(r.partyName);
+    if (r.yearId) yearIds.add(r.yearId);
+  }
+
+  return {
+    parties: Array.from(parties).sort((a, b) => a.localeCompare(b)),
+    yearIds: Array.from(yearIds).sort((a, b) => b.localeCompare(a)),
+    merchandisers: merchRows.map(r => cleanStr(r.merchandiser)).filter(Boolean)
+  };
+}
+
+/**
+ * Paginated Sales Delivery (Invoice Lines or Design-wise Summary) from dbo.Cloth_Sales
+ * STRICTLY READ-ONLY
+ */
+async function getFinishedSalesData({
+  fromDate = '',
+  toDate = '',
+  designQuery = '',
+  partyName = 'All',
+  merchandiser = 'All',
+  yearId = 'ALL',
+  orderCategory = 'ALL',
+  invMode = 'ALL',
+  viewMode = 'lines',
+  sortBy = 'date_desc',
+  page = 1,
+  limit = 100,
+  exportCsv = false
+} = {}) {
+  const t0 = Date.now();
+  const isDesignView = cleanStr(viewMode).toLowerCase() === 'design';
+  const safePage = exportCsv ? 1 : Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = exportCsv
+    ? Math.min(Math.max(1, parseInt(limit, 10) || 50000), 50000)
+    : Math.min(Math.max(1, parseInt(limit, 10) || 100), 500);
+  const offset = (safePage - 1) * safeLimit;
+
+  const baseFilter = { fromDate, toDate, designQuery, partyName, merchandiser, yearId, orderCategory, invMode };
+  const baseWhere = buildFinishedSalesWhere(baseFilter, { includeMode: false });
+  const fullWhere = buildFinishedSalesWhere(baseFilter, { includeMode: true });
+
+  const lineOrderSql = SALES_LINE_SORT_MAP[cleanStr(sortBy)] || SALES_LINE_SORT_MAP.date_desc;
+  const designOrderSql = SALES_DESIGN_SORT_MAP[cleanStr(sortBy)] || SALES_DESIGN_SORT_MAP.date_desc;
+
+  const rowsSql = isDesignView
+    ? `
+      SELECT
+        LTRIM(RTRIM(ISNULL(cs.Designno, ''))) AS designNo,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Porefno, '')))) AS porefno,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Fabric_Qlty, '')))) AS fabricQlty,
+        COUNT(*) AS lineCount,
+        COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))) AS invCount,
+        COUNT(DISTINCT LTRIM(RTRIM(ISNULL(cs.Party_Name, '')))) AS buyerCount,
+        MAX(LTRIM(RTRIM(ISNULL(cs.Party_Name, '')))) AS topBuyer,
+        SUM(ISNULL(cs.Mtr, 0)) AS totalMtr,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) <> 'Export' THEN ISNULL(cs.Mtr, 0) ELSE 0 END) AS domMtr,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN ISNULL(cs.Mtr, 0) ELSE 0 END) AS expMtr,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) <> 'Export' THEN ISNULL(cs.Amount, 0) ELSE 0 END) AS domAmt,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN ISNULL(cs.Amount, 0) ELSE 0 END) AS expFxAmt,
+        SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN ISNULL(cs.Amount, 0) * (CASE WHEN ISNULL(cs.INR, 0) > 0 THEN cs.INR ELSE 1 END) ELSE 0 END) AS expInrEstAmt,
+        CONVERT(varchar(10), MIN(cs.INVDt), 120) AS firstSaleDate,
+        CONVERT(varchar(10), MAX(cs.INVDt), 120) AS lastSaleDate,
+        COUNT(*) OVER() AS _totalMatched,
+        ISNULL(SUM(SUM(ISNULL(cs.Mtr, 0))) OVER(), 0) AS _totalMatchedMtr,
+        ISNULL(SUM(COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))))) OVER(), 0) AS _totalMatchedInvs
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      WHERE ${fullWhere.whereSql}
+      GROUP BY LTRIM(RTRIM(ISNULL(cs.Designno, '')))
+      ORDER BY ${designOrderSql}
+      OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+    `
+    : `
+      SELECT
+        CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) AS invNoFull,
+        cs.INVNo AS invNo,
+        CONVERT(varchar(10), cs.INVDt, 120) AS invDate,
+        LTRIM(RTRIM(ISNULL(cs.Year_id, ''))) AS year_id,
+        LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) AS invModeRaw,
+        LTRIM(RTRIM(ISNULL(cs.invoice_Cap, ''))) AS invoiceCap,
+        LTRIM(RTRIM(ISNULL(cs.Designno, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(cs.Designcolor, ''))) AS color,
+        LTRIM(RTRIM(ISNULL(cs.Fabric_Qlty, ''))) AS fabricQlty,
+        LTRIM(RTRIM(ISNULL(cs.Party_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(cs.Delivery_City, ''))) AS dlyCity,
+        LTRIM(RTRIM(ISNULL(cs.State, ''))) AS state,
+        LTRIM(RTRIM(ISNULL(cs.Porefno, ''))) AS porefno,
+        ISNULL(cs.GRANo, 0) AS graNo,
+        LTRIM(RTRIM(ISNULL(cs.Baleno, ''))) AS baleNo,
+        ISNULL(cs.Tobale, 0) AS toBale,
+        ISNULL(cs.Mtr, 0) AS mtr,
+        ISNULL(cs.Rate, 0) AS rate,
+        ISNULL(cs.Amount, 0) AS amount,
+        ISNULL(cs.INR, 0) AS inrRate,
+        ISNULL(cs.NetAmt, 0) AS invNetAmt,
+        LTRIM(RTRIM(ISNULL(cs.Ewaybill, ''))) AS ewayBill,
+        LTRIM(RTRIM(ISNULL(cs.Tname, ''))) AS transport,
+        LTRIM(RTRIM(ISNULL(cs.Remarks, ''))) AS remarks,
+        COUNT(*) OVER() AS _totalMatched,
+        ISNULL(SUM(ISNULL(cs.Mtr, 0)) OVER(), 0) AS _totalMatchedMtr
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      WHERE ${fullWhere.whereSql}
+      ORDER BY ${lineOrderSql}
+      OFFSET @off ROWS FETCH NEXT @lim ROWS ONLY
+    `;
+
+  const [merchMap, modeBreakdown, invBaleRow, designCountRow, rows] = await Promise.all([
+    loadMerchByDesignMap(),
+    executeReadOnlyQuery(`
+      SELECT
+        CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN 'Export' ELSE 'Domestic' END AS modeGrp,
+        COUNT(*) AS rows,
+        COUNT(DISTINCT CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))) AS invoices,
+        COUNT(DISTINCT LTRIM(RTRIM(ISNULL(cs.Designno, '')))) AS designs,
+        ISNULL(SUM(ISNULL(cs.Mtr, 0)), 0) AS mtr,
+        ISNULL(SUM(ISNULL(cs.Amount, 0)), 0) AS amt,
+        ISNULL(SUM(CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN ISNULL(cs.Amount, 0) * (CASE WHEN ISNULL(cs.INR, 0) > 0 THEN cs.INR ELSE 1 END) ELSE ISNULL(cs.Amount, 0) END), 0) AS amtInrEst,
+        MIN(cs.INVDt) AS minDt,
+        MAX(cs.INVDt) AS maxDt
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      WHERE ${baseWhere.whereSql}
+      GROUP BY CASE WHEN LTRIM(RTRIM(ISNULL(cs.Inv_Mode, ''))) = 'Export' THEN 'Export' ELSE 'Domestic' END
+    `, baseWhere.params),
+    executeReadOnlyQuery(`
+      SELECT
+        COUNT(*) AS invCount,
+        ISNULL(SUM(x.maxBales), 0) AS totalBales
+      FROM (
+        SELECT
+          CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20))) AS invKey,
+          MAX(ISNULL(cs.Tobale, 0)) AS maxBales
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+        WHERE ${baseWhere.whereSql}
+        GROUP BY CONCAT(ISNULL(cs.invid, ''), CAST(cs.INVNo AS VARCHAR(20)))
+      ) x
+    `, baseWhere.params),
+    executeReadOnlyQuery(`
+      SELECT COUNT(DISTINCT LTRIM(RTRIM(ISNULL(cs.Designno, '')))) AS uniqueDesigns
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales cs
+      WHERE ${baseWhere.whereSql}
+    `, baseWhere.params),
+    executeReadOnlyQuery(rowsSql, { ...fullWhere.params, off: offset, lim: safeLimit })
+  ]);
+
+  let totalRows = 0;
+  let totalInvoices = 0;
+  let totalMtr = 0;
+  let minDt = null;
+  let maxDt = null;
+  const domestic = { rows: 0, invoices: 0, designs: 0, mtr: 0, amt: 0, avgRate: 0 };
+  const exportBlk = { rows: 0, invoices: 0, designs: 0, mtr: 0, fxAmt: 0, inrEstAmt: 0 };
+
+  for (const r of modeBreakdown) {
+    const cnt = Number(r.rows) || 0;
+    const invs = Number(r.invoices) || 0;
+    const mtr = round2(r.mtr);
+    const amt = round2(r.amt);
+    const amtInr = round2(r.amtInrEst);
+    totalRows += cnt;
+    totalMtr = round2(totalMtr + mtr);
+    if (r.minDt && (!minDt || new Date(r.minDt) < new Date(minDt))) minDt = r.minDt;
+    if (r.maxDt && (!maxDt || new Date(r.maxDt) > new Date(maxDt))) maxDt = r.maxDt;
+
+    if (r.modeGrp === 'Export') {
+      exportBlk.rows = cnt;
+      exportBlk.invoices = invs;
+      exportBlk.designs = Number(r.designs) || 0;
+      exportBlk.mtr = mtr;
+      exportBlk.fxAmt = amt;
+      exportBlk.inrEstAmt = amtInr;
+    } else {
+      domestic.rows = cnt;
+      domestic.invoices = invs;
+      domestic.designs = Number(r.designs) || 0;
+      domestic.mtr = mtr;
+      domestic.amt = amt;
+      domestic.avgRate = mtr > 0 ? round2(amt / mtr) : 0;
+    }
+  }
+
+  const invMeta = invBaleRow[0] || {};
+  totalInvoices = Number(invMeta.invCount) || (domestic.invoices + exportBlk.invoices);
+  const totalBales = Number(invMeta.totalBales) || 0;
+  const totalDesigns = Number(designCountRow[0]?.uniqueDesigns) || 0;
+
+  let filteredTotalMtr = totalMtr;
+  let filteredTotalInvs = totalInvoices;
+  const modeKey = cleanStr(invMode).toUpperCase();
+  if (modeKey === 'EXPORT') {
+    filteredTotalMtr = exportBlk.mtr;
+    filteredTotalInvs = exportBlk.invoices;
+  } else if (modeKey === 'DOMESTIC' || modeKey === 'REGULARE') {
+    filteredTotalMtr = domestic.mtr;
+    filteredTotalInvs = domestic.invoices;
+  }
+
+  const totalMatched = rows.length > 0 ? Number(rows[0]._totalMatched) || 0 : 0;
+  if (rows.length > 0) {
+    filteredTotalMtr = round2(rows[0]._totalMatchedMtr);
+    if (isDesignView && rows[0]._totalMatchedInvs !== undefined) {
+      filteredTotalInvs = Number(rows[0]._totalMatchedInvs) || filteredTotalInvs;
+    }
+  }
+  const totalPages = Math.max(1, Math.ceil(totalMatched / safeLimit));
+
+  // If searching and there's an exact single-design match, enrich with Order Qty for instant clarity
+  let singleDesignOrderQty = null;
+  if (totalDesigns === 1 && designQuery) {
+    const targetDn = isDesignView ? cleanStr(rows[0]?.designNo) : cleanStr(rows[0]?.designNo);
+    if (targetDn) {
+      const ordRows = await executeReadOnlyQuery(`
+        SELECT TOP 1
+          LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+          LTRIM(RTRIM(ISNULL(pnam, ''))) AS buyerName,
+          ISNULL(Order_Mtr, 0) AS ordQty
+        FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+        WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
+      `, { dn: targetDn });
+      if (ordRows[0]) singleDesignOrderQty = round2(ordRows[0].ordQty);
+    }
+  }
+
+  return {
+    queryTimeMs: Date.now() - t0,
+    viewMode: isDesignView ? 'design' : 'lines',
+    page: Math.min(safePage, totalPages),
+    limit: safeLimit,
+    totalPages,
+    totalMatched,
+    filteredTotalMtr,
+    filteredTotalInvs,
+    summary: {
+      totalRows,
+      totalInvoices,
+      totalDesigns,
+      totalBales,
+      totalMtr: round2(totalMtr),
+      minDate: formatDate(minDt),
+      maxDate: formatDate(maxDt),
+      domestic,
+      export: exportBlk,
+      combinedAmtEst: round2(domestic.amt + exportBlk.inrEstAmt),
+      singleDesignOrderQty
+    },
+    rows: isDesignView
+      ? rows.map(r => {
+          const domMtr = round2(r.domMtr);
+          const expMtr = round2(r.expMtr);
+          const totMtr = round2(r.totalMtr);
+          const domAmt = round2(r.domAmt);
+          return {
+            designNo: r.designNo || '-',
+            merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
+            porefno: r.porefno || '-',
+            fabricQlty: r.fabricQlty || '-',
+            lineCount: Number(r.lineCount) || 0,
+            invCount: Number(r.invCount) || 0,
+            buyerCount: Number(r.buyerCount) || 0,
+            topBuyer: r.topBuyer || '-',
+            domMtr,
+            expMtr,
+            totalMtr: totMtr,
+            domAmt,
+            expFxAmt: round2(r.expFxAmt),
+            expInrEstAmt: round2(r.expInrEstAmt),
+            avgDomRate: domMtr > 0 ? round2(domAmt / domMtr) : 0,
+            firstSaleDate: r.firstSaleDate || '-',
+            lastSaleDate: r.lastSaleDate || '-'
+          };
+        })
+      : rows.map(r => {
+          const isExp = cleanStr(r.invModeRaw) === 'Export';
+          const amt = round2(r.amount);
+          const inrRate = round2(r.inrRate);
+          return {
+            invNoFull: cleanStr(r.invNoFull) || String(r.invNo),
+            invNo: r.invNo,
+            invDate: r.invDate || '-',
+            year_id: r.year_id || '',
+            invMode: isExp ? 'Export' : 'Domestic',
+            invoiceCap: r.invoiceCap || (isExp ? 'Commercial Invoice' : 'Tax Invoice'),
+            designNo: r.designNo || '-',
+            merchandiser: merchMap.get(cleanStr(r.designNo).toUpperCase()) || '',
+            color: r.color || '',
+            fabricQlty: r.fabricQlty || '-',
+            partyName: r.partyName || '-',
+            dlyCity: r.dlyCity || '',
+            state: r.state || '',
+            porefno: r.porefno || '-',
+            graNo: Number(r.graNo) || 0,
+            baleNo: r.baleNo || '',
+            toBale: Number(r.toBale) || 0,
+            mtr: round2(r.mtr),
+            rate: round2(r.rate),
+            amount: amt,
+            inrRate,
+            amtInrEst: isExp ? round2(amt * (inrRate > 0 ? inrRate : 1)) : amt,
+            invNetAmt: round2(r.invNetAmt),
+            ewayBill: r.ewayBill || '',
+            transport: r.transport || '',
+            remarks: r.remarks || ''
+          };
+        })
+  };
+}
+
+/**
+ * Full Sales Invoice or Design-wise Sales drill-down from dbo.Cloth_Sales
+ * STRICTLY READ-ONLY
+ */
+async function getFinishedSalesDetail({ invNoFull = '', designNo = '' } = {}) {
+  const inv = cleanStr(invNoFull);
+  const dn = cleanStr(designNo);
+  if (!inv && !dn) return null;
+
+  if (inv) {
+    const lines = await executeReadOnlyQuery(`
+      SELECT
+        CONCAT(ISNULL(invid, ''), CAST(INVNo AS VARCHAR(20))) AS invNoFull,
+        INVNo AS invNo,
+        CONVERT(varchar(10), INVDt, 120) AS invDate,
+        CONVERT(varchar(10), GRADt, 120) AS graDate,
+        LTRIM(RTRIM(ISNULL(Year_id, ''))) AS year_id,
+        LTRIM(RTRIM(ISNULL(Inv_Mode, ''))) AS invModeRaw,
+        LTRIM(RTRIM(ISNULL(invoice_Cap, ''))) AS invoiceCap,
+        LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
+        LTRIM(RTRIM(ISNULL(Dnam, ''))) AS dlyParty,
+        LTRIM(RTRIM(ISNULL(Delivery_City, ''))) AS dlyCity,
+        LTRIM(RTRIM(ISNULL(State, ''))) AS state,
+        LTRIM(RTRIM(ISNULL(Porefno, ''))) AS porefno,
+        ISNULL(GRANo, 0) AS graNo,
+        LTRIM(RTRIM(ISNULL(Ewaybill, ''))) AS ewayBill,
+        LTRIM(RTRIM(ISNULL(Tname, ''))) AS transport,
+        LTRIM(RTRIM(ISNULL(Lrno, ''))) AS lrNo,
+        LTRIM(RTRIM(ISNULL(Truck_No, ''))) AS truckNo,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName,
+        ISNULL(Sno, 0) AS sno,
+        LTRIM(RTRIM(ISNULL(Designno, ''))) AS designNo,
+        LTRIM(RTRIM(ISNULL(Designcolor, ''))) AS color,
+        LTRIM(RTRIM(ISNULL(Fabric_Qlty, ''))) AS fabricQlty,
+        LTRIM(RTRIM(ISNULL(Baleno, ''))) AS baleNo,
+        ISNULL(Tobale, 0) AS toBale,
+        ISNULL(Mtr, 0) AS mtr,
+        ISNULL(Rate, 0) AS rate,
+        ISNULL(Amount, 0) AS amount,
+        ISNULL(INR, 0) AS inrRate,
+        ISNULL(Gross_Amt, 0) AS grossAmt,
+        ISNULL(CGSTamt, 0) AS cgstAmt,
+        ISNULL(SGSTamt, 0) AS sgstAmt,
+        ISNULL(IGSTamt, 0) AS igstAmt,
+        ISNULL(GSTValue, 0) AS gstValue,
+        ISNULL(Roundoff, 0) AS roundOff,
+        ISNULL(NetAmt, 0) AS netAmt,
+        LTRIM(RTRIM(ISNULL(Remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
+      WHERE ISNULL(cancel, 0) = 0
+        AND CONCAT(ISNULL(invid, ''), CAST(INVNo AS VARCHAR(20))) = @inv
+      ORDER BY Sno ASC
+    `, { inv });
+
+    if (!lines.length) return null;
+    const h = lines[0];
+    const isExp = cleanStr(h.invModeRaw) === 'Export';
+    const totalMtr = round2(lines.reduce((s, x) => s + (Number(x.mtr) || 0), 0));
+    const totalAmt = round2(lines.reduce((s, x) => s + (Number(x.amount) || 0), 0));
+    return {
+      kind: 'invoice',
+      header: {
+        invNoFull: h.invNoFull,
+        invNo: h.invNo,
+        invDate: h.invDate || '-',
+        graNo: Number(h.graNo) || 0,
+        graDate: h.graDate || '-',
+        year_id: h.year_id || '',
+        invMode: isExp ? 'Export' : 'Domestic',
+        invoiceCap: h.invoiceCap || (isExp ? 'Commercial Invoice' : 'Tax Invoice'),
+        partyName: h.partyName || '-',
+        dlyParty: h.dlyParty || '',
+        dlyCity: h.dlyCity || '',
+        state: h.state || '',
+        porefno: h.porefno || '-',
+        ewayBill: h.ewayBill || '',
+        transport: h.transport || '',
+        lrNo: h.lrNo || '',
+        truckNo: h.truckNo || '',
+        userName: h.userName || '-',
+        toBale: Number(h.toBale) || 0,
+        inrRate: round2(h.inrRate),
+        grossAmt: round2(h.grossAmt),
+        cgstAmt: round2(h.cgstAmt),
+        sgstAmt: round2(h.sgstAmt),
+        igstAmt: round2(h.igstAmt),
+        gstValue: round2(h.gstValue),
+        roundOff: round2(h.roundOff),
+        netAmt: round2(h.netAmt),
+        totalMtr,
+        totalAmt
+      },
+      lines: lines.map(l => ({
+        sno: l.sno,
+        designNo: l.designNo || '-',
+        color: l.color || '',
+        fabricQlty: l.fabricQlty || '-',
+        baleNo: l.baleNo || '-',
+        mtr: round2(l.mtr),
+        rate: round2(l.rate),
+        amount: round2(l.amount),
+        remarks: l.remarks || ''
+      }))
+    };
+  }
+
+  // Design-wise drill-down: all active invoices for this Design No
+  const [lines, ordRows] = await Promise.all([
+    executeReadOnlyQuery(`
+      SELECT
+        CONCAT(ISNULL(invid, ''), CAST(INVNo AS VARCHAR(20))) AS invNoFull,
+        INVNo AS invNo,
+        CONVERT(varchar(10), INVDt, 120) AS invDate,
+        LTRIM(RTRIM(ISNULL(Inv_Mode, ''))) AS invModeRaw,
+        LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
+        ISNULL(GRANo, 0) AS graNo,
+        LTRIM(RTRIM(ISNULL(Baleno, ''))) AS baleNo,
+        LTRIM(RTRIM(ISNULL(Designcolor, ''))) AS color,
+        ISNULL(Mtr, 0) AS mtr,
+        ISNULL(Rate, 0) AS rate,
+        ISNULL(Amount, 0) AS amount,
+        ISNULL(INR, 0) AS inrRate,
+        LTRIM(RTRIM(ISNULL(Remarks, ''))) AS remarks
+      FROM Dinesh_Weaving_ERP.dbo.Cloth_Sales
+      WHERE ISNULL(cancel, 0) = 0
+        AND LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
+      ORDER BY INVDt DESC, INVNo DESC, Sno ASC
+    `, { dn }),
+    executeReadOnlyQuery(`
+      SELECT TOP 1
+        ISNULL(Order_Mtr, 0) AS ordQty,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS buyerName,
+        LTRIM(RTRIM(ISNULL(Merchandiser, ''))) AS merchandiser
+      FROM Dinesh_Weaving_ERP.dbo.BuyOrd_Posting
+      WHERE LTRIM(RTRIM(ISNULL(Designno, ''))) = @dn
+    `, { dn })
+  ]);
+
+  let domMtr = 0;
+  let expMtr = 0;
+  let domAmt = 0;
+  let expFxAmt = 0;
+  let expInrEstAmt = 0;
+  const invSet = new Set();
+  const buyers = new Set();
+  const mappedLines = lines.map(l => {
+    const isExp = cleanStr(l.invModeRaw) === 'Export';
+    const m = round2(l.mtr);
+    const a = round2(l.amount);
+    const ir = round2(l.inrRate);
+    invSet.add(l.invNoFull);
+    if (l.partyName) buyers.add(l.partyName);
+    if (isExp) {
+      expMtr = round2(expMtr + m);
+      expFxAmt = round2(expFxAmt + a);
+      expInrEstAmt = round2(expInrEstAmt + a * (ir > 0 ? ir : 1));
+    } else {
+      domMtr = round2(domMtr + m);
+      domAmt = round2(domAmt + a);
+    }
+    return {
+      invNoFull: l.invNoFull,
+      invDate: l.invDate || '-',
+      invMode: isExp ? 'Export' : 'Domestic',
+      partyName: l.partyName || '-',
+      graNo: Number(l.graNo) || 0,
+      baleNo: l.baleNo || '-',
+      color: l.color || '',
+      mtr: m,
+      rate: round2(l.rate),
+      amount: a,
+      inrRate: ir,
+      remarks: l.remarks || ''
+    };
+  });
+
+  const ord = ordRows[0] || {};
+  return {
+    kind: 'design',
+    designNo: dn,
+    ordQty: round2(ord.ordQty),
+    buyerName: ord.buyerName || '',
+    merchandiser: ord.merchandiser || '',
+    totals: {
+      invCount: invSet.size,
+      lineCount: mappedLines.length,
+      buyerCount: buyers.size,
+      totalMtr: round2(domMtr + expMtr),
+      domMtr,
+      expMtr,
+      domAmt,
+      expFxAmt,
+      expInrEstAmt
+    },
+    lines: mappedLines
+  };
+}
+
 module.exports = {
   getFinishedInwardFilterOptions,
   getFinishedInwardData,
   getFinishedOutwardFilterOptions,
   getFinishedOutwardData,
   getFinishedOutwardDetail,
+  getFinishedSalesFilterOptions,
+  getFinishedSalesData,
+  getFinishedSalesDetail,
   getFinishedInspectionDetail,
   getFinishedClothTransfers,
   getFinishedTransferDetail

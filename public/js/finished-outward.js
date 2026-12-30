@@ -12,6 +12,7 @@ const FinishedOutward = {
   sortBy: 'date_desc',
   optionsLoaded: false,
   loaded: false,
+  _lastQuery: null,
   _seq: 0,
 
   esc(v) {
@@ -115,13 +116,17 @@ const FinishedOutward = {
 
   onSearch(e) {
     if (e) e.preventDefault();
-    this.loadData(1);
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.onSearchSubmit) {
+      return FinishedSection.onSearchSubmit(e);
+    }
+    return this.loadData(1);
   },
 
   clearSearch() {
-    const el = document.getElementById('out-search');
-    if (el) el.value = '';
-    this.loadData(1);
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.clearSearch) {
+      return FinishedSection.clearSearch();
+    }
+    return this.loadData(1);
   },
 
   setDcType(val) {
@@ -145,7 +150,8 @@ const FinishedOutward = {
   },
 
   resetAll() {
-    const s = document.getElementById('out-search'); if (s) s.value = '';
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.syncSearchQuery) FinishedSection.syncSearchQuery('');
+    else { const s = document.getElementById('fin-design-search'); if (s) s.value = ''; }
     const c = document.getElementById('out-filter-cat'); if (c) c.value = 'ALL';
     const y = document.getElementById('out-filter-year'); if (y) y.value = 'ALL';
     const p = document.getElementById('out-filter-party'); if (p) p.value = 'All';
@@ -160,10 +166,11 @@ const FinishedOutward = {
   },
 
   buildParams({ page = 1, limit = 100, forceRefresh = false, exportCsv = false } = {}) {
+    const q = (document.getElementById('fin-design-search')?.value || (typeof FinishedSection !== 'undefined' ? FinishedSection.designQuery : '') || '').trim();
     const p = new URLSearchParams({
       fromDate: document.getElementById('out-from-date')?.value || '',
       toDate: document.getElementById('out-to-date')?.value || '',
-      designQuery: (document.getElementById('out-search')?.value || '').trim(),
+      designQuery: q,
       orderCategory: document.getElementById('out-filter-cat')?.value || 'ALL',
       yearId: document.getElementById('out-filter-year')?.value || 'ALL',
       partyName: document.getElementById('out-filter-party')?.value || 'All',
@@ -179,6 +186,9 @@ const FinishedOutward = {
   },
 
   async loadData(page = 1, forceRefresh = false) {
+    const liveQ = (document.getElementById('fin-design-search')?.value || (typeof FinishedSection !== 'undefined' ? FinishedSection.designQuery : '') || '').trim();
+    if (typeof FinishedSection !== 'undefined' && FinishedSection.syncSearchQuery) FinishedSection.syncSearchQuery(liveQ);
+    this._lastQuery = liveQ;
     const seq = ++this._seq;
     this.setLoading(true);
     try {

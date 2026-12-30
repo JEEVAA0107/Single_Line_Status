@@ -342,18 +342,23 @@ const GreighSection = {
 
   setViewTab(tab) {
     if (!['design', 'inward', 'outward', 'transfers'].includes(tab)) return Promise.resolve();
+    const inputEl = document.getElementById('greigh-design-search');
+    const liveQuery = inputEl ? inputEl.value.trim() : this.designQuery;
+    const queryChanged = liveQuery !== this.designQuery;
+    this.designQuery = liveQuery;
+
     this.viewTab = tab;
     this.saveNavState();
     this.updateViewTabButtons();
     this.updateViewVisibility();
     if (tab === 'design') {
+      if (queryChanged) return this.loadSummary();
       this.renderDesignView();
       return Promise.resolve();
     }
-    if (tab === 'transfers') {
-      return this.loadTransfers();
-    }
-    return this.loadRegister(tab);
+    const jobs = [tab === 'transfers' ? this.loadTransfers() : this.loadRegister(tab)];
+    if (queryChanged) jobs.push(this.loadSummary());
+    return Promise.all(jobs);
   },
 
   updateViewTabButtons() {
@@ -485,6 +490,8 @@ const GreighSection = {
   },
 
   async loadSummary({ forceRefresh = false } = {}) {
+    const inputEl = document.getElementById('greigh-design-search');
+    if (inputEl) this.designQuery = inputEl.value.trim();
     const seq = ++this._loadSeq;
     this.setLoadingBar(1);
 
@@ -525,6 +532,8 @@ const GreighSection = {
   },
 
   async loadRegister(direction, { forceRefresh = false } = {}) {
+    const inputEl = document.getElementById('greigh-design-search');
+    if (inputEl) this.designQuery = inputEl.value.trim();
     const seq = ++this._regSeq;
     this.setLoadingBar(1);
 
@@ -561,6 +570,8 @@ const GreighSection = {
   },
 
   async loadTransfers({ forceRefresh = false } = {}) {
+    const inputEl = document.getElementById('greigh-design-search');
+    if (inputEl) this.designQuery = inputEl.value.trim();
     const seq = ++this._regSeq;
     this.setLoadingBar(1);
 
