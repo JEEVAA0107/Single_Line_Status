@@ -120,8 +120,8 @@ async function loadAllProcessDesignStatus(forceRefresh = false) {
           ISNULL(SUM(ISNULL(okmtr, 0)), 0) AS passMtr,
           ISNULL(SUM(ISNULL(Rtn_mtr, 0)), 0) AS rtnMtr,
           ISNULL(SUM(ISNULL(BitMtr, 0)), 0) AS bitMtr,
-          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) < 0 THEN Sh_Ex ELSE 0 END), 0) AS shortMtr,
-          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) > 0 THEN Sh_Ex ELSE 0 END), 0) AS excesMtr
+          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) > 0 THEN Sh_Ex ELSE 0 END), 0) AS shortMtr,
+          ISNULL(SUM(CASE WHEN ISNULL(Sh_Ex, 0) < 0 THEN Sh_Ex ELSE 0 END), 0) AS excesMtr
         FROM Dinesh_Weaving_ERP.dbo.Cloth_Inw_Chk
         WHERE LTRIM(RTRIM(ISNULL(Lotno, ''))) NOT IN ('', '-')
           AND LTRIM(RTRIM(ISNULL(Designno, ''))) <> ''
@@ -791,25 +791,48 @@ async function getProcessDesignStatusDetail(designNo) {
 
   const fabricType = cleanStr(rv.fabricType) || '-';
 
-  // Exact Report_Master.aspx Process Order rows (design-level GreyDely/GreyRtn, PO Process Inward, Lot-linked Checking)
+  // Aggregate exact PO-wise figures from dbo.Process_order_DelyRcvdBills_Detail (same source as ERP Process_order_DelyRcvdBills_Summary & Reports56/51)
+  const lcByPo = new Map();
+  for (const r of lifecycleRows) {
+    const pk = cleanStr(r.pono).toUpperCase();
+    if (!pk || pk === '-') continue;
+    let agg = lcByPo.get(pk);
+    if (!agg) {
+      agg = { delyMtr: 0, inwMtr: 0, inwPcs: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shortMtr: 0, excesMtr: 0, lots: [] };
+      lcByPo.set(pk, agg);
+    }
+    const sord = Number(r.sord);
+    if (sord === 2) {
+      agg.delyMtr = round2(agg.delyMtr + (Number(r.mtrs) || 0));
+    } else if (sord === 3) {
+      const m = Number(r.mtrs) || 0;
+      if (cleanStr(r.stype).toLowerCase() === 'sales return') {
+        agg.delyMtr = round2(agg.delyMtr - m);
+      }
+      agg.inwMtr = round2(agg.inwMtr + m);
+      agg.inwPcs += Number(r.pcs) || 0;
+      agg.passMtr = round2(agg.passMtr + (Number(r.rate) || 0));
+      agg.rtnMtr = round2(agg.rtnMtr + (Number(r.nett) || 0));
+      agg.bitMtr = round2(agg.bitMtr + (Number(r.bitMtr) || 0));
+      agg.shortMtr = round2(agg.shortMtr + (Number(r.shortMtr) || 0));
+      agg.excesMtr = round2(agg.excesMtr + (Number(r.excesMtr) || 0));
+      const ln = cleanStr(r.lotNo);
+      if (ln && ln !== '-' && !agg.lots.includes(ln)) agg.lots.push(ln);
+    }
+  }
+
+  // Exact ERP Process Order rows: PO-specific Grey Dely (Sord=2), Process Inward (Sord=3 TMtr), Checking (Sord=3 Pass/Rtn/Bit/Short/Excess)
   const processOrders = pos.map(p => {
     const k = cleanStr(p.pono).toUpperCase();
-    const iw = inwByPo.get(k) || { mtr: 0, pcs: 0, lots: [] };
-    const agg = emptyChk();
-    if (iw.lots.length > 0) {
-      for (const ln of iw.lots) {
-        const hit = chkByLot.get(ln.toUpperCase());
-        if (hit) addChk(agg, hit);
-      }
-    } else if (chkByPoDirect.has(k)) {
-      addChk(agg, chkByPoDirect.get(k));
-    }
-
-    const shortMtr = agg.shEx < 0 ? round2(agg.shEx) : null;
-    const excesMtr = agg.shEx >= 0 ? round2(agg.shEx) : 0;
-    const processLoss = netGreyDely > 0 ? round2(iw.mtr - netGreyDely) : round2(iw.mtr);
-    const shrinkInwPct = netGreyDely > 0 ? round2((1 - (iw.mtr / netGreyDely)) * 100) : null;
-    const shrinkPassPct = netGreyDely > 0 ? round2((1 - (agg.passMtr / netGreyDely)) * 100) : null;
+    const lc = lcByPo.get(k) || { delyMtr: 0, inwMtr: 0, inwPcs: 0, passMtr: 0, rtnMtr: 0, bitMtr: 0, shortMtr: 0, excesMtr: 0, lots: [] };
+    const poGreyDely = round2(lc.delyMtr);
+    const poGreyRtn = 0;
+    const poNetGrey = round2(poGreyDely - poGreyRtn);
+    const shortMtr = lc.shortMtr !== 0 ? round2(lc.shortMtr) : null;
+    const excesMtr = round2(lc.excesMtr);
+    const processLoss = poNetGrey > 0 ? round2(lc.inwMtr - poNetGrey) : round2(lc.inwMtr);
+    const shrinkInwPct = poNetGrey > 0 ? round2((1 - (lc.inwMtr / poNetGrey)) * 100) : null;
+    const shrinkPassPct = poNetGrey > 0 ? round2((1 - (lc.passMtr / poNetGrey)) * 100) : null;
 
     return {
       ...p,
@@ -818,15 +841,15 @@ async function getProcessDesignStatusDetail(designNo) {
       rate: round2(p.rate),
       gryRate: round2(p.gryRate),
       nett: round2(p.nett),
-      greyDely: designGreyDely,
-      greyRtn: designGreyRtn,
-      greyNetDely: netGreyDely,
-      inwMtr: iw.mtr,
-      inwPcs: iw.pcs,
-      lots: iw.lots,
-      passMtr: agg.passMtr,
-      rtnMtr: agg.rtnMtr,
-      bitMtr: agg.bitMtr,
+      greyDely: poGreyDely,
+      greyRtn: poGreyRtn,
+      greyNetDely: poNetGrey,
+      inwMtr: lc.inwMtr,
+      inwPcs: lc.inwPcs,
+      lots: lc.lots,
+      passMtr: lc.passMtr,
+      rtnMtr: lc.rtnMtr,
+      bitMtr: lc.bitMtr,
       shortMtr,
       excesMtr,
       processLoss,
