@@ -932,6 +932,9 @@ const YarnDept = {
       <!-- Full PO Summary Section (Dyeing / Warping-Sizing / Weaving) with nested DC rows -->
       ${this.renderPoSummarySection(data)}
 
+      <!-- Beam Received Entries (design-wide summary across Warping/Sizing & Weaving) -->
+      ${this.renderBeamReceivedSection(data)}
+
       ${(() => {
         const pd = data.poDetails || {};
         const hasPos = ((pd.dyeing || []).length + (pd.warping || []).length + (pd.weaving || []).length) > 0;
@@ -1008,49 +1011,31 @@ const YarnDept = {
           ])}
         </div>
 
-        <div class="rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-3 py-2 bg-slate-100 border-b border-slate-200 font-extrabold text-slate-800 text-xs">
-            Yarn Returns / Process Receipts (${(data.returns || []).length})
-          </div>
-          ${dcTable(data.returns, [
-            { label: 'Type', render: r => this.escHtml(r.category) },
-            { label: 'Ref / DC', render: r => `<span class="font-bold text-slate-900">${this.escHtml(r.refno)}</span>` },
-            { label: 'Date', render: r => this.escHtml(r.dcDate) },
-            { label: 'From', render: r => `<span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${this.destBadgeStyle(r.returnFrom)}">${this.escHtml(r.returnFrom)}</span>` },
-            {
-              label: 'Vendor / Party (Mill)',
-              render: r => {
-                const party = r.partyName && r.partyName !== '-' ? r.partyName : '';
-                const mill = r.millName && r.millName !== '-' ? r.millName : '';
-                if (!party && !mill) return '<span class="text-slate-400">—</span>';
-                return `<div class="max-w-[180px] truncate" title="${this.escHtml(party || mill)}"><span class="font-semibold text-slate-900">${this.escHtml(party || mill)}</span>${(party && mill && mill !== party) ? `<div class="text-[9.5px] text-slate-400 truncate">Mill: ${this.escHtml(mill)}</div>` : ''}</div>`;
-              }
-            },
-            {
-              label: 'Count',
-              render: r => {
-                const cnt = r.yarnCount && r.yarnCount !== '-' ? r.yarnCount : '';
-                const lot = r.lotNo && r.lotNo !== '-' ? r.lotNo : '';
-                if (!cnt && !lot) return '<span class="text-slate-300">—</span>';
-                return `<div class="leading-tight"><span class="font-semibold text-slate-900">${this.escHtml(cnt || '—')}</span>${lot ? `<div class="text-[9.5px] text-slate-400 max-w-[140px] truncate" title="Lot: ${this.escHtml(lot)}">Lot: ${this.escHtml(lot)}</div>` : ''}</div>`;
-              }
-            },
-            {
-              label: 'Color',
-              render: r => {
-                const col = r.color && r.color !== '-' ? r.color : '';
-                if (!col) return '<span class="text-slate-300">—</span>';
-                const isGrey = col.toLowerCase() === 'greige' || col.toLowerCase() === 'grey';
-                const cls = isGrey
-                  ? 'bg-slate-100 text-slate-700 border-slate-200'
-                  : 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200';
-                return `<span class="inline-block max-w-[130px] truncate px-1.5 py-0.5 rounded border text-[10px] font-bold ${cls}" title="${this.escHtml(col)}">${this.escHtml(col)}</span>`;
-              }
-            },
-            { label: 'Remarks', render: r => (r.remarks && r.remarks !== '-') ? `<span class="inline-block max-w-[150px] truncate text-slate-600" title="${this.escHtml(r.remarks)}">${this.escHtml(r.remarks)}</span>` : '<span class="text-slate-300">—</span>' },
-            { label: 'Qty (kg)', align: 'right', render: r => this.fmtKg(r.qtyKg) }
-          ])}
-        </div>
+        ${(() => {
+          const pd = data.poDetails || {};
+          const hasPos = ((pd.dyeing || []).length + (pd.warping || []).length + (pd.weaving || []).length) > 0;
+          if (hasPos) return '';
+          const allRet = data.returns || [];
+          if (!allRet.length) return '';
+          const procOrder = ['Dyeing', 'Warping/Sizing', 'Weaver', 'Doubling', 'Processor'];
+          const buckets = new Map();
+          for (const r of allRet) {
+            const k = (r.returnFrom || 'Other').trim() || 'Other';
+            if (!buckets.has(k)) buckets.set(k, []);
+            buckets.get(k).push(r);
+          }
+          const keys = Array.from(buckets.keys()).sort((a, b) => {
+            const ia = procOrder.indexOf(a), ib = procOrder.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+          });
+          return keys.map(k => {
+            const rows = buckets.get(k);
+            return `<div class="rounded-xl border border-rose-200 overflow-hidden bg-white">
+              <div class="px-3 py-2 bg-rose-50 border-b border-rose-200 font-extrabold text-rose-800 text-xs">${this.escHtml(k)} Returns (${rows.length})</div>
+              ${this.buildReturnTable(rows)}
+            </div>`;
+          }).join('');
+        })()}
       </div>
     `;
   },
@@ -1071,9 +1056,14 @@ const YarnDept = {
     const dyeBills = pb.dyeing || [];
     const warpBills = pb.warping || [];
     const weaveBills = pb.weaving || [];
+    const allBeams = data.beamReceived || [];
+    const allReturns = data.returns || [];
 
     const sumKg = (arr) => arr.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
     this._poPrintMeta = {};
+
+    const buildBeamRows = (beams) => this.buildBeamReceivedTable(beams);
+    const buildReturnRows = (rets) => this.buildReturnTable(rets);
 
     const buildBillRows = (bills, billType) => {
       if (!bills || !bills.length) {
@@ -1332,10 +1322,12 @@ const YarnDept = {
         </div>`;
     };
 
-    const renderPoCard = (po, idx, typeLabel, badgeCls, headBg, metricLine, subLine, sentRows, recdRows = null, billRows = [], ratePill = '', rateLinesHtml = '') => {
+    const renderPoCard = (po, idx, typeLabel, badgeCls, headBg, metricLine, subLine, sentRows, recdRows = null, billRows = [], ratePill = '', rateLinesHtml = '', beamRows = null, returnRows = []) => {
       const cardKey = `${po.poType}-${idx}`;
       const sentKg = sumKg(sentRows);
       const recdKg = recdRows ? sumKg(recdRows) : 0;
+      const retKg = sumKg(returnRows || []);
+      const beamMtrs = beamRows ? beamRows.reduce((s, b) => s + (Number(b.mtrs) || 0), 0) : 0;
       const recdOrdKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.ordQtyKg) || 0), 0) : 0;
       const greyBalKg = recdRows ? Math.round((sentKg - recdOrdKg) * 100) / 100 : 0;
       const recdShortKg = recdRows ? recdRows.reduce((s, r) => s + (Number(r.shortKg) || 0), 0) : 0;
@@ -1349,6 +1341,14 @@ const YarnDept = {
       const billPillHtml = billRows.length
         ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-bold tabular-nums">Bills: ${billRows.length} • ${this.fmtInr(billAmt)}</span>`
         : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">Bills: 0</span>`;
+      const retPillHtml = (returnRows && returnRows.length)
+        ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold tabular-nums">Ret: ${this.fmtKg(retKg)} kg (${returnRows.length})</span>`
+        : '';
+      const beamPillHtml = beamRows !== null
+        ? (beamRows.length
+          ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-200 text-[10px] font-bold tabular-nums">Beams: ${beamRows.length} • ${this.fmtKg(beamMtrs)} m</span>`
+          : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">Beams: 0</span>`)
+        : '';
 
       const pillsHtml = recdRows
         ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">Sent: ${this.fmtKg(sentKg)} kg (${sentRows.length})</span>
@@ -1356,13 +1356,18 @@ const YarnDept = {
            <span class="px-1.5 py-0.5 rounded ${greyBalKg > 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-emerald-100 text-emerald-900 border border-emerald-200'} text-[10px] font-bold tabular-nums">Grey Bal: ${this.fmtKg(greyBalKg)} kg</span>
            <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-900 text-[10px] font-bold tabular-nums">Recd: ${this.fmtKg(recdKg)} kg (${recdRows.length})</span>
            ${lossPctVal !== null ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold tabular-nums ${lossPillCls}">Loss: ${lossPctVal.toFixed(2)}%</span>` : ''}
+           ${retPillHtml}
            ${billPillHtml}`
         : `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold tabular-nums">DCs: ${sentRows.length} • ${this.fmtKg(sentKg)} kg</span>
+           ${beamPillHtml}
+           ${retPillHtml}
            ${billPillHtml}`;
 
       const printTitle = recdRows
-        ? 'Print (B&W Continuous A4): 1. Dyeing PO Rate → 2. Dyed Received → 3. Greige Sent → 4. Bills'
-        : 'Print (B&W Continuous A4): 1. PO Rate → 2. Sent DCs → 3. Bills';
+        ? 'Print (B&W Continuous A4): 1. Dyeing PO Rate → 2. Dyed Received → 3. Greige Sent → Returns → Bills'
+        : (beamRows !== null
+          ? 'Print (B&W Continuous A4): 1. PO Rate → 2. Sent DCs → 3. Beam Received → Returns → Bills'
+          : 'Print (B&W Continuous A4): 1. PO Rate → 2. Sent DCs → Returns → Bills');
       const tabsHtml = `<div class="px-2.5 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center gap-1.5">
         <button type="button" data-po-tab-btn="${cardKey}:sent" onclick="YarnDept.switchPoCardTab('${cardKey}', 'sent')"
           class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-600 text-white cursor-pointer transition-colors">
@@ -1372,6 +1377,14 @@ const YarnDept = {
           class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-purple-50 hover:text-purple-800 cursor-pointer transition-colors">
           Dyed Received DCs (${recdRows.length})
         </button>` : ''}
+        ${beamRows !== null ? `<button type="button" data-po-tab-btn="${cardKey}:beams" onclick="YarnDept.switchPoCardTab('${cardKey}', 'beams')"
+          class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors">
+          Beam Received (${beamRows.length})
+        </button>` : ''}
+        <button type="button" data-po-tab-btn="${cardKey}:returns" onclick="YarnDept.switchPoCardTab('${cardKey}', 'returns')"
+          class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors">
+          Returns (${(returnRows || []).length})
+        </button>
         <button type="button" data-po-tab-btn="${cardKey}:bills" onclick="YarnDept.switchPoCardTab('${cardKey}', 'bills')"
           class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-800 cursor-pointer transition-colors">
           Bills (${billRows.length})
@@ -1394,6 +1407,8 @@ const YarnDept = {
         ratePill,
         metricLine,
         hasRecd: Boolean(recdRows),
+        hasBeams: beamRows !== null,
+        returnCount: (returnRows || []).length,
         po
       };
 
@@ -1428,6 +1443,8 @@ const YarnDept = {
               ${buildOutRows(sentRows, !recdRows ? false : true)}
             </div>
             ${recdRows ? `<div id="po-tab-pane-${cardKey}-recd" class="hidden">${buildInRows(recdRows, sentRows)}</div>` : ''}
+            ${beamRows !== null ? `<div id="po-tab-pane-${cardKey}-beams" class="hidden">${buildBeamRows(beamRows)}</div>` : ''}
+            <div id="po-tab-pane-${cardKey}-returns" class="hidden">${buildReturnRows(returnRows)}</div>
             <div id="po-tab-pane-${cardKey}-bills" class="hidden">${buildBillRows(billRows, po.poType)}</div>
           </div>
         </div>`;
@@ -1455,6 +1472,7 @@ const YarnDept = {
         const sentRows = greyOut.filter(r => normPo(r.poNo) === k);
         const recdRows = dyedIn.filter(r => normPo(r.poNo) === k);
         const billRows = dyeBills.filter(b => normPo(b.poNo) === k);
+        const returnRows = allReturns.filter(r => normPo(r.poNo) === k);
         const rPill = rateSummary(p.items.map(it => it.rate), '/kg');
         const rateChips = p.items.map(it =>
           `<span class="px-1.5 py-0.5 rounded bg-white border border-fuchsia-200 text-[10px] font-semibold text-slate-700 whitespace-nowrap">${this.escHtml(it.yarnCount)} <span class="text-fuchsia-800">(${this.escHtml(it.color)})</span> • <b class="text-slate-900 tabular-nums">₹${this.fmtKg(it.rate)}/kg</b> <span class="text-slate-400">(${this.fmtKg(it.totQty)} kg)</span></span>`
@@ -1466,7 +1484,7 @@ const YarnDept = {
           'bg-fuchsia-50/45',
           `${this.fmtKg(p.totalQtyKg)} kg • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • Net ${this.fmtInr(p.nettAmt)}`,
           '',
-          sentRows, recdRows, billRows, rPill, rateLinesHtml
+          sentRows, recdRows, billRows, rPill, rateLinesHtml, null, returnRows
         );
       }),
       ...warping.map((p, i) => {
@@ -1476,6 +1494,8 @@ const YarnDept = {
           ...dyedOut.filter(r => normPo(r.poNo) === k)
         ];
         const billRows = warpBills.filter(b => normPo(b.poNo) === k);
+        const beamRows = allBeams.filter(b => normPo(b.ordNo) === k);
+        const returnRows = allReturns.filter(r => normPo(r.poNo) === k);
         const firstUnit = rateUnit(p.items[0]?.ratePer);
         const rPill = rateSummary(p.items.map(it => it.rate), firstUnit);
         const rateChips = p.items.map(it =>
@@ -1488,7 +1508,7 @@ const YarnDept = {
           'bg-sky-50/45',
           `${this.fmtKg(p.weftMtrs || p.warpMtrs)} m • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • ${p.loomType || '—'}`,
           `Reed ${p.reed} × Pick ${p.pick} • Ends ${p.warpEnds}`,
-          sentRows, null, billRows, rPill, rateLinesHtml
+          sentRows, null, billRows, rPill, rateLinesHtml, beamRows, returnRows
         );
       }),
       ...weaving.map((p, i) => {
@@ -1500,13 +1520,15 @@ const YarnDept = {
           ...dyedOut.filter(r => normPo(r.poNo) === k)
         ];
         const billRows = weaveBills.filter(b => normPo(b.poNo) === k);
+        const beamRows = allBeams.filter(b => normPo(b.weaOrdNo) === k);
+        const returnRows = allReturns.filter(r => normPo(r.poNo) === k);
         return renderPoCard(
           p, i, 'Weaving PO',
           'bg-emerald-50 text-emerald-800 border-emerald-200',
           'bg-emerald-50/45',
           `${this.fmtKg(p.orderMtr)} m • ${this.fmtKg(p.totalTkg)} kg`,
           `${p.items.map(it => `${it.yarnCount} (${it.color})`).slice(0, 3).join(', ')}${p.items.length > 3 ? ` +${p.items.length - 3}` : ''}`,
-          sentRows, null, billRows, rateTxt
+          sentRows, null, billRows, rateTxt, '', beamRows, returnRows
         );
       })
     ].join('');
@@ -1514,23 +1536,25 @@ const YarnDept = {
     const knownPos = new Set([...dyeing, ...warping, ...weaving].map(p => normPo(p.poNo)));
     const unlinkedOut = [...greyOut, ...dyedOut].filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
     const unlinkedIn = dyedIn.filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
+    const unlinkedReturns = allReturns.filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
     const unlinkedDyeBills = dyeBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedWarpBills = warpBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedWeaveBills = weaveBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedBillCnt = unlinkedDyeBills.length + unlinkedWarpBills.length + unlinkedWeaveBills.length;
-    const unlinkedCard = (unlinkedOut.length || unlinkedIn.length || unlinkedBillCnt)
+    const unlinkedCard = (unlinkedOut.length || unlinkedIn.length || unlinkedReturns.length || unlinkedBillCnt)
       ? `<div class="rounded-lg border border-amber-200 bg-white overflow-hidden">
            <div class="px-3 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
              <div class="flex items-center gap-1.5 flex-wrap">
                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase border bg-amber-100 text-amber-900 border-amber-300">No PO Linked</span>
-               <span class="text-[11px] font-bold text-slate-800">Other / Unlinked DCs &amp; Bills (${unlinkedOut.length + unlinkedIn.length + unlinkedBillCnt})</span>
+               <span class="text-[11px] font-bold text-slate-800">Other / Unlinked DCs, Returns &amp; Bills (${unlinkedOut.length + unlinkedIn.length + unlinkedReturns.length + unlinkedBillCnt})</span>
              </div>
              <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">
-               ${unlinkedOut.length ? `Out: ${this.fmtKg(sumKg(unlinkedOut))} kg` : ''}${unlinkedOut.length && unlinkedIn.length ? ' • ' : ''}${unlinkedIn.length ? `In: ${this.fmtKg(sumKg(unlinkedIn))} kg` : ''}${unlinkedBillCnt ? ` • Bills: ${unlinkedBillCnt}` : ''}
+               ${unlinkedOut.length ? `Out: ${this.fmtKg(sumKg(unlinkedOut))} kg` : ''}${unlinkedOut.length && unlinkedIn.length ? ' • ' : ''}${unlinkedIn.length ? `In: ${this.fmtKg(sumKg(unlinkedIn))} kg` : ''}${unlinkedReturns.length ? ` • Ret: ${this.fmtKg(sumKg(unlinkedReturns))} kg` : ''}${unlinkedBillCnt ? ` • Bills: ${unlinkedBillCnt}` : ''}
              </span>
            </div>
            ${unlinkedOut.length ? buildOutRows(unlinkedOut, true) : ''}
            ${unlinkedIn.length ? buildInRows(unlinkedIn, unlinkedOut.filter(r => String(r.deliveryType || '').toLowerCase().includes('dye'))) : ''}
+           ${unlinkedReturns.length ? buildReturnRows(unlinkedReturns) : ''}
            ${unlinkedDyeBills.length ? buildBillRows(unlinkedDyeBills, 'dyeing') : ''}
            ${unlinkedWarpBills.length ? buildBillRows(unlinkedWarpBills, 'warping') : ''}
            ${unlinkedWeaveBills.length ? buildBillRows(unlinkedWeaveBills, 'weaving') : ''}
@@ -1540,7 +1564,7 @@ const YarnDept = {
     return `
       <div class="rounded-xl border border-indigo-200 bg-indigo-50/35 overflow-hidden">
         <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex items-center justify-between gap-2 flex-wrap">
-          <span class="font-extrabold text-indigo-950 text-xs">Purchase Orders Entered (${total}) — Dyeing (${dyeing.length}) • Warping/Sizing (${warping.length}) • Weaving (${weaving.length})</span>
+          <span class="font-extrabold text-indigo-950 text-xs">Purchase Orders Entered (${total}) — Dyeing (${dyeing.length}) • Warping/Sizing (${warping.length}) • Weaving (${weaving.length})${allBeams.length ? ` • Beams Received (${allBeams.length})` : ''}</span>
           <span class="text-[10px] font-semibold text-indigo-700">Matching DC details shown under each PO</span>
         </div>
         <div class="p-2.5 space-y-2.5">
@@ -1761,6 +1785,8 @@ const YarnDept = {
     const po = meta.po || {};
     const recdEl = document.getElementById(`po-tab-pane-${cardKey}-recd`);
     const sentEl = document.getElementById(`po-tab-pane-${cardKey}-sent`);
+    const beamsEl = document.getElementById(`po-tab-pane-${cardKey}-beams`);
+    const returnsEl = document.getElementById(`po-tab-pane-${cardKey}-returns`);
     const billsEl = document.getElementById(`po-tab-pane-${cardKey}-bills`);
 
     const buildPoRateHtml = () => {
@@ -1910,10 +1936,13 @@ const YarnDept = {
     if (meta.hasRecd && recdEl) {
       sections.push({ heading: '2. Dyed Received DCs & Dyeing Loss %', html: recdEl.innerHTML });
       if (sentEl) sections.push({ heading: '3. Greige Sent DCs & Count-Wise Summary', html: sentEl.innerHTML });
-      if (billsEl) sections.push({ heading: '4. Bills', html: billsEl.innerHTML });
+      if (meta.returnCount > 0 && returnsEl) sections.push({ heading: `${sections.length + 1}. Returns`, html: returnsEl.innerHTML });
+      if (billsEl) sections.push({ heading: `${sections.length + 1}. Bills`, html: billsEl.innerHTML });
     } else {
       if (sentEl) sections.push({ heading: '2. Sent DCs', html: sentEl.innerHTML });
-      if (billsEl) sections.push({ heading: '3. Bills', html: billsEl.innerHTML });
+      if (beamsEl) sections.push({ heading: `${sections.length + 1}. Beam Received Entries`, html: beamsEl.innerHTML });
+      if (meta.returnCount > 0 && returnsEl) sections.push({ heading: `${sections.length + 1}. Returns`, html: returnsEl.innerHTML });
+      if (billsEl) sections.push({ heading: `${sections.length + 1}. Bills`, html: billsEl.innerHTML });
     }
 
     const printedAt = new Date().toLocaleString('en-IN', { hour12: true });
@@ -2061,15 +2090,175 @@ const YarnDept = {
     if (btn) btn.textContent = isHidden ? 'Show DCs' : 'Hide';
   },
 
+  buildBeamReceivedTable(beams) {
+    if (!beams || !beams.length) {
+      return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No beam received entries found.</div>`;
+    }
+    const totMtrs = beams.reduce((s, b) => s + (Number(b.mtrs) || 0), 0);
+    const deliv = beams.filter(b => b.dely).length;
+    const allotted = beams.filter(b => !b.dely && b.weaOrdNo && b.weaOrdNo !== '-').length;
+    const inStore = beams.length - deliv - allotted;
+    const statusCls = (st) => st === 'Delivered'
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : (st === 'Allotted'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-slate-100 text-slate-700 border-slate-200');
+    return `
+      <div class="px-3 py-1.5 bg-sky-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+        <span class="font-extrabold text-sky-900">${beams.length} Beam${beams.length === 1 ? '' : 's'} • ${this.fmtKg(totMtrs)} m</span>
+        <div class="flex flex-wrap items-center gap-1.5 font-bold">
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px]">Delivered: ${deliv}</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">Allotted: ${allotted}</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px]">In Store: ${inStore}</span>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-[11px]">
+          <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+            <tr>
+              <th class="px-2 py-1.5 whitespace-nowrap">Ref #</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Date</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Sizing Mill</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Siz DC</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Warping PO</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Beam #</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Side</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Count</th>
+              <th class="px-2 py-1.5 whitespace-nowrap text-right">Ends</th>
+              <th class="px-2 py-1.5 whitespace-nowrap text-right">Mtrs</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Weaver / PO</th>
+              <th class="px-2 py-1.5 whitespace-nowrap text-center">Status</th>
+              <th class="px-2 py-1.5 whitespace-nowrap">Loom / Rem</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${beams.map(b => `
+              <tr class="hover:bg-slate-50">
+                <td class="px-2 py-1 font-mono font-bold text-slate-800 whitespace-nowrap">#${this.escHtml(b.refno)}</td>
+                <td class="px-2 py-1 text-slate-600 whitespace-nowrap">${this.escHtml(b.refDate)}</td>
+                <td class="px-2 py-1 max-w-[155px] truncate font-semibold text-slate-800" title="${this.escHtml(b.sizingParty)}">${this.escHtml(b.sizingParty)}</td>
+                <td class="px-2 py-1 font-mono text-slate-700 whitespace-nowrap">${this.escHtml(b.sizDc)}</td>
+                <td class="px-2 py-1 font-mono text-[10px] text-sky-800 font-bold whitespace-nowrap">${this.escHtml(b.ordNo)}</td>
+                <td class="px-2 py-1 font-mono font-black text-slate-900 whitespace-nowrap">${this.escHtml(b.beamNo)}</td>
+                <td class="px-2 py-1 text-[10px] font-semibold text-slate-600 whitespace-nowrap">${this.escHtml(b.btype)}</td>
+                <td class="px-2 py-1 max-w-[130px] truncate text-slate-700" title="${this.escHtml(b.yarnCount)}">${this.escHtml(b.yarnCount)}</td>
+                <td class="px-2 py-1 text-right tabular-nums text-slate-700">${b.warpEnds ? b.warpEnds.toLocaleString('en-IN') : '—'}</td>
+                <td class="px-2 py-1 text-right tabular-nums font-black text-slate-900 whitespace-nowrap">${this.fmtKg(b.mtrs)}</td>
+                <td class="px-2 py-1 max-w-[175px] truncate" title="${this.escHtml(b.weaver || '—')}${b.weaOrdNo !== '-' ? ` (PO #${this.escHtml(b.weaOrdNo)})` : ''}">
+                  ${b.weaver ? `<span class="font-semibold text-slate-800">${this.escHtml(b.weaver)}</span>` : '<span class="text-slate-400">—</span>'}
+                  ${b.weaOrdNo !== '-' ? `<div class="text-[9.5px] font-mono text-emerald-800 font-bold">PO #${this.escHtml(b.weaOrdNo)}</div>` : ''}
+                </td>
+                <td class="px-2 py-1 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${statusCls(b.status)}">${this.escHtml(b.status)}</span></td>
+                <td class="px-2 py-1 max-w-[130px] truncate text-[10px] text-slate-600" title="${this.escHtml([b.loomNo ? `Loom ${b.loomNo}` : '', b.remark].filter(Boolean).join(' • '))}">${this.escHtml([b.loomNo ? `Loom ${b.loomNo}` : '', b.remark].filter(Boolean).join(' • ') || '—')}</td>
+              </tr>`).join('')}
+          </tbody>
+          <tfoot class="bg-slate-50 border-t border-slate-200 font-black text-[11px]">
+            <tr>
+              <td colspan="9" class="px-2 py-1.5 uppercase text-[10px] text-slate-600">Total (${beams.length} beam${beams.length === 1 ? '' : 's'})</td>
+              <td class="px-2 py-1.5 text-right tabular-nums text-slate-900">${this.fmtKg(totMtrs)} m</td>
+              <td colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>`;
+  },
+
+  renderBeamReceivedSection(data) {
+    const beams = (data && data.beamReceived) || [];
+    if (!beams.length) return '';
+    const bs = (data && data.beamSummary) || {};
+    return `
+      <div class="rounded-xl border border-sky-200 bg-white overflow-hidden">
+        <div class="px-3 py-2 bg-sky-50 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-extrabold text-sky-900 text-xs">Beam Received Entries (${beams.length} beams • ${bs.totalEntries || 0} entries)</span>
+            <span class="px-1.5 py-0.5 rounded bg-white border border-sky-200 text-sky-900 text-[10px] font-black tabular-nums">${this.fmtKg(bs.totalMtrs || 0)} m</span>
+          </div>
+          <button type="button" onclick="const b=document.getElementById('beam-sec-body'); if(b){const h=b.classList.toggle('hidden'); this.textContent=h?'Show Beams':'Hide';}"
+            class="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold cursor-pointer">
+            Hide
+          </button>
+        </div>
+        <div id="beam-sec-body">${this.buildBeamReceivedTable(beams)}</div>
+      </div>`;
+  },
+
+  buildReturnTable(returns) {
+    if (!returns || !returns.length) {
+      return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No returns entered against this PO.</div>`;
+    }
+    const totKg = returns.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
+    return `
+      <div class="px-3 py-1.5 bg-rose-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+        <span class="font-extrabold text-rose-800">${returns.length} Return${returns.length === 1 ? '' : 's'} • ${this.fmtKg(totKg)} kg</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-[11px]">
+          <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
+            <tr>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Type</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Ref / DC</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Date</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">From</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Vendor / Party (Mill)</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Count / Lot</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Color</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap">Remarks</th>
+              <th class="px-2.5 py-1.5 whitespace-nowrap text-right">Qty (kg)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${returns.map(r => {
+              const party = r.partyName && r.partyName !== '-' ? r.partyName : '';
+              const mill = r.millName && r.millName !== '-' ? r.millName : '';
+              const cnt = r.yarnCount && r.yarnCount !== '-' ? r.yarnCount : '';
+              const lot = r.lotNo && r.lotNo !== '-' ? r.lotNo : '';
+              const col = r.color && r.color !== '-' ? r.color : '';
+              const isGrey = col.toLowerCase() === 'greige' || col.toLowerCase() === 'grey';
+              const colCls = isGrey ? 'bg-slate-100 text-slate-700 border-slate-200' : 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200';
+              return `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2.5 py-1.5 whitespace-nowrap text-slate-700">${this.escHtml(r.category)}</td>
+                  <td class="px-2.5 py-1.5 whitespace-nowrap font-bold text-slate-900">${this.escHtml(r.refno)}</td>
+                  <td class="px-2.5 py-1.5 whitespace-nowrap text-slate-600">${this.escHtml(r.dcDate)}</td>
+                  <td class="px-2.5 py-1.5 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${this.destBadgeStyle(r.returnFrom)}">${this.escHtml(r.returnFrom)}</span></td>
+                  <td class="px-2.5 py-1.5 max-w-[180px] truncate" title="${this.escHtml(party || mill)}">
+                    ${party || mill ? `<span class="font-semibold text-slate-900">${this.escHtml(party || mill)}</span>${(party && mill && mill !== party) ? `<div class="text-[9.5px] text-slate-400 truncate">Mill: ${this.escHtml(mill)}</div>` : ''}` : '<span class="text-slate-400">—</span>'}
+                  </td>
+                  <td class="px-2.5 py-1.5">
+                    ${cnt || lot ? `<div class="leading-tight"><span class="font-semibold text-slate-900">${this.escHtml(cnt || '—')}</span>${lot ? `<div class="text-[9.5px] text-slate-400 max-w-[140px] truncate" title="Lot: ${this.escHtml(lot)}">Lot: ${this.escHtml(lot)}</div>` : ''}</div>` : '<span class="text-slate-300">—</span>'}
+                  </td>
+                  <td class="px-2.5 py-1.5 whitespace-nowrap">${col ? `<span class="inline-block max-w-[130px] truncate px-1.5 py-0.5 rounded border text-[10px] font-bold ${colCls}" title="${this.escHtml(col)}">${this.escHtml(col)}</span>` : '<span class="text-slate-300">—</span>'}</td>
+                  <td class="px-2.5 py-1.5 max-w-[180px] truncate text-slate-600" title="${this.escHtml(r.remarks || '')}">${(r.remarks && r.remarks !== '-') ? this.escHtml(r.remarks) : '<span class="text-slate-300">—</span>'}</td>
+                  <td class="px-2.5 py-1.5 text-right font-bold tabular-nums text-rose-700 whitespace-nowrap">${this.fmtKg(r.qtyKg)}</td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+          <tfoot class="bg-slate-50 border-t border-slate-200 font-black text-[11px]">
+            <tr>
+              <td colspan="8" class="px-2.5 py-1.5 uppercase text-[10px] text-slate-600">Total Returns (${returns.length})</td>
+              <td class="px-2.5 py-1.5 text-right tabular-nums text-rose-700">${this.fmtKg(totKg)} kg</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>`;
+  },
+
   switchPoCardTab(cardKey, tab) {
     const sentPane = document.getElementById(`po-tab-pane-${cardKey}-sent`);
     const recdPane = document.getElementById(`po-tab-pane-${cardKey}-recd`);
+    const beamsPane = document.getElementById(`po-tab-pane-${cardKey}-beams`);
+    const returnsPane = document.getElementById(`po-tab-pane-${cardKey}-returns`);
     const billsPane = document.getElementById(`po-tab-pane-${cardKey}-bills`);
     const sentBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:sent"]`);
     const recdBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:recd"]`);
+    const beamsBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:beams"]`);
+    const returnsBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:returns"]`);
     const billsBtn = document.querySelector(`[data-po-tab-btn="${cardKey}:bills"]`);
     if (sentPane) sentPane.classList.toggle('hidden', tab !== 'sent');
     if (recdPane) recdPane.classList.toggle('hidden', tab !== 'recd');
+    if (beamsPane) beamsPane.classList.toggle('hidden', tab !== 'beams');
+    if (returnsPane) returnsPane.classList.toggle('hidden', tab !== 'returns');
     if (billsPane) billsPane.classList.toggle('hidden', tab !== 'bills');
     if (sentBtn) {
       sentBtn.className = tab === 'sent'
@@ -2080,6 +2269,16 @@ const YarnDept = {
       recdBtn.className = tab === 'recd'
         ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-purple-700 text-white cursor-pointer transition-colors'
         : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-purple-50 hover:text-purple-800 cursor-pointer transition-colors';
+    }
+    if (beamsBtn) {
+      beamsBtn.className = tab === 'beams'
+        ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-sky-700 text-white cursor-pointer transition-colors'
+        : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors';
+    }
+    if (returnsBtn) {
+      returnsBtn.className = tab === 'returns'
+        ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white cursor-pointer transition-colors'
+        : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors';
     }
     if (billsBtn) {
       billsBtn.className = tab === 'bills'

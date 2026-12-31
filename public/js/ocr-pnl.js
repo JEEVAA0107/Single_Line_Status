@@ -68,10 +68,11 @@ const OcrPnl = {
     document.getElementById('ocr-info-panel')?.classList.toggle('hidden');
   },
 
-  init() {
+  async init() {
     const params = new URLSearchParams(window.location.search);
     const q = params.get('search') || params.get('designNo') || '';
-    if (q) document.getElementById('ocr-search').value = q;
+    const searchEl = document.getElementById('ocr-search');
+    if (q && searchEl) searchEl.value = q;
     const rf = params.get('resultFilter');
     if (rf) this.resultFilter = rf.toUpperCase();
 
@@ -84,7 +85,59 @@ const OcrPnl = {
     });
     this.initTooltip();
 
-    // Instant client paint from sessionStorage SWR cache if available
+    await this.checkAuthAndStart();
+  },
+
+  async checkAuthAndStart() {
+    try {
+      const res = await fetch('/api/ocr-auth/status', { cache: 'no-store' });
+      const json = await res.json();
+      if (json && json.authenticated) {
+        this.unlockUi(json.username);
+        return;
+      }
+    } catch {}
+    this.showLoginGate('');
+  },
+
+  showLoginGate(msg = '') {
+    try { sessionStorage.removeItem('ocr_pnl_last_v5'); } catch {}
+    this.lastData = null;
+    this.rows = [];
+    this.selectedDesign = null;
+    this.selectedSummary = null;
+    this.closeModal();
+    const tbody = document.getElementById('ocr-tbody');
+    if (tbody) tbody.innerHTML = '';
+
+    document.getElementById('ocr-header')?.classList.add('hidden');
+    document.getElementById('ocr-main')?.classList.add('hidden');
+    document.getElementById('ocr-footer')?.classList.add('hidden');
+    document.getElementById('ocr-scroll-top')?.classList.add('hidden');
+    document.getElementById('ocr-auth-gate')?.classList.remove('hidden');
+
+    const errEl = document.getElementById('ocr-login-error');
+    if (errEl) {
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+    }
+    const passEl = document.getElementById('ocr-login-pass');
+    if (passEl) passEl.value = '';
+    setTimeout(() => document.getElementById('ocr-login-user')?.focus(), 40);
+  },
+
+  unlockUi() {
+    document.getElementById('ocr-auth-gate')?.classList.add('hidden');
+    document.getElementById('ocr-header')?.classList.remove('hidden');
+    document.getElementById('ocr-main')?.classList.remove('hidden');
+    document.getElementById('ocr-footer')?.classList.remove('hidden');
+
+    const q = (document.getElementById('ocr-search')?.value || '').trim();
     try {
       const cached = sessionStorage.getItem('ocr_pnl_last_v5');
       if (cached && !q && this.resultFilter === 'ALL' && this.orderScope === 'ALL') {
@@ -94,8 +147,62 @@ const OcrPnl = {
         }
       }
     } catch {}
-
     this.loadReport(1, false);
+  },
+
+  toggleLoginPass() {
+    const inp = document.getElementById('ocr-login-pass');
+    const btn = document.getElementById('ocr-login-eye');
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    if (btn) btn.textContent = show ? 'Hide' : 'Show';
+  },
+
+  async submitLogin(e) {
+    if (e) e.preventDefault();
+    const userEl = document.getElementById('ocr-login-user');
+    const passEl = document.getElementById('ocr-login-pass');
+    const btn = document.getElementById('ocr-login-btn');
+    const errEl = document.getElementById('ocr-login-error');
+    const username = (userEl?.value || '').trim();
+    const password = passEl?.value || '';
+
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+    try {
+      const res = await fetch('/api/ocr-auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        if (errEl) {
+          errEl.textContent = json.message || 'Invalid username or password.';
+          errEl.classList.remove('hidden');
+        }
+        if (passEl) { passEl.value = ''; passEl.focus(); }
+        return;
+      }
+      this.unlockUi(json.username);
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = 'Unable to reach server. Please try again.';
+        errEl.classList.remove('hidden');
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Unlock OCR Page'; }
+    }
+  },
+
+  async lockPage(reason = '') {
+    try { await fetch('/api/ocr-auth/logout', { method: 'POST' }); } catch {}
+    this.showLoginGate(reason);
+  },
+
+  handleUnauthorized() {
+    this.showLoginGate('Session expired or locked. Please sign in again.');
   },
 
   setViewMode(mode) {
@@ -246,7 +353,8 @@ const OcrPnl = {
     this.setLoading(true);
     try {
       const qs = this.buildParams(page, force);
-      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`, this._abortCtrl ? { signal: this._abortCtrl.signal } : undefined);
+      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`, this._abortCtrl ? { signal: this._abortCtrl.signal, cache: 'no-store' } : { cache: 'no-store' });
+      if (res.status === 401) { this.handleUnauthorized(); return; }
       const json = await res.json();
       if (seq !== this._seq) return;
       if (!json.success) throw new Error(json.error || 'Failed to load OCR Profit & Loss');
@@ -863,7 +971,8 @@ const OcrPnl = {
     modal.classList.remove('hidden');
 
     try {
-      const res = await fetch(`/api/ocr-pnl/detail/${encodeURIComponent(designNo)}`);
+      const res = await fetch(`/api/ocr-pnl/detail/${encodeURIComponent(designNo)}`, { cache: 'no-store' });
+      if (res.status === 401) { this.handleUnauthorized(); return; }
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Failed to load order detail');
 
@@ -1142,7 +1251,8 @@ const OcrPnl = {
   async exportCsv() {
     try {
       const qs = this.buildParams(1, false, 'all');
-      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`);
+      const res = await fetch(`/api/ocr-pnl?${qs.toString()}`, { cache: 'no-store' });
+      if (res.status === 401) { this.handleUnauthorized(); return; }
       const json = await res.json();
       if (!json.success || !json.rows?.length) return;
       const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;

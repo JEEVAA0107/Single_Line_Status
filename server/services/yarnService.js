@@ -783,7 +783,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
   const order = orderRows[0] || null;
   const designNo = cleanStr(order?.Designno) || key;
 
-  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs, dyeingPoRows, warpingPoRows, weavingPoRows, dyeingBillRows, warpingBillRows, weavingBillRows] = await Promise.all([
+  const [reqRows, greyOutDcs, dyedRcvdDcs, dyedOutDcs, greyReturnDcs, dyeingPoRows, warpingPoRows, weavingPoRows, dyeingBillRows, warpingBillRows, weavingBillRows, beamReceivedRows] = await Promise.all([
     executeReadOnlyQuery(`
       SELECT Sno, LTRIM(RTRIM(ISNULL(Ytype, ''))) AS Ytype, LTRIM(RTRIM(ISNULL(Ynam, ''))) AS Ynam,
              LTRIM(RTRIM(ISNULL(DSColor, ''))) AS DSColor, Order_Mtr, Req_kg
@@ -846,6 +846,7 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
              LTRIM(RTRIM(ISNULL(Anam, ''))) AS mode,
              LTRIM(RTRIM(ISNULL(ynam, ''))) AS partyName,
              LTRIM(RTRIM(ISNULL(mill, ''))) AS millName,
+             LTRIM(RTRIM(ISNULL(pono, ''))) AS poNo,
              LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
              LTRIM(RTRIM(ISNULL(Color, ''))) AS color,
              LTRIM(RTRIM(ISNULL(our_Lotno, ''))) AS lotNo,
@@ -1084,10 +1085,40 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
       FROM Dinesh_Weaving_ERP.dbo.Vendor_bill
       WHERE DesignNo = @dn
       ORDER BY Billdt DESC, Rno DESC
+    `, { dn: designNo }),
+    executeReadOnlyQuery(`
+      SELECT
+        LTRIM(RTRIM(ISNULL(year_id, ''))) AS year_id,
+        Refno AS refno,
+        CONVERT(varchar(10), Refdt, 120) AS refDate,
+        LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS ordNo,
+        LTRIM(RTRIM(ISNULL(WeaOrdNo, ''))) AS weaOrdNo,
+        LTRIM(RTRIM(ISNULL(BeamType, ''))) AS beamType,
+        LTRIM(RTRIM(ISNULL(pnam, ''))) AS sizingParty,
+        LTRIM(RTRIM(ISNULL(SetNo, ''))) AS setNo,
+        LTRIM(RTRIM(ISNULL(SizDC, ''))) AS sizDc,
+        CONVERT(varchar(10), SizDcDt, 120) AS sizDcDate,
+        LTRIM(RTRIM(ISNULL(ycnt, ''))) AS yarnCount,
+        ISNULL(WarpEnds, 0) AS warpEnds,
+        ISNULL(WarpMtrs, 0) AS warpMtrs,
+        LTRIM(RTRIM(ISNULL(BeamNo, ''))) AS beamNo,
+        ISNULL(Mtrs, 0) AS mtrs,
+        LTRIM(RTRIM(ISNULL(Btype, ''))) AS btype,
+        ISNULL(Dely, 0) AS dely,
+        LTRIM(RTRIM(ISNULL(Wnam, ''))) AS weaver,
+        ISNULL(WeaDcNo, 0) AS weaDcNo,
+        CONVERT(varchar(10), WeaDcdt, 120) AS weaDcDate,
+        LTRIM(RTRIM(ISNULL(LoomNo, ''))) AS loomNo,
+        CONVERT(varchar(10), LoadDt, 120) AS loadDate,
+        LTRIM(RTRIM(ISNULL(Remark, ''))) AS remark,
+        LTRIM(RTRIM(ISNULL(UserName, ''))) AS userName
+      FROM Dinesh_Weaving_ERP.dbo.Warp_Received
+      WHERE LTRIM(RTRIM(ISNULL(DesignNo, ''))) = @dn
+      ORDER BY Refdt DESC, Refno DESC, GrdSno ASC
     `, { dn: designNo })
   ]);
 
-  if (!order && reqRows.length === 0 && greyOutDcs.length === 0 && dyedRcvdDcs.length === 0 && dyedOutDcs.length === 0) {
+  if (!order && reqRows.length === 0 && greyOutDcs.length === 0 && dyedRcvdDcs.length === 0 && dyedOutDcs.length === 0 && beamReceivedRows.length === 0) {
     return null;
   }
 
@@ -1173,13 +1204,14 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
     dyedInwardDcs: dyedInwardDcs,
     dyedOutwardDcs: dyedOutDcs,
     returns: [
-      ...greyReturnDcs.map(r => ({ ...r, category: 'Greige Return' })),
+      ...greyReturnDcs.map(r => ({ ...r, poNo: cleanStr(r.poNo) || '-', category: 'Greige Return' })),
       ...processReturnDcs.map(r => ({
         refno: r.Dly_Dcno,
         dcDate: r.dcDate,
         returnFrom: r.receivedType,
         mode: r.receivedMode,
         partyName: r.partyName,
+        poNo: cleanStr(r.poNo) || '-',
         yarnCount: r.yarnCount,
         color: r.color,
         lotNo: r.lotNo,
@@ -1197,7 +1229,74 @@ async function getDesignYarnDetail(designNoOrOrderNo) {
       dyeing: groupDeptBills(dyeingBillRows, 'dyeing'),
       warping: groupDeptBills(warpingBillRows, 'warping'),
       weaving: groupDeptBills(weavingBillRows, 'weaving')
-    }
+    },
+    ...(() => {
+      const cleanLoom = (v) => {
+        let s = String(v ?? '');
+        for (let i = 0; i < 4; i++) {
+          const next = s.replace(/&amp;/gi, '&').replace(/&nbsp;/gi, ' ');
+          if (next === s) break;
+          s = next;
+        }
+        s = s.trim();
+        return s && s !== '-' ? s : '';
+      };
+      const entrySet = new Set();
+      let totalMtrs = 0;
+      let deliveredBeams = 0;
+      let allottedBeams = 0;
+      let unallottedBeams = 0;
+      const beamReceived = (beamReceivedRows || []).map(b => {
+        const entryKey = `${cleanStr(b.year_id)}|${b.refno}`;
+        entrySet.add(entryKey);
+        const mtrs = round2(b.mtrs);
+        totalMtrs = round2(totalMtrs + mtrs);
+        const dely = Number(b.dely) ? 1 : 0;
+        const weaOrdNo = cleanStr(b.weaOrdNo);
+        const hasWeaver = Boolean(weaOrdNo && weaOrdNo !== '-');
+        if (dely) deliveredBeams += 1;
+        else if (hasWeaver) allottedBeams += 1;
+        else unallottedBeams += 1;
+        return {
+          year_id: cleanStr(b.year_id),
+          refno: b.refno,
+          refDate: b.refDate || '-',
+          ordNo: cleanStr(b.ordNo) || '-',
+          weaOrdNo: hasWeaver ? weaOrdNo : '-',
+          beamType: cleanStr(b.beamType) === '-' ? '' : cleanStr(b.beamType),
+          sizingParty: cleanStr(b.sizingParty) || '-',
+          setNo: cleanStr(b.setNo),
+          sizDc: cleanStr(b.sizDc) || '-',
+          sizDcDate: b.sizDcDate || '-',
+          yarnCount: cleanStr(b.yarnCount) || '-',
+          warpEnds: Number(b.warpEnds) || 0,
+          warpMtrs: round2(b.warpMtrs),
+          beamNo: cleanStr(b.beamNo) || '-',
+          mtrs,
+          btype: cleanStr(b.btype) || '-',
+          dely,
+          status: dely ? 'Delivered' : (hasWeaver ? 'Allotted' : 'In Store'),
+          weaver: cleanStr(b.weaver) === '-' ? '' : cleanStr(b.weaver),
+          weaDcNo: Number(b.weaDcNo) || 0,
+          weaDcDate: b.weaDcDate || '',
+          loomNo: cleanLoom(b.loomNo),
+          loadDate: b.loadDate || '',
+          remark: cleanStr(b.remark),
+          userName: cleanStr(b.userName)
+        };
+      });
+      return {
+        beamReceived,
+        beamSummary: {
+          totalBeams: beamReceived.length,
+          totalEntries: entrySet.size,
+          totalMtrs,
+          deliveredBeams,
+          allottedBeams,
+          unallottedBeams
+        }
+      };
+    })()
   };
 }
 

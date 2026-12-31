@@ -25,12 +25,12 @@ function acceptsGzip(req) {
 function sendCachedJson(req, res, entry) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Vary', 'Accept-Encoding');
-  if (req.query && req.query.refresh === '1') {
+  if ((req.query && req.query.refresh === '1') || (res.locals && res.locals.noStore)) {
     res.setHeader('Cache-Control', 'no-store');
   } else {
     res.setHeader('Cache-Control', 'private, max-age=30, stale-while-revalidate=120');
   }
-  if (entry.etag) {
+  if (entry.etag && !(res.locals && res.locals.noStore)) {
     res.setHeader('ETag', entry.etag);
     if (req.headers['if-none-match'] === entry.etag && !(req.query && req.query.refresh === '1')) {
       return res.status(304).end();

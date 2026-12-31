@@ -3,9 +3,13 @@
  * Rejects any non-idempotent or mutation HTTP requests.
  */
 function readOnlyGuard(req, res, next) {
+  const method = req.method.toUpperCase();
   const allowedMethods = ['GET', 'HEAD', 'OPTIONS'];
-  
-  if (!allowedMethods.includes(req.method.toUpperCase())) {
+  const isOcrAuthPost = method === 'POST' && (
+    req.path === '/api/ocr-auth/login' || req.path === '/api/ocr-auth/logout'
+  );
+
+  if (!allowedMethods.includes(method) && !isOcrAuthPost) {
     return res.status(405).json({
       success: false,
       error: 'METHOD_NOT_ALLOWED',

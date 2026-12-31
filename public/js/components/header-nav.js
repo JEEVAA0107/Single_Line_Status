@@ -22,7 +22,7 @@
     { href: '/grey-stock.html', label: 'Grey Stock', desc: 'IBPO grey fabric stock balance', dot: 'bg-slate-700', match: (p) => p.includes('grey-stock') || p.includes('ibpo-grey') },
     { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished fabric stock balance', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
     { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', shortLabel: 'Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
-    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', shortLabel: 'OCR P&L', desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
+    { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', shortLabel: 'OCR P&L', locked: true, desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
     { href: '/design-process-status.html', label: 'Process Design Status', shortLabel: 'Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') }
   ];
 
@@ -41,7 +41,7 @@
   const PAGE_ASSETS = {
     '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
-    '/yarn.html': ['/js/yarn.js?v=1.28'],
+    '/yarn.html': ['/js/yarn.js?v=1.30'],
     '/greigh.html': ['/js/greigh.js?v=1.13'],
     '/dyeing.html': ['/js/dyeing.js?v=1.9'],
     '/finished.html': ['/js/finished.js?v=1.12', '/js/finished-outward.js?v=1.2', '/js/finished-sales.js?v=1.1', '/js/finished-transfers.js?v=1.12'],
@@ -50,7 +50,7 @@
     '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.17'],
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.18'],
     '/design-process-status.html': ['/js/design-process-status.js?v=1.5']
   };
 
@@ -143,7 +143,7 @@
             <div class="flex items-start gap-2.5 min-w-0">
               <span class="w-2 h-2 rounded-full ${p.dot} mt-1.5 shrink-0"></span>
               <span class="min-w-0">
-                <span class="block leading-tight">${p.label}</span>
+                <span class="block leading-tight">${p.label}${p.locked ? ' <span class="text-[10px]" title="Password protected">🔒</span>' : ''}</span>
                 <span class="dd-item-sub">${p.desc}</span>
               </span>
             </div>

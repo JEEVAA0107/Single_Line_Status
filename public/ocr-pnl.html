@@ -9,6 +9,255 @@
   <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
   <script src="/vendor/chart.umd.min.js?v=4.4.1" defer></script>
   <link rel="stylesheet" href="/css/style.css?v=3.12">
+  <style>
+    #ocr-auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(900px 520px at 12% 15%, rgba(79, 70, 229, 0.16), transparent 60%),
+        radial-gradient(800px 500px at 88% 85%, rgba(14, 165, 233, 0.13), transparent 60%),
+        linear-gradient(135deg, #f1f5f9 0%, #eef2ff 52%, #f8fafc 100%);
+      overflow-y: auto;
+    }
+    #ocr-auth-gate.hidden { display: none !important; }
+    .ocr-auth-shell {
+      width: 100%;
+      max-width: 820px;
+      display: grid;
+      grid-template-columns: 1.02fr 1fr;
+      background: #ffffff;
+      border-radius: 22px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 28px 60px -18px rgba(15, 23, 42, 0.22), 0 8px 20px -10px rgba(30, 27, 75, 0.12);
+      overflow: hidden;
+    }
+    .ocr-auth-brand {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 36px 34px;
+      color: #ffffff;
+      background:
+        radial-gradient(420px 320px at 90% 10%, rgba(129, 140, 248, 0.32), transparent 65%),
+        radial-gradient(360px 260px at 10% 95%, rgba(56, 189, 248, 0.22), transparent 65%),
+        linear-gradient(155deg, #0f172a 0%, #1e1b4b 58%, #312e81 100%);
+    }
+    .ocr-auth-brand::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+      background-size: 20px 20px;
+      opacity: 0.45;
+    }
+    .ocr-auth-brand > * { position: relative; z-index: 1; }
+    .ocr-brand-top { display: flex; align-items: center; gap: 12px; }
+    .ocr-logo-chip {
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22);
+      flex-shrink: 0;
+    }
+    .ocr-logo-chip img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .ocr-co-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; color: #fff; }
+    .ocr-co-sub { font-size: 11px; font-weight: 600; color: rgba(224, 231, 255, 0.8); letter-spacing: 0.02em; margin-top: 2px; }
+    .ocr-brand-mid { margin: 32px 0 28px; }
+    .ocr-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #e0e7ff;
+    }
+    .ocr-brand-title { font-size: 27px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; margin: 14px 0 10px; color: #ffffff; }
+    .ocr-brand-desc { font-size: 13px; line-height: 1.55; color: rgba(226, 232, 240, 0.85); margin: 0; }
+    .ocr-trust-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .ocr-trust-item { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: rgba(241, 245, 249, 0.92); }
+    .ocr-trust-ico {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #a5b4fc;
+    }
+    .ocr-auth-form-pane {
+      padding: 40px 38px 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #ffffff;
+    }
+    .ocr-lock-pill {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      color: #4338ca;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .ocr-form-title { font-size: 22px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
+    .ocr-form-sub { font-size: 13px; font-weight: 500; color: #64748b; margin: 6px 0 24px; line-height: 1.45; }
+    .ocr-error-box {
+      padding: 10px 12px;
+      margin-bottom: 16px;
+      border-radius: 10px;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      color: #be123c;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.35;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ocr-error-box.hidden { display: none !important; }
+    .ocr-field { margin-bottom: 16px; }
+    .ocr-label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #334155;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 7px;
+    }
+    .ocr-input-wrap { position: relative; }
+    .ocr-input-ico {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 17px;
+      height: 17px;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+    .ocr-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px 0 42px;
+      border-radius: 11px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .ocr-input::placeholder { color: #94a3b8; font-weight: 500; }
+    .ocr-input:hover { border-color: #94a3b8; background: #ffffff; }
+    .ocr-input:focus {
+      border-color: #4f46e5;
+      background: #ffffff;
+      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.14);
+    }
+    .ocr-input-pass { padding-right: 64px; }
+    .ocr-eye-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: #4338ca;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ocr-eye-btn:hover { background: #eef2ff; }
+    .ocr-submit-btn {
+      width: 100%;
+      height: 46px;
+      margin-top: 6px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0f172a 0%, #312e81 100%);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 10px 20px -8px rgba(49, 46, 129, 0.55);
+      transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+    .ocr-submit-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 24px -8px rgba(49, 46, 129, 0.65); }
+    .ocr-submit-btn:active { transform: translateY(0); }
+    .ocr-submit-btn:disabled { opacity: 0.65; cursor: not-allowed; transform: none; }
+    .ocr-form-foot {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .ocr-back-link {
+      color: #475569;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ocr-back-link:hover { color: #0f172a; }
+    .ocr-ttl-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      background: #f1f5f9;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    @media (max-width: 740px) {
+      .ocr-auth-shell { grid-template-columns: 1fr; max-width: 420px; border-radius: 18px; }
+      .ocr-auth-brand { padding: 24px 24px 22px; }
+      .ocr-brand-mid { margin: 18px 0 0; }
+      .ocr-brand-title { font-size: 21px; margin: 10px 0 6px; }
+      .ocr-brand-desc { font-size: 12px; }
+      .ocr-trust-list { display: none; }
+      .ocr-auth-form-pane { padding: 26px 24px 24px; }
+      .ocr-lock-pill { display: none; }
+    }
+  </style>
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -16,8 +265,117 @@
   <!-- Top Progress Bar -->
   <div id="ocr-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-indigo-600 animate-pulse z-50 hidden"></div>
 
+  <!-- OCR Login Gate (shown until authenticated via server-side session cookie) -->
+  <section id="ocr-auth-gate" aria-label="OCR Profit & Loss Login">
+    <div class="ocr-auth-shell">
+      <!-- Left Executive Brand Panel -->
+      <div class="ocr-auth-brand">
+        <div class="ocr-brand-top">
+          <div class="ocr-logo-chip">
+            <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd">
+          </div>
+          <div>
+            <div class="ocr-co-name">Dinesh Exports Pvt Ltd</div>
+            <div class="ocr-co-sub">The House Of Textiles</div>
+          </div>
+        </div>
+
+        <div class="ocr-brand-mid">
+          <span class="ocr-tag">
+            <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+            Restricted Report
+          </span>
+          <h1 class="ocr-brand-title">OCR Profit &amp; Loss</h1>
+          <p class="ocr-brand-desc">Confidential order costing, spend-per-meter analytics, and profit / loss breakdowns reserved for authorized management.</p>
+        </div>
+
+        <ul class="ocr-trust-list">
+          <li class="ocr-trust-item">
+            <span class="ocr-trust-ico">
+              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+            </span>
+            <span>Server-verified HttpOnly session</span>
+          </li>
+          <li class="ocr-trust-item">
+            <span class="ocr-trust-ico">
+              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+            </span>
+            <span>Auto-locks after 30 minutes</span>
+          </li>
+          <li class="ocr-trust-item">
+            <span class="ocr-trust-ico">
+              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+              </svg>
+            </span>
+            <span>Strict read-only ERP access</span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Right Clean Login Form Panel -->
+      <div class="ocr-auth-form-pane">
+        <div class="ocr-lock-pill">
+          <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <h2 class="ocr-form-title">Welcome back</h2>
+        <p class="ocr-form-sub">Sign in with your authorized credentials to unlock this report.</p>
+
+        <form id="ocr-login-form" onsubmit="OcrPnl.submitLogin(event)" autocomplete="off">
+          <div id="ocr-login-error" class="ocr-error-box hidden" role="alert"></div>
+
+          <div class="ocr-field">
+            <label for="ocr-login-user" class="ocr-label">Username</label>
+            <div class="ocr-input-wrap">
+              <svg class="ocr-input-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+              </svg>
+              <input id="ocr-login-user" name="username" type="text" required autocomplete="username" placeholder="Enter username" class="ocr-input">
+            </div>
+          </div>
+
+          <div class="ocr-field">
+            <label for="ocr-login-pass" class="ocr-label">Password</label>
+            <div class="ocr-input-wrap">
+              <svg class="ocr-input-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+              </svg>
+              <input id="ocr-login-pass" name="password" type="password" required autocomplete="current-password" placeholder="Enter password" class="ocr-input ocr-input-pass">
+              <button type="button" id="ocr-login-eye" onclick="OcrPnl.toggleLoginPass()" class="ocr-eye-btn">Show</button>
+            </div>
+          </div>
+
+          <button type="submit" id="ocr-login-btn" class="ocr-submit-btn">
+            <span>Unlock OCR Page</span>
+            <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+            </svg>
+          </button>
+        </form>
+
+        <div class="ocr-form-foot">
+          <a href="/" class="ocr-back-link">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Back to Overview
+          </a>
+          <span class="ocr-ttl-pill">30 min session</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Gap-Free Sticky Header -->
-  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+  <header id="ocr-header" class="hidden bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
     <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
       <!-- Left: Back + Brand + Hover Page Switcher -->
       <div class="hdr-left">
@@ -82,11 +440,18 @@
           </svg>
           <span>Refresh</span>
         </button>
+        <button type="button" id="ocr-lock-btn" onclick="OcrPnl.lockPage()"
+          class="h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold cursor-pointer whitespace-nowrap flex items-center gap-1 transition-colors" title="Lock OCR Profit &amp; Loss">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+          <span>Lock</span>
+        </button>
       </div>
     </div>
   </header>
 
-  <main class="w-full px-2.5 sm:px-4 lg:px-5 py-3 space-y-3 flex-1">
+  <main id="ocr-main" class="hidden w-full px-2.5 sm:px-4 lg:px-5 py-3 space-y-3 flex-1">
 
     <!-- Formula & Source Drawer -->
     <section id="ocr-info-panel" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1.5">
@@ -376,7 +741,7 @@
     </div>
   </div>
 
-  <footer class="border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
+  <footer id="ocr-footer" class="hidden border-t border-slate-200 bg-white py-2 text-[11px] text-slate-500">
     <div class="w-full px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2">
       <span>Dinesh Exports Pvt Ltd</span>
       <span class="text-slate-400">OCR Profit &amp; Loss • Strict Read-Only</span>
@@ -387,7 +752,7 @@
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg cursor-pointer">↑ Top</button>
 
   <script src="/js/components/header-nav.js?v=1.20"></script>
-  <script src="/js/ocr-pnl.js?v=1.17"></script>
+  <script src="/js/ocr-pnl.js?v=1.18"></script>
 </body>
 
 </html>

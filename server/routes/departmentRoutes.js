@@ -51,6 +51,12 @@ const {
 const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock, getDyedColorStockDetail } = require('../services/dyedColorStockService');
 const { getOcrPnlReport, getOcrOrderDetail } = require('../services/ocrPnlService');
+const {
+  requireOcrAuth,
+  handleOcrAuthStatus,
+  handleOcrLogin,
+  handleOcrLogout
+} = require('../middleware/ocrAuth');
 const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
 const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
 
@@ -950,8 +956,13 @@ router.get('/dyed-color-stock/detail', async (req, res) => {
   }
 });
 
-// ---- OCR Profit & Loss (BuyerOrder_AllExpAbs.rpt • Strict Read-Only) ----
-router.get('/ocr-pnl', async (req, res) => {
+// ---- OCR Profit & Loss Auth (Session Cookie Gate • Zero DB Writes) ----
+router.get('/ocr-auth/status', handleOcrAuthStatus);
+router.post('/ocr-auth/login', handleOcrLogin);
+router.post('/ocr-auth/logout', handleOcrLogout);
+
+// ---- OCR Profit & Loss (BuyerOrder_AllExpAbs.rpt • Strict Read-Only + Auth Locked) ----
+router.get('/ocr-pnl', requireOcrAuth, async (req, res) => {
   try {
     const force = req.query.refresh === '1';
     const params = {
@@ -989,7 +1000,7 @@ router.get('/ocr-pnl', async (req, res) => {
   }
 });
 
-router.get('/ocr-pnl/detail/:designNo', async (req, res) => {
+router.get('/ocr-pnl/detail/:designNo', requireOcrAuth, async (req, res) => {
   try {
     const designNo = String(req.params.designNo || '').trim();
     if (!designNo) return res.status(400).json({ success: false, error: 'Design No is required.' });
