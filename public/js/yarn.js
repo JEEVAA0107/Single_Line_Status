@@ -1062,7 +1062,7 @@ const YarnDept = {
     const sumKg = (arr) => arr.reduce((s, r) => s + (Number(r.qtyKg) || 0), 0);
     this._poPrintMeta = {};
 
-    const buildBeamRows = (beams) => this.buildBeamReceivedTable(beams);
+    const buildBeamRows = (beams, scopeId) => this.buildBeamReceivedTable(beams, scopeId || 'po');
     const buildReturnRows = (rets) => this.buildReturnTable(rets);
 
     const buildBillRows = (bills, billType) => {
@@ -1443,7 +1443,7 @@ const YarnDept = {
               ${buildOutRows(sentRows, !recdRows ? false : true)}
             </div>
             ${recdRows ? `<div id="po-tab-pane-${cardKey}-recd" class="hidden">${buildInRows(recdRows, sentRows)}</div>` : ''}
-            ${beamRows !== null ? `<div id="po-tab-pane-${cardKey}-beams" class="hidden">${buildBeamRows(beamRows)}</div>` : ''}
+            ${beamRows !== null ? `<div id="po-tab-pane-${cardKey}-beams" class="hidden">${buildBeamRows(beamRows, `po-${cardKey}`)}</div>` : ''}
             <div id="po-tab-pane-${cardKey}-returns" class="hidden">${buildReturnRows(returnRows)}</div>
             <div id="po-tab-pane-${cardKey}-bills" class="hidden">${buildBillRows(billRows, po.poType)}</div>
           </div>
@@ -1506,7 +1506,7 @@ const YarnDept = {
           p, i, 'Warping PO',
           'bg-sky-50 text-sky-800 border-sky-200',
           'bg-sky-50/45',
-          `${this.fmtKg(p.weftMtrs || p.warpMtrs)} m • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • ${p.loomType || '—'}`,
+          `PO: ${this.fmtKg(p.warpMtrs || p.weftMtrs)} m • ${p.items.length} line${p.items.length === 1 ? '' : 's'} • ${p.loomType || '—'}`,
           `Reed ${p.reed} × Pick ${p.pick} • Ends ${p.warpEnds}`,
           sentRows, null, billRows, rPill, rateLinesHtml, beamRows, returnRows
         );
@@ -1537,23 +1537,28 @@ const YarnDept = {
     const unlinkedOut = [...greyOut, ...dyedOut].filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
     const unlinkedIn = dyedIn.filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
     const unlinkedReturns = allReturns.filter(r => !r.poNo || r.poNo === '-' || !knownPos.has(normPo(r.poNo)));
+    const unlinkedBeams = allBeams.filter(b =>
+      (!b.ordNo || b.ordNo === '-' || !knownPos.has(normPo(b.ordNo))) &&
+      (!b.weaOrdNo || b.weaOrdNo === '-' || !knownPos.has(normPo(b.weaOrdNo)))
+    );
     const unlinkedDyeBills = dyeBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedWarpBills = warpBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedWeaveBills = weaveBills.filter(b => !b.poNo || b.poNo === '-' || !knownPos.has(normPo(b.poNo)));
     const unlinkedBillCnt = unlinkedDyeBills.length + unlinkedWarpBills.length + unlinkedWeaveBills.length;
-    const unlinkedCard = (unlinkedOut.length || unlinkedIn.length || unlinkedReturns.length || unlinkedBillCnt)
+    const unlinkedCard = (unlinkedOut.length || unlinkedIn.length || unlinkedReturns.length || unlinkedBeams.length || unlinkedBillCnt)
       ? `<div class="rounded-lg border border-amber-200 bg-white overflow-hidden">
            <div class="px-3 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
              <div class="flex items-center gap-1.5 flex-wrap">
                <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase border bg-amber-100 text-amber-900 border-amber-300">No PO Linked</span>
-               <span class="text-[11px] font-bold text-slate-800">Other / Unlinked DCs, Returns &amp; Bills (${unlinkedOut.length + unlinkedIn.length + unlinkedReturns.length + unlinkedBillCnt})</span>
+               <span class="text-[11px] font-bold text-slate-800">Other / Unlinked DCs, Beams, Returns &amp; Bills (${unlinkedOut.length + unlinkedIn.length + unlinkedReturns.length + unlinkedBeams.length + unlinkedBillCnt})</span>
              </div>
              <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold tabular-nums">
-               ${unlinkedOut.length ? `Out: ${this.fmtKg(sumKg(unlinkedOut))} kg` : ''}${unlinkedOut.length && unlinkedIn.length ? ' • ' : ''}${unlinkedIn.length ? `In: ${this.fmtKg(sumKg(unlinkedIn))} kg` : ''}${unlinkedReturns.length ? ` • Ret: ${this.fmtKg(sumKg(unlinkedReturns))} kg` : ''}${unlinkedBillCnt ? ` • Bills: ${unlinkedBillCnt}` : ''}
+               ${unlinkedOut.length ? `Out: ${this.fmtKg(sumKg(unlinkedOut))} kg` : ''}${unlinkedOut.length && unlinkedIn.length ? ' • ' : ''}${unlinkedIn.length ? `In: ${this.fmtKg(sumKg(unlinkedIn))} kg` : ''}${unlinkedBeams.length ? ` • Beams: ${unlinkedBeams.length}` : ''}${unlinkedReturns.length ? ` • Ret: ${this.fmtKg(sumKg(unlinkedReturns))} kg` : ''}${unlinkedBillCnt ? ` • Bills: ${unlinkedBillCnt}` : ''}
              </span>
            </div>
            ${unlinkedOut.length ? buildOutRows(unlinkedOut, true) : ''}
            ${unlinkedIn.length ? buildInRows(unlinkedIn, unlinkedOut.filter(r => String(r.deliveryType || '').toLowerCase().includes('dye'))) : ''}
+           ${unlinkedBeams.length ? buildBeamRows(unlinkedBeams, 'unlinked-beams') : ''}
            ${unlinkedReturns.length ? buildReturnRows(unlinkedReturns) : ''}
            ${unlinkedDyeBills.length ? buildBillRows(unlinkedDyeBills, 'dyeing') : ''}
            ${unlinkedWarpBills.length ? buildBillRows(unlinkedWarpBills, 'warping') : ''}
@@ -1850,7 +1855,7 @@ const YarnDept = {
             Loom: <b>${this.escHtml(po.loomType || '—')}</b> &nbsp;|&nbsp;
             Reed × Pick: <b>${po.reed || 0} × ${po.pick || 0}</b> &nbsp;|&nbsp;
             Ends: <b>${po.warpEnds || 0}</b> &nbsp;|&nbsp;
-            Mtrs: <b>${this.fmtKg(po.weftMtrs || po.warpMtrs)} m</b> &nbsp;|&nbsp;
+            PO Mtrs: <b>${this.fmtKg(po.warpMtrs || po.weftMtrs)} m</b> &nbsp;|&nbsp;
             Pay Terms: <b>${this.escHtml(po.payTerms || '—')}</b>
           </div>
           <table>
@@ -2090,35 +2095,38 @@ const YarnDept = {
     if (btn) btn.textContent = isHidden ? 'Show DCs' : 'Hide';
   },
 
-  buildBeamReceivedTable(beams) {
-    if (!beams || !beams.length) {
-      return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No beam received entries found.</div>`;
-    }
+  filterBeamMill(scopeId, millIdx) {
+    const root = document.getElementById(`beam-grp-root-${scopeId}`);
+    if (!root) return;
+    const isAll = millIdx === 'all';
+    root.querySelectorAll('[data-beam-mill-card]').forEach(card => {
+      const idx = card.getAttribute('data-beam-mill-card');
+      card.classList.toggle('hidden', !isAll && idx !== String(millIdx));
+    });
+    root.querySelectorAll('[data-beam-mill-pill]').forEach(btn => {
+      const act = btn.getAttribute('data-beam-mill-pill') === String(millIdx);
+      btn.className = act
+        ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-700 text-white border border-sky-700 cursor-pointer whitespace-nowrap tabular-nums'
+        : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-slate-700 border border-slate-300 hover:border-sky-400 cursor-pointer whitespace-nowrap tabular-nums';
+    });
+  },
+
+  buildBeamSingleTable(beams, { hideMillCol = false } = {}) {
     const totMtrs = beams.reduce((s, b) => s + (Number(b.mtrs) || 0), 0);
-    const deliv = beams.filter(b => b.dely).length;
-    const allotted = beams.filter(b => !b.dely && b.weaOrdNo && b.weaOrdNo !== '-').length;
-    const inStore = beams.length - deliv - allotted;
     const statusCls = (st) => st === 'Delivered'
       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
       : (st === 'Allotted'
         ? 'bg-amber-50 text-amber-800 border-amber-200'
         : 'bg-slate-100 text-slate-700 border-slate-200');
+    const colSpan = hideMillCol ? 8 : 9;
     return `
-      <div class="px-3 py-1.5 bg-sky-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-        <span class="font-extrabold text-sky-900">${beams.length} Beam${beams.length === 1 ? '' : 's'} • ${this.fmtKg(totMtrs)} m</span>
-        <div class="flex flex-wrap items-center gap-1.5 font-bold">
-          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px]">Delivered: ${deliv}</span>
-          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">Allotted: ${allotted}</span>
-          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px]">In Store: ${inStore}</span>
-        </div>
-      </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-[11px]">
           <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500">
             <tr>
               <th class="px-2 py-1.5 whitespace-nowrap">Ref #</th>
               <th class="px-2 py-1.5 whitespace-nowrap">Date</th>
-              <th class="px-2 py-1.5 whitespace-nowrap">Sizing Mill</th>
+              ${hideMillCol ? '' : '<th class="px-2 py-1.5 whitespace-nowrap">Sizing Mill</th>'}
               <th class="px-2 py-1.5 whitespace-nowrap">Siz DC</th>
               <th class="px-2 py-1.5 whitespace-nowrap">Warping PO</th>
               <th class="px-2 py-1.5 whitespace-nowrap">Beam #</th>
@@ -2136,7 +2144,7 @@ const YarnDept = {
               <tr class="hover:bg-slate-50">
                 <td class="px-2 py-1 font-mono font-bold text-slate-800 whitespace-nowrap">#${this.escHtml(b.refno)}</td>
                 <td class="px-2 py-1 text-slate-600 whitespace-nowrap">${this.escHtml(b.refDate)}</td>
-                <td class="px-2 py-1 max-w-[155px] truncate font-semibold text-slate-800" title="${this.escHtml(b.sizingParty)}">${this.escHtml(b.sizingParty)}</td>
+                ${hideMillCol ? '' : `<td class="px-2 py-1 max-w-[155px] truncate font-semibold text-slate-800" title="${this.escHtml(b.sizingParty)}">${this.escHtml(b.sizingParty)}</td>`}
                 <td class="px-2 py-1 font-mono text-slate-700 whitespace-nowrap">${this.escHtml(b.sizDc)}</td>
                 <td class="px-2 py-1 font-mono text-[10px] text-sky-800 font-bold whitespace-nowrap">${this.escHtml(b.ordNo)}</td>
                 <td class="px-2 py-1 font-mono font-black text-slate-900 whitespace-nowrap">${this.escHtml(b.beamNo)}</td>
@@ -2154,7 +2162,7 @@ const YarnDept = {
           </tbody>
           <tfoot class="bg-slate-50 border-t border-slate-200 font-black text-[11px]">
             <tr>
-              <td colspan="9" class="px-2 py-1.5 uppercase text-[10px] text-slate-600">Total (${beams.length} beam${beams.length === 1 ? '' : 's'})</td>
+              <td colspan="${colSpan}" class="px-2 py-1.5 uppercase text-[10px] text-slate-600">Total (${beams.length} beam${beams.length === 1 ? '' : 's'})</td>
               <td class="px-2 py-1.5 text-right tabular-nums text-slate-900">${this.fmtKg(totMtrs)} m</td>
               <td colspan="3"></td>
             </tr>
@@ -2163,7 +2171,106 @@ const YarnDept = {
       </div>`;
   },
 
+  buildBeamReceivedTable(beams, scopeId = 'beam-sec') {
+    if (!beams || !beams.length) {
+      return `<div class="px-3 py-2.5 text-[11px] text-slate-400">No beam received entries found.</div>`;
+    }
+
+    // Group beams by Sizing Mill name (sorted by total meters descending)
+    const millMap = new Map();
+    for (const b of beams) {
+      const mill = (b.sizingParty && b.sizingParty !== '-') ? b.sizingParty : 'Unknown Sizing Mill';
+      let g = millMap.get(mill);
+      if (!g) {
+        g = { mill, rows: [], entries: new Set(), pos: new Set(), mtrs: 0, deliv: 0, allotted: 0, inStore: 0 };
+        millMap.set(mill, g);
+      }
+      g.rows.push(b);
+      g.entries.add(`${b.year_id || ''}|${b.refno}`);
+      if (b.ordNo && b.ordNo !== '-') g.pos.add(b.ordNo);
+      g.mtrs += Number(b.mtrs) || 0;
+      if (b.dely) g.deliv += 1;
+      else if (b.weaOrdNo && b.weaOrdNo !== '-') g.allotted += 1;
+      else g.inStore += 1;
+    }
+
+    const groups = Array.from(millMap.values()).sort((a, b) => b.mtrs - a.mtrs);
+    const totMtrs = beams.reduce((s, b) => s + (Number(b.mtrs) || 0), 0);
+    const totDeliv = beams.filter(b => b.dely).length;
+    const totAllot = beams.filter(b => !b.dely && b.weaOrdNo && b.weaOrdNo !== '-').length;
+    const totStore = beams.length - totDeliv - totAllot;
+
+    const pillStrip = groups.length > 1
+      ? `<div class="px-3 py-1.5 bg-sky-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-extrabold uppercase text-sky-900">Sizing Mills (${groups.length}):</span>
+            <button type="button" data-beam-mill-pill="all" onclick="YarnDept.filterBeamMill('${scopeId}', 'all')"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-700 text-white border border-sky-700 cursor-pointer whitespace-nowrap tabular-nums">
+              All (${beams.length} • ${this.fmtKg(totMtrs)} m)
+            </button>
+            ${groups.map((g, i) => `
+              <button type="button" data-beam-mill-pill="${i}" onclick="YarnDept.filterBeamMill('${scopeId}', '${i}')"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-slate-700 border border-slate-300 hover:border-sky-400 cursor-pointer whitespace-nowrap tabular-nums">
+                ${this.escHtml(g.mill)} (${g.rows.length} • ${this.fmtKg(g.mtrs)} m)
+              </button>`).join('')}
+          </div>
+          <div class="flex flex-wrap items-center gap-1 font-bold shrink-0">
+            <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px]">Delivered: ${totDeliv}</span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">Allotted: ${totAllot}</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px]">In Store: ${totStore}</span>
+          </div>
+        </div>`
+      : '';
+
+    const millCardsHtml = groups.map((g, i) => {
+      const cardBodyId = `beam-mill-body-${scopeId}-${i}`;
+      const poBadges = Array.from(g.pos).map(po =>
+        `<span class="px-1.5 py-0.5 rounded bg-white border border-sky-200 font-mono text-[9.5px] font-bold text-sky-900">${this.escHtml(po)}</span>`
+      ).join('');
+      return `
+        <div data-beam-mill-card="${i}" class="rounded-lg border border-slate-200 bg-white overflow-hidden">
+          <div class="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-sky-700 text-white text-[9.5px] font-extrabold uppercase">Mill ${i + 1}</span>
+              <span class="text-[11.5px] font-black text-slate-900">${this.escHtml(g.mill)}</span>
+              ${poBadges}
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap shrink-0 text-[10px] font-bold tabular-nums">
+              <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-200">${g.rows.length} beam${g.rows.length === 1 ? '' : 's'} • ${g.entries.size} entr${g.entries.size === 1 ? 'y' : 'ies'} • ${this.fmtKg(g.mtrs)} m</span>
+              ${g.deliv ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">Deliv: ${g.deliv}</span>` : ''}
+              ${g.allotted ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Allot: ${g.allotted}</span>` : ''}
+              ${g.inStore ? `<span class="px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-300">Store: ${g.inStore}</span>` : ''}
+              <button type="button" onclick="const el=document.getElementById('${cardBodyId}'); if(el){const h=el.classList.toggle('hidden'); this.textContent=h?'Show':'Hide';}"
+                class="px-2 py-0.5 rounded bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold cursor-pointer">Hide</button>
+            </div>
+          </div>
+          <div id="${cardBodyId}">
+            ${this.buildBeamSingleTable(g.rows, { hideMillCol: true })}
+          </div>
+        </div>`;
+    }).join('');
+
+    const grandFooter = groups.length > 1
+      ? `<div class="px-3 py-1.5 bg-slate-900 text-white rounded-lg flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold tabular-nums">
+          <span>Grand Total (${groups.length} Sizing Mills • ${beams.length} beams)</span>
+          <span>${this.fmtKg(totMtrs)} m</span>
+        </div>`
+      : '';
+
+    return `
+      <div id="beam-grp-root-${scopeId}">
+        ${pillStrip}
+        <div class="p-2.5 space-y-2.5 bg-slate-50">
+          ${millCardsHtml}
+          ${grandFooter}
+        </div>
+      </div>`;
+  },
+
   renderBeamReceivedSection(data) {
+    const pd = (data && data.poDetails) || {};
+    const hasPos = ((pd.dyeing || []).length + (pd.warping || []).length + (pd.weaving || []).length) > 0;
+    if (hasPos) return '';
     const beams = (data && data.beamReceived) || [];
     if (!beams.length) return '';
     const bs = (data && data.beamSummary) || {};
@@ -2179,7 +2286,7 @@ const YarnDept = {
             Hide
           </button>
         </div>
-        <div id="beam-sec-body">${this.buildBeamReceivedTable(beams)}</div>
+        <div id="beam-sec-body">${this.buildBeamReceivedTable(beams, 'beam-sec')}</div>
       </div>`;
   },
 

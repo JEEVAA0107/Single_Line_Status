@@ -1,4 +1,100 @@
 const { executeReadOnlyQuery } = require('../config/db');
+const { fetchWithDedupe, getCached } = require('../utils/cache');
+const GREIGH_AGG_FRESH_MS = 3 * 60 * 1000;
+const GREIGH_AGG_STALE_MS = 30 * 60 * 1000;
+
+function indexRowsByKey(rows, keyField) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = cleanStr(r[keyField]);
+    if (!k) continue;
+    let arr = m.get(k);
+    if (!arr) { arr = []; m.set(k, arr); }
+    arr.push(r);
+  }
+  return m;
+}
+
+async function loadGreighAggSnapshot(forceRefresh = false) {
+  return fetchWithDedupe('greigh:aggSnapshot:all', GREIGH_AGG_FRESH_MS, GREIGH_AGG_STALE_MS, async () => {
+    const [inwRows, inspRows, outRows, salesRows, trfRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))) AS inwType,
+          LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT refno) AS dcs,
+          COUNT(*) AS pcs,
+          MAX(Inwdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))), LTRIM(RTRIM(ISNULL(yname, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          ISNULL(SUM(mtr), 0) AS inspMtr,
+          ISNULL(SUM(Chkmtr), 0) AS checkedMtr,
+          ISNULL(SUM(Okmtr), 0) AS okMtr,
+          ISNULL(SUM(Rtn_Mtr), 0) AS rtnMtr,
+          ISNULL(SUM(Bitmtr), 0) AS bitMtr,
+          ISNULL(SUM(Sh_ex), 0) AS shExMtr
+        FROM Dinesh_Weaving_ERP.dbo.Grey_Inspection
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))) AS dcType,
+          LTRIM(RTRIM(ISNULL(Process_type, ''))) AS procType,
+          LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT Dcno) AS dcs,
+          COUNT(*) AS pcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))), LTRIM(RTRIM(ISNULL(Process_type, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(Designno)) AS DN,
+          LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT GRANo) AS dcs,
+          ISNULL(SUM(Tobale), 0) AS bales,
+          MAX(GRADt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Gry_Cloth_GRA
+        WHERE Designno IS NOT NULL
+        GROUP BY LTRIM(RTRIM(Designno)), LTRIM(RTRIM(ISNULL(Party_Name, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(inward_Designno)) AS fromDesign,
+          LTRIM(RTRIM(DesignNo)) AS toDesign,
+          LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT Dcno) AS dcs,
+          COUNT(*) AS pcs
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE ISNULL(LTRIM(RTRIM(inward_Designno)), '') <> ''
+          AND ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''
+          AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
+        GROUP BY LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, '')))
+      `)
+    ]);
+    return {
+      inwMap: indexRowsByKey(inwRows, 'DN'),
+      inspMap: new Map(inspRows.map(r => [cleanStr(r.DN), r])),
+      outMap: indexRowsByKey(outRows, 'DN'),
+      salesMap: indexRowsByKey(salesRows, 'DN'),
+      trfInMap: indexRowsByKey(trfRows, 'toDesign'),
+      trfOutMap: indexRowsByKey(trfRows, 'fromDesign')
+    };
+  }, forceRefresh);
+}
 const {
   fetchMatchedBaseRows,
   queryByDesignChunks,
@@ -342,92 +438,102 @@ async function getGreighSectionSummary({
   }
 
   const uniqueDns = Array.from(designMap.keys());
-  const tasks = uniqueDns.length > 0
-    ? [
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(DesignNo)) AS DN,
-            LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))) AS inwType,
-            LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
-            ISNULL(SUM(Mtr), 0) AS mtr,
-            COUNT(DISTINCT refno) AS dcs,
-            COUNT(*) AS pcs,
-            MAX(Inwdt) AS maxDt
-          FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
-          WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
-          GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))), LTRIM(RTRIM(ISNULL(yname, '')))
-        `),
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(DesignNo)) AS DN,
-            ISNULL(SUM(mtr), 0) AS inspMtr,
-            ISNULL(SUM(Chkmtr), 0) AS checkedMtr,
-            ISNULL(SUM(Okmtr), 0) AS okMtr,
-            ISNULL(SUM(Rtn_Mtr), 0) AS rtnMtr,
-            ISNULL(SUM(Bitmtr), 0) AS bitMtr,
-            ISNULL(SUM(Sh_ex), 0) AS shExMtr
-          FROM Dinesh_Weaving_ERP.dbo.Grey_Inspection
-          WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
-          GROUP BY LTRIM(RTRIM(DesignNo))
-        `),
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(DesignNo)) AS DN,
-            LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))) AS dcType,
-            LTRIM(RTRIM(ISNULL(Process_type, ''))) AS procType,
-            LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
-            ISNULL(SUM(Mtr), 0) AS mtr,
-            COUNT(DISTINCT Dcno) AS dcs,
-            COUNT(*) AS pcs,
-            MAX(Dcdt) AS maxDt
-          FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
-          WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
-          GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))), LTRIM(RTRIM(ISNULL(Process_type, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
-        `),
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(Designno)) AS DN,
-            LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
-            ISNULL(SUM(Mtr), 0) AS mtr,
-            COUNT(DISTINCT GRANo) AS dcs,
-            ISNULL(SUM(Tobale), 0) AS bales,
-            MAX(GRADt) AS maxDt
-          FROM Dinesh_Weaving_ERP.dbo.Gry_Cloth_GRA
-          WHERE LTRIM(RTRIM(Designno)) IN (${ph})
-          GROUP BY LTRIM(RTRIM(Designno)), LTRIM(RTRIM(ISNULL(Party_Name, '')))
-        `),
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(DesignNo)) AS toDesign,
-            LTRIM(RTRIM(inward_Designno)) AS fromDesign,
-            LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
-            ISNULL(SUM(Mtr), 0) AS mtr,
-            COUNT(DISTINCT Dcno) AS dcs,
-            COUNT(*) AS pcs
-          FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
-          WHERE LTRIM(RTRIM(DesignNo)) IN (${ph})
-            AND ISNULL(LTRIM(RTRIM(inward_Designno)), '') <> ''
-            AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
-          GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(ISNULL(Dc_type, '')))
-        `),
-        () => queryByDesignChunks(uniqueDns, ph => `
-          SELECT
-            LTRIM(RTRIM(inward_Designno)) AS fromDesign,
-            LTRIM(RTRIM(DesignNo)) AS toDesign,
-            LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
-            ISNULL(SUM(Mtr), 0) AS mtr,
-            COUNT(DISTINCT Dcno) AS dcs,
-            COUNT(*) AS pcs
-          FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
-          WHERE LTRIM(RTRIM(inward_Designno)) IN (${ph})
-            AND ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''
-            AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
-          GROUP BY LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, '')))
-        `)
-      ]
-    : [() => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([])];
-
-  const [inwRows, inspRows, outRows, salesRows, trfInRows, trfOutRows] = await runWithConcurrency(tasks, 3);
+  let inwRows = [], inspRows = [], outRows = [], salesRows = [], trfInRows = [], trfOutRows = [];
+  if (uniqueDns.length > 0 && (getCached('greigh:aggSnapshot:all', GREIGH_AGG_STALE_MS) || uniqueDns.length > 120)) {
+    const snap = (await loadGreighAggSnapshot(false)).data;
+    for (const dn of uniqueDns) {
+      const iw = snap.inwMap.get(dn); if (iw) inwRows.push(...iw);
+      const ip = snap.inspMap.get(dn); if (ip) inspRows.push(ip);
+      const ot = snap.outMap.get(dn); if (ot) outRows.push(...ot);
+      const sl = snap.salesMap.get(dn); if (sl) salesRows.push(...sl);
+      const ti = snap.trfInMap.get(dn); if (ti) trfInRows.push(...ti);
+      const to = snap.trfOutMap.get(dn); if (to) trfOutRows.push(...to);
+    }
+  } else if (uniqueDns.length > 0) {
+    const tasks = [
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))) AS inwType,
+          LTRIM(RTRIM(ISNULL(yname, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT refno) AS dcs,
+          COUNT(*) AS pcs,
+          MAX(Inwdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Vendor_Cloth_Inw
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Inw_type, 'Vendor'))), LTRIM(RTRIM(ISNULL(yname, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          ISNULL(SUM(mtr), 0) AS inspMtr,
+          ISNULL(SUM(Chkmtr), 0) AS checkedMtr,
+          ISNULL(SUM(Okmtr), 0) AS okMtr,
+          ISNULL(SUM(Rtn_Mtr), 0) AS rtnMtr,
+          ISNULL(SUM(Bitmtr), 0) AS bitMtr,
+          ISNULL(SUM(Sh_ex), 0) AS shExMtr
+        FROM Dinesh_Weaving_ERP.dbo.Grey_Inspection
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))) AS dcType,
+          LTRIM(RTRIM(ISNULL(Process_type, ''))) AS procType,
+          LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT Dcno) AS dcs,
+          COUNT(*) AS pcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, 'Process Delivery'))), LTRIM(RTRIM(ISNULL(Process_type, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(Designno)) AS DN,
+          LTRIM(RTRIM(ISNULL(Party_Name, ''))) AS partyName,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT GRANo) AS dcs,
+          ISNULL(SUM(Tobale), 0) AS bales,
+          MAX(GRADt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Gry_Cloth_GRA
+        WHERE Designno IN (${ph})
+        GROUP BY LTRIM(RTRIM(Designno)), LTRIM(RTRIM(ISNULL(Party_Name, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS toDesign,
+          LTRIM(RTRIM(inward_Designno)) AS fromDesign,
+          LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT Dcno) AS dcs,
+          COUNT(*) AS pcs
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE DesignNo IN (${ph})
+          AND ISNULL(LTRIM(RTRIM(inward_Designno)), '') <> ''
+          AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(ISNULL(Dc_type, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(inward_Designno)) AS fromDesign,
+          LTRIM(RTRIM(DesignNo)) AS toDesign,
+          LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
+          ISNULL(SUM(Mtr), 0) AS mtr,
+          COUNT(DISTINCT Dcno) AS dcs,
+          COUNT(*) AS pcs
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE inward_Designno IN (${ph})
+          AND ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''
+          AND LTRIM(RTRIM(inward_Designno)) <> LTRIM(RTRIM(DesignNo))
+        GROUP BY LTRIM(RTRIM(inward_Designno)), LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Dc_type, '')))
+      `)
+    ];
+    [inwRows, inspRows, outRows, salesRows, trfInRows, trfOutRows] = await runWithConcurrency(tasks, 3);
+  }
 
   for (const r of inwRows) {
     const rec = designMap.get(cleanStr(r.DN));
@@ -1087,7 +1193,7 @@ async function getGreighClothTransfers({
   if (tokens.length > 0) {
     const orClauses = tokens.map((tok, i) => {
       params[`tq${i}`] = `%${tok}%`;
-      return `(inward_Designno LIKE @tq${i} OR DesignNo LIKE @tq${i} OR Dcno_Yearid LIKE @tq${i} OR Lotno LIKE @tq${i} OR remarks LIKE @tq${i})`;
+      return `(inward_Designno LIKE @tq${i} OR DesignNo LIKE @tq${i} OR Dcno_Yearid LIKE @tq${i} OR Lotno LIKE @tq${i})`;
     });
     conds.push(`(${orClauses.join(' OR ')})`);
   } else {
@@ -1467,6 +1573,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
 
 module.exports = {
   getGreighSectionSummary,
+  loadGreighAggSnapshot,
   filterAndSortGreighOrders,
   getGreighClothRegisters,
   getGreighClothTransfers,

@@ -442,9 +442,8 @@ const DyeingDept = {
       if (this.splitFilter === '5PLUS' && o.vendorCount < 5) return false;
       if (tokens.length > 0) {
         const hay = [
-          o.designNo, o.buyerName, o.merchandiser, o.orderType, o.fabricType,
-          ...(o.stages || []),
-          ...o.vendors.flatMap(v => [v.vendorName, ...(v.pos || []), ...(v.procTypes || [])])
+          o.designNo, o.buyerName, o.merchandiser,
+          ...o.vendors.flatMap(v => [v.vendorName, ...(v.pos || [])])
         ].join(' ').toLowerCase();
         if (!tokens.some(t => hay.includes(t))) return false;
       }

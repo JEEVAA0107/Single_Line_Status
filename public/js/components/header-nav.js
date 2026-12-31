@@ -39,12 +39,12 @@
   };
 
   const PAGE_ASSETS = {
-    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.3'],
+    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.4'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
-    '/yarn.html': ['/js/yarn.js?v=1.30'],
+    '/yarn.html': ['/js/yarn.js?v=1.33'],
     '/greigh.html': ['/js/greigh.js?v=1.13'],
-    '/dyeing.html': ['/js/dyeing.js?v=1.9'],
-    '/finished.html': ['/js/finished.js?v=1.12', '/js/finished-outward.js?v=1.2', '/js/finished-sales.js?v=1.1', '/js/finished-transfers.js?v=1.12'],
+    '/dyeing.html': ['/js/dyeing.js?v=1.10'],
+    '/finished.html': ['/js/finished.js?v=1.14', '/js/finished-outward.js?v=1.2', '/js/finished-sales.js?v=1.1', '/js/finished-transfers.js?v=1.12'],
     '/stock.html': ['/js/stock.js?v=1.6'],
     '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.2'],
     '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
@@ -140,12 +140,9 @@
       const isCurrent = activePage && activePage.href === p.href;
       return `
           <a href="${p.href}" class="dd-item dd-page-link ${isCurrent ? 'is-active' : ''}" data-nav-href="${p.href}">
-            <div class="flex items-start gap-2.5 min-w-0">
-              <span class="w-2 h-2 rounded-full ${p.dot} mt-1.5 shrink-0"></span>
-              <span class="min-w-0">
-                <span class="block leading-tight">${p.label}${p.locked ? ' <span class="text-[10px]" title="Password protected">🔒</span>' : ''}</span>
-                <span class="dd-item-sub">${p.desc}</span>
-              </span>
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full ${p.dot} shrink-0"></span>
+              <span class="min-w-0 block leading-tight">${p.label}${p.locked ? ' <span class="text-[10px]" title="Password protected">🔒</span>' : ''}</span>
             </div>
             ${isCurrent ? '<span class="text-[10px] font-extrabold text-indigo-600 shrink-0">●</span>' : ''}
           </a>`;
@@ -166,12 +163,9 @@
       const reportsGroupHtml = `
         <div class="mt-1 pt-1 border-t border-slate-100 dd-sub" data-dd-sub="reports">
           <button type="button" class="dd-item dd-sub-trigger ${activeReport ? 'is-active' : ''}" data-dd-sub-toggle aria-haspopup="menu">
-            <div class="flex items-start gap-2.5 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-rose-600 mt-1.5 shrink-0"></span>
-              <span class="min-w-0">
-                <span class="block leading-tight">Reports</span>
-                <span class="dd-item-sub">${REPORT_PAGES.length} Stock &amp; IBPO reports</span>
-              </span>
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-rose-600 shrink-0"></span>
+              <span class="min-w-0 block leading-tight">Reports</span>
             </div>
             ${RIGHT_CHEV_SVG}
           </button>
@@ -635,6 +629,68 @@
     scheduleDualHScrollScan();
   }
 
+  function initDatalistCloseFix() {
+    const inputs = Array.from(document.querySelectorAll('input[list]'));
+    inputs.forEach(input => {
+      if (input.dataset.dlFixBound === '1') return;
+      const dlId = input.getAttribute('list');
+      if (!dlId) return;
+      const dl = document.getElementById(dlId);
+      if (!dl) return;
+      input.dataset.dlFixBound = '1';
+
+      const closeList = (shouldBlur) => {
+        dl.innerHTML = '';
+        input.removeAttribute('list');
+        if (shouldBlur) {
+          setTimeout(() => {
+            if (document.activeElement === input) input.blur();
+          }, 0);
+        }
+      };
+
+      const matchesOption = (val) => {
+        const v = String(val || '').trim().toLowerCase();
+        if (!v) return false;
+        return Array.from(dl.options || []).some(opt => String(opt.value || '').trim().toLowerCase() === v);
+      };
+
+      const restoreList = () => {
+        if (!input.hasAttribute('list')) {
+          dl.innerHTML = '';
+          input.setAttribute('list', dlId);
+        }
+      };
+
+      input.addEventListener('input', (e) => {
+        const t = e && e.inputType;
+        const isPickEvent = !t || t === 'insertReplacementText';
+        if (isPickEvent && matchesOption(input.value)) {
+          closeList(true);
+          return;
+        }
+        if (t && t !== 'insertReplacementText') {
+          restoreList();
+        }
+      }, true);
+
+      input.addEventListener('change', () => {
+        if (input.value.trim()) closeList(true);
+      }, true);
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || e.key === 'Enter') {
+          closeList(e.key === 'Enter');
+        }
+      }, true);
+
+      const form = input.form || input.closest('form');
+      if (form) {
+        form.addEventListener('submit', () => closeList(true), true);
+      }
+    });
+  }
+
   function init() {
     renderPageNavs();
     bindSelectMenus();
@@ -642,6 +698,7 @@
     syncScopeDropdowns();
     syncOverviewDropdowns();
     bindClickToggles();
+    initDatalistCloseFix();
     initDualHScrolls();
     scheduleIdlePrefetch();
   }

@@ -4,7 +4,7 @@ const zlib = require('zlib');
  * In-memory Stale-While-Revalidate (SWR) cache with inflight deduplication
  * and optional pre-serialized JSON + gzip payload buffering for instant API hits.
  */
-const DEFAULT_MAX_ENTRIES = 300;
+const DEFAULT_MAX_ENTRIES = 800;
 const cache = new Map();
 const inflight = new Map();
 const responseCache = new Map();
@@ -87,7 +87,7 @@ function getOrBuildResponsePayload(respKey, versionTs, payloadFactory) {
   const gzipBuf = jsonBuf.length >= 1024 ? zlib.gzipSync(jsonBuf, { level: 6 }) : null;
   const entry = { versionTs, jsonBuf, gzipBuf, etag: `"${versionTs}-${jsonBuf.length}"` };
 
-  if (responseCache.size >= 180) {
+  if (responseCache.size >= 400) {
     responseCache.delete(responseCache.keys().next().value);
   }
   responseCache.set(respKey, entry);

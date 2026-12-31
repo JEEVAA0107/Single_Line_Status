@@ -11,7 +11,6 @@ const {
   getOrdersStatusBoard,
   filterAndSortStatusBoard
 } = require('../services/otdService');
-const { getCalendarEvents } = require('../services/calendarService');
 const { fetchWithDedupe, getOrBuildResponsePayload } = require('../utils/cache');
 const { buildDashboardKey, extractFilterParams } = require('../utils/queryParams');
 
@@ -237,24 +236,6 @@ router.get('/orders', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching filtered orders:', err);
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-// 6. Google Calendar Events (Read-only proxy)
-router.get('/calendar/events', async (req, res) => {
-  try {
-    const { from, to, refresh } = req.query;
-    const timeMin = from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined;
-    const timeMax = to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined;
-    const data = await getCalendarEvents({
-      timeMin,
-      timeMax,
-      forceRefresh: refresh === '1'
-    });
-    res.json({ success: true, ...data });
-  } catch (err) {
-    console.error('Error fetching Google Calendar events:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

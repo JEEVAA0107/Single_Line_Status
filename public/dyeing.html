@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
-  <link rel="stylesheet" href="/css/style.css?v=3.12">
+  <link rel="stylesheet" href="/css/style.css?v=3.14">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
@@ -22,18 +22,13 @@
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
     <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
       <div class="hdr-left">
-        <a href="/" onclick="DyeingDept.goBack(event)"
-          class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition-colors flex items-center justify-center shrink-0"
-          title="Back to Overview" aria-label="Back">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 19l-7-7 7-7"></path>
-          </svg>
+        <a href="/" class="flex items-center gap-2 shrink-0" title="Dinesh Exports Pvt Ltd">
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight hidden sm:block">
+            <h1 class="text-sm font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports Pvt Ltd</h1>
+            <p class="text-[10px] font-bold text-slate-500 tracking-wide whitespace-nowrap">(The House Of Textiles)</p>
+          </div>
         </a>
-        <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd" class="h-8 w-auto object-contain shrink-0">
-        <div class="leading-tight min-w-0 hidden sm:block">
-          <h1 class="text-sm sm:text-[15px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports</h1>
-          <p class="text-[9.5px] font-semibold text-fuchsia-800 whitespace-nowrap">Dyeing Dept</p>
-        </div>
         <nav data-dd-page-nav data-accent="fuchsia"></nav>
       </div>
 
@@ -511,8 +506,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.20"></script>
-  <script src="/js/dyeing.js?v=1.9"></script>
+  <script src="/js/components/header-nav.js?v=1.24"></script>
+  <script src="/js/dyeing.js?v=1.10"></script>
 </body>
 
 </html>

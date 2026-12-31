@@ -8,17 +8,20 @@ const {
   getDashboardSummary,
   getDashboardStages,
   getOrdersStatusBoard,
-  filterAndSortStatusBoard
+  filterAndSortStatusBoard,
+  loadGlobalStageMapsSnapshot
 } = require('../services/otdService');
-const { getYarnDepartmentSummary, filterAndSortYarnOrders, getStorePurchaseInwardDcs } = require('../services/yarnService');
+const { getYarnDepartmentSummary, loadYarnAggSnapshot, filterAndSortYarnOrders, getStorePurchaseInwardDcs } = require('../services/yarnService');
 const {
   getGreighSectionSummary,
+  loadGreighAggSnapshot,
   filterAndSortGreighOrders,
   getGreighClothRegisters,
   getGreighClothTransfers
 } = require('../services/greighService');
 const {
   getFinishedInwardFilterOptions,
+  loadFinishedInwardSnapshot,
   getFinishedInwardData,
   getFinishedClothTransfers
 } = require('../services/finishedClothService');
@@ -28,6 +31,7 @@ const { getClothProcessStock } = require('../services/clothProcessStockService')
 const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock } = require('../services/dyedColorStockService');
 const { getOcrPnlReport } = require('../services/ocrPnlService');
+const { getProcessDesignStatus, getProcessPoLifecycle } = require('../services/processDesignStatusService');
 
 const otdRoutes = require('./otdRoutes');
 const departmentRoutes = require('./departmentRoutes');
@@ -155,6 +159,12 @@ async function warmLandingCaches() {
     setImmediate(async () => {
       try {
         const jobs = [
+          () => loadGlobalStageMapsSnapshot(false),
+          () => loadYarnAggSnapshot(false),
+          () => loadGreighAggSnapshot(false),
+          () => loadFinishedInwardSnapshot(false),
+          () => getProcessDesignStatus({ limit: 100, page: 1 }),
+          () => getProcessPoLifecycle({ limit: 100, page: 1 }),
           () => fetchWithDedupe(
             `yarn:${buildDashboardKey(monthParams)}:orders`,
             DATA_FRESH_MS,

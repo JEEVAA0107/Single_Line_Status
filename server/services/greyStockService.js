@@ -288,7 +288,7 @@ async function getGreyStockReport({
   const tokens = cleanStr(search).toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 12);
   if (tokens.length > 0) {
     scoped = scoped.filter(r => {
-      const hay = `${r.orderNo} ${r.designNo} ${r.partyName} ${r.merchandiser} ${r.quality} ${r.pattern} ${r.fabricType}`.toLowerCase();
+      const hay = `${r.orderNo} ${r.designNo} ${r.partyName} ${r.merchandiser}`.toLowerCase();
       return tokens.every(tok => hay.includes(tok));
     });
   }

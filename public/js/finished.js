@@ -475,6 +475,7 @@ const FinishedSection = {
     if (k === 'in stock' || k === 'stock') return 'bg-sky-50 text-sky-800 border-sky-200';
     if (k === 'reprocess') return 'bg-rose-50 text-rose-800 border-rose-200';
     if (k === 'bit stock') return 'bg-amber-50 text-amber-900 border-amber-200';
+    if (k === 'unchecked') return 'bg-amber-100 text-amber-900 border-amber-300';
     if (k === 'mill dly' || k === 'lot trf' || k === 'process dly') return 'bg-violet-50 text-violet-800 border-violet-200';
     if (k === 'moved' || k === 'checked') return 'bg-slate-100 text-slate-700 border-slate-300';
     return 'bg-slate-50 text-slate-400 border-slate-200';
@@ -835,9 +836,14 @@ const FinishedSection = {
       curWrap.innerHTML = `
         <div class="px-3 py-2 bg-indigo-50 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
           <span class="font-bold text-indigo-950">Inspection &amp; Status Report — ${this.esc(d.designNo)}${d.lotNo ? ` • Lot ${this.esc(d.lotNo)}` : ''}</span>
-          <span class="text-[10.5px] font-bold text-indigo-800">${pieces.length} checked piece${pieces.length === 1 ? '' : 's'}</span>
+          <span class="text-[10.5px] font-bold text-indigo-800">${t.checkedRollCount || 0} checked roll${(t.checkedRollCount || 0) === 1 ? '' : 's'} (${t.checkedPcs ?? pieces.filter(p => !p.isUnchecked).length} pcs) • ${t.uncheckedRollCount || 0} unchecked roll${(t.uncheckedRollCount || 0) === 1 ? '' : 's'}</span>
         </div>
         <div class="p-2.5 space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            ${kpiBox('Roll Mtr (Inward)', `${this.fmtM(t.rollMtr)} m`, 'border-slate-300 bg-slate-100 text-slate-900')}
+            ${kpiBox('Checked Mtr', `${this.fmtM(t.chkMtr)} m`, 'border-indigo-200 bg-indigo-50 text-indigo-900')}
+            ${kpiBox('Uncheck Mtr', `${this.fmtM(t.unchkMtr)} m`, (Number(t.unchkMtr) || 0) > 0.01 ? 'border-amber-300 bg-amber-100 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-900')}
+          </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
             ${kpiBox('OK Mtrs', `${this.fmtM(t.okMtr)} m`, 'border-emerald-200 bg-emerald-50 text-emerald-900')}
             ${kpiBox('Rtn / Repro', `${this.fmtM(t.rtnMtr)} m`, 'border-rose-200 bg-rose-50 text-rose-900')}
@@ -848,14 +854,24 @@ const FinishedSection = {
             ${kpiBox('Check Stk', `${this.fmtM(t.checkStockMtr)} m`, 'border-sky-200 bg-sky-50 text-sky-900')}
             ${kpiBox('Mill / Trf', `${this.fmtM(t.millDlyMtr)} m`, 'border-violet-200 bg-violet-50 text-violet-900')}
           </div>
-          ${pieces.length === 0 ? `<div class="py-4 text-center text-slate-400 text-[11px]">Unchecked lot — no inspection rows recorded yet (${this.fmtM(t.rollMtr)} m pending).</div>` : `
+          ${pieces.length === 0 ? `<div class="py-4 text-center text-slate-400 text-[11px]">Unchecked lot — no rolls recorded yet (Roll Mtr: ${this.fmtM(t.rollMtr)} m • Uncheck: ${this.fmtM(t.unchkMtr)} m pending).</div>` : `
+          <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+            <button type="button" data-insp-flt="all" onclick="FinishedSection.filterInspRows('all')"
+              class="px-2.5 py-0.5 rounded-full bg-slate-900 text-white border border-slate-900 cursor-pointer">All (${t.totalRollCount || 0} rolls • ${this.fmtM(t.rollMtr)} m)</button>
+            <button type="button" data-insp-flt="checked" onclick="FinishedSection.filterInspRows('checked')"
+              class="px-2.5 py-0.5 rounded-full bg-white text-slate-700 border border-slate-300 hover:border-indigo-400 cursor-pointer">Checked (${t.checkedRollCount || 0} rolls / ${t.checkedPcs ?? 0} pcs • ${this.fmtM(t.chkMtr)} m)</button>
+            <button type="button" data-insp-flt="unchecked" onclick="FinishedSection.filterInspRows('unchecked')"
+              class="px-2.5 py-0.5 rounded-full bg-white text-amber-900 border border-amber-300 hover:bg-amber-50 cursor-pointer">Unchecked Pending (${t.uncheckedRollCount || 0} rolls • ${this.fmtM(t.unchkMtr)} m)</button>
+          </div>
           <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-lg">
-            <table class="w-full text-left text-[10.5px]">
+            <table id="fin-insp-table" class="w-full text-left text-[10.5px]">
               <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[9.5px] uppercase text-slate-500">
                 <tr>
                   <th class="px-2 py-1.5 whitespace-nowrap">Inw Date</th>
+                  <th class="px-2 py-1.5 whitespace-nowrap">Chk Date</th>
                   <th class="px-2 py-1.5 whitespace-nowrap">Inw Pcno</th>
                   <th class="px-2 py-1.5 whitespace-nowrap">Check Pcno</th>
+                  <th class="px-2 py-1.5 text-right whitespace-nowrap">Roll Mtr</th>
                   <th class="px-2 py-1.5 text-right whitespace-nowrap">Chk Mtr</th>
                   <th class="px-2 py-1.5 text-right whitespace-nowrap">OK Mtrs</th>
                   <th class="px-2 py-1.5 text-right whitespace-nowrap">Rtn Mtrs</th>
@@ -866,30 +882,44 @@ const FinishedSection = {
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                ${pieces.map(pc => `
-                  <tr class="hover:bg-slate-50">
+                ${(() => {
+                  const seenRolls = new Set();
+                  return pieces.map(pc => {
+                    const rollKey = `${pc.lotNo || ''}|${pc.apcNo || ''}`;
+                    const isFirstRoll = !pc.apcNo || pc.apcNo === '-' || !seenRolls.has(rollKey);
+                    if (pc.apcNo && pc.apcNo !== '-') seenRolls.add(rollKey);
+                    const rollCell = isFirstRoll
+                      ? (Number(pc.inwMtr) > 0 ? this.fmtM(pc.inwMtr) : '—')
+                      : `<span class="text-slate-300" title="Split from same roll (${this.fmtM(pc.inwMtr)} m)">↳</span>`;
+                    const isUnchk = Boolean(pc.isUnchecked);
+                    return `
+                  <tr data-insp-state="${isUnchk ? 'unchecked' : 'checked'}" class="${isUnchk ? 'bg-amber-50 hover:bg-amber-100' : 'hover:bg-slate-50'}">
                     <td class="px-2 py-1 whitespace-nowrap text-slate-500">${this.esc(pc.inwDate)}</td>
+                    <td class="px-2 py-1 whitespace-nowrap text-slate-500">${this.esc(pc.chkDate || '—')}</td>
                     <td class="px-2 py-1 whitespace-nowrap font-semibold text-slate-700">${this.esc(pc.apcNo)}</td>
-                    <td class="px-2 py-1 whitespace-nowrap font-bold text-slate-900">${this.esc(pc.pcNo)}</td>
-                    <td class="px-2 py-1 text-right tabular-nums">${this.fmtM(pc.chkMtr)}</td>
+                    <td class="px-2 py-1 whitespace-nowrap font-bold ${isUnchk ? 'text-slate-400' : 'text-slate-900'}">${this.esc(pc.pcNo)}</td>
+                    <td class="px-2 py-1 text-right tabular-nums font-semibold ${isUnchk ? 'text-amber-900' : 'text-slate-700'}">${rollCell}</td>
+                    <td class="px-2 py-1 text-right tabular-nums">${isUnchk ? '—' : this.fmtM(pc.chkMtr)}</td>
                     <td class="px-2 py-1 text-right tabular-nums font-bold text-emerald-700">${pc.okMtr > 0 ? this.fmtM(pc.okMtr) : '—'}</td>
                     <td class="px-2 py-1 text-right tabular-nums font-bold ${pc.rtnMtr > 0 ? 'text-rose-700' : 'text-slate-300'}">${pc.rtnMtr > 0 ? this.fmtM(pc.rtnMtr) : '—'}</td>
                     <td class="px-2 py-1 text-right tabular-nums font-bold ${pc.bitMtr > 0 ? 'text-amber-700' : 'text-slate-300'}">${pc.bitMtr > 0 ? this.fmtM(pc.bitMtr) : '—'}</td>
                     <td class="px-2 py-1 text-right tabular-nums ${Math.abs(pc.shEx) > 0.005 ? 'text-slate-800 font-bold' : 'text-slate-300'}">${Math.abs(pc.shEx) > 0.005 ? this.fmtM(pc.shEx) : '—'}</td>
                     <td class="px-2 py-1 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold ${this.inspStatusBadgeCls(pc.status)}">${this.esc(pc.status)}</span></td>
                     <td class="px-2 py-1 max-w-[240px] truncate text-slate-600" title="${this.esc(pc.refInfo)}">${this.esc(pc.refInfo)}</td>
-                  </tr>
-                `).join('')}
+                  </tr>`;
+                  }).join('');
+                })()}
               </tbody>
               <tfoot class="bg-slate-50 border-t border-slate-200 font-black">
                 <tr>
-                  <td colspan="3" class="px-2 py-1.5 uppercase text-[9.5px] text-slate-600">Total (${pieces.length} pcs)</td>
+                  <td colspan="4" class="px-2 py-1.5 uppercase text-[9.5px] text-slate-600">Total (${t.totalRollCount || 0} rolls • ${t.checkedPcs ?? 0} chk + ${t.uncheckedRollCount || 0} pend)</td>
+                  <td class="px-2 py-1.5 text-right tabular-nums text-slate-900">${this.fmtM(t.rollMtr)}</td>
                   <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtM(t.chkMtr)}</td>
                   <td class="px-2 py-1.5 text-right tabular-nums text-emerald-800">${this.fmtM(t.okMtr)}</td>
                   <td class="px-2 py-1.5 text-right tabular-nums text-rose-700">${this.fmtM(t.rtnMtr)}</td>
                   <td class="px-2 py-1.5 text-right tabular-nums text-amber-800">${this.fmtM(t.bitMtr)}</td>
                   <td class="px-2 py-1.5 text-right tabular-nums">${this.fmtM(t.shEx)}</td>
-                  <td colspan="2" class="px-2 py-1.5 text-[10px] font-bold text-slate-600">Unchecked: ${this.fmtM(t.unchkMtr)} m</td>
+                  <td colspan="2" class="px-2 py-1.5 text-[10px] font-bold ${(Number(t.unchkMtr) || 0) > 0.01 ? 'text-amber-800' : 'text-emerald-800'}">Uncheck Mtr: ${this.fmtM(t.unchkMtr)} m</td>
                 </tr>
               </tfoot>
             </table>
@@ -899,6 +929,29 @@ const FinishedSection = {
       const curWrap = document.getElementById('fin-modal-insp-wrap');
       if (curWrap) curWrap.innerHTML = `<div class="px-3 py-3 text-rose-600 text-[11px] font-semibold">Unable to load inspection details right now.</div>`;
     }
+  },
+
+  filterInspRows(mode) {
+    const tbl = document.getElementById('fin-insp-table');
+    if (tbl) {
+      tbl.querySelectorAll('tbody tr[data-insp-state]').forEach(tr => {
+        const st = tr.getAttribute('data-insp-state');
+        tr.classList.toggle('hidden', mode !== 'all' && st !== mode);
+      });
+    }
+    document.querySelectorAll('[data-insp-flt]').forEach(btn => {
+      const k = btn.getAttribute('data-insp-flt');
+      const act = k === mode;
+      btn.className = act
+        ? (k === 'unchecked'
+          ? 'px-2.5 py-0.5 rounded-full bg-amber-600 text-white border border-amber-600 cursor-pointer'
+          : (k === 'checked'
+            ? 'px-2.5 py-0.5 rounded-full bg-indigo-700 text-white border border-indigo-700 cursor-pointer'
+            : 'px-2.5 py-0.5 rounded-full bg-slate-900 text-white border border-slate-900 cursor-pointer'))
+        : (k === 'unchecked'
+          ? 'px-2.5 py-0.5 rounded-full bg-white text-amber-900 border border-amber-300 hover:bg-amber-50 cursor-pointer'
+          : 'px-2.5 py-0.5 rounded-full bg-white text-slate-700 border border-slate-300 hover:border-indigo-400 cursor-pointer');
+    });
   },
 
   closeDetailModal() {

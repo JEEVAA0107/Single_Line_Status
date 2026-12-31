@@ -1,4 +1,88 @@
 const { executeReadOnlyQuery } = require('../config/db');
+const { fetchWithDedupe, getCached } = require('../utils/cache');
+const YARN_AGG_FRESH_MS = 3 * 60 * 1000;
+const YARN_AGG_STALE_MS = 30 * 60 * 1000;
+
+function indexByDesign(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = cleanStr(r.DN);
+    if (!k) continue;
+    let arr = m.get(k);
+    if (!arr) { arr = []; m.set(k, arr); }
+    arr.push(r);
+  }
+  return m;
+}
+
+async function loadYarnAggSnapshot(forceRefresh = false) {
+  return fetchWithDedupe('yarn:aggSnapshot:all', YARN_AGG_FRESH_MS, YARN_AGG_STALE_MS, async () => {
+    const [reqRows, greyOutRows, rcvdRows, dyedOutRows, greyReturnRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(Designno)) AS DN,
+          ISNULL(SUM(Req_kg), 0) AS reqKg,
+          ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%warp%' THEN Req_kg ELSE 0 END), 0) AS warpKg,
+          ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%weft%' THEN Req_kg ELSE 0 END), 0) AS weftKg
+        FROM Dinesh_Weaving_Master.dbo.Design_Req
+        WHERE Designno IS NOT NULL
+        GROUP BY LTRIM(RTRIM(Designno))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
+          LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+          ISNULL(SUM(qty), 0) AS kg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Received_Type, 'Other'))) AS rType,
+          ISNULL(SUM(OrdQty), 0) AS ordKg,
+          ISNULL(SUM(qty), 0) AS kg,
+          ISNULL(SUM(ShortQty), 0) AS shortKg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Received_Type, 'Other')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
+          LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+          ISNULL(SUM(qty), 0) AS kg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery
+        WHERE DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          ISNULL(SUM(Tot_kg), 0) AS kg
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
+        WHERE Intyp = 'Return' AND DesignNo IS NOT NULL
+        GROUP BY LTRIM(RTRIM(DesignNo))
+      `)
+    ]);
+    return {
+      reqMap: new Map(reqRows.map(r => [cleanStr(r.DN), r])),
+      greyOutMap: indexByDesign(greyOutRows),
+      rcvdMap: indexByDesign(rcvdRows),
+      dyedOutMap: indexByDesign(dyedOutRows),
+      greyReturnMap: new Map(greyReturnRows.map(r => [cleanStr(r.DN), r]))
+    };
+  }, forceRefresh);
+}
 const {
   fetchMatchedBaseRows,
   queryByDesignChunks,
@@ -380,70 +464,91 @@ async function getYarnDepartmentSummary({
   }
 
   const uniqueDns = Array.from(designMap.keys());
+  const purInwKey = `yarn:purInwSum:${filters.fromDate || ''}:${filters.toDate || ''}`;
+  const purInwPromise = fetchWithDedupe(purInwKey, YARN_AGG_FRESH_MS, YARN_AGG_STALE_MS, () => getStorePurchaseInwardSummary(filters.fromDate, filters.toDate), forceRefresh).then(r => r.data);
 
-  const yarnTasks = [
-    () => getStorePurchaseInwardSummary(filters.fromDate, filters.toDate),
-    ...(uniqueDns.length > 0
-      ? [
-          () => queryByDesignChunks(uniqueDns, ph => `
-            SELECT
-              LTRIM(RTRIM(Designno)) AS DN,
-              ISNULL(SUM(Req_kg), 0) AS reqKg,
-              ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%warp%' THEN Req_kg ELSE 0 END), 0) AS warpKg,
-              ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%weft%' THEN Req_kg ELSE 0 END), 0) AS weftKg
-            FROM Dinesh_Weaving_Master.dbo.Design_Req
-            WHERE Designno IN (${ph})
-            GROUP BY LTRIM(RTRIM(Designno))
-          `),
-          () => queryByDesignChunks(uniqueDns, ph => `
-            SELECT
-              LTRIM(RTRIM(DesignNo)) AS DN,
-              LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
-              LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
-              ISNULL(SUM(qty), 0) AS kg,
-              COUNT(DISTINCT Dly_Dcno) AS dcs,
-              MAX(Dcdt) AS maxDt
-            FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
-            WHERE DesignNo IN (${ph})
-            GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
-          `),
-          () => queryByDesignChunks(uniqueDns, ph => `
-            SELECT
-              LTRIM(RTRIM(DesignNo)) AS DN,
-              LTRIM(RTRIM(ISNULL(Received_Type, 'Other'))) AS rType,
-              ISNULL(SUM(OrdQty), 0) AS ordKg,
-              ISNULL(SUM(qty), 0) AS kg,
-              ISNULL(SUM(ShortQty), 0) AS shortKg,
-              COUNT(DISTINCT Dly_Dcno) AS dcs,
-              MAX(Dcdt) AS maxDt
-            FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
-            WHERE DesignNo IN (${ph})
-            GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Received_Type, 'Other')))
-          `),
-          () => queryByDesignChunks(uniqueDns, ph => `
-            SELECT
-              LTRIM(RTRIM(DesignNo)) AS DN,
-              LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
-              LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
-              ISNULL(SUM(qty), 0) AS kg,
-              COUNT(DISTINCT Dly_Dcno) AS dcs,
-              MAX(Dcdt) AS maxDt
-            FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery
-            WHERE DesignNo IN (${ph})
-            GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
-          `),
-          () => queryByDesignChunks(uniqueDns, ph => `
-            SELECT
-              LTRIM(RTRIM(DesignNo)) AS DN,
-              ISNULL(SUM(Tot_kg), 0) AS kg
-            FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
-            WHERE Intyp = 'Return' AND DesignNo IN (${ph})
-            GROUP BY LTRIM(RTRIM(DesignNo))
-          `)
-        ]
-      : [() => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([]), () => Promise.resolve([])])
-  ];
-  const [purchaseInward, reqRows, greyOutRows, rcvdRows, dyedOutRows, greyReturnRows] = await runWithConcurrency(yarnTasks, 3);
+  let purchaseInward, reqRows, greyOutRows, rcvdRows, dyedOutRows, greyReturnRows;
+  if (uniqueDns.length === 0) {
+    purchaseInward = await purInwPromise;
+    reqRows = []; greyOutRows = []; rcvdRows = []; dyedOutRows = []; greyReturnRows = [];
+  } else if (getCached('yarn:aggSnapshot:all', YARN_AGG_STALE_MS) || uniqueDns.length > 120) {
+    const [pi, snapRes] = await Promise.all([purInwPromise, loadYarnAggSnapshot(false)]);
+    purchaseInward = pi;
+    const snap = snapRes.data;
+    reqRows = []; greyOutRows = []; rcvdRows = []; dyedOutRows = []; greyReturnRows = [];
+    for (const dn of uniqueDns) {
+      const rq = snap.reqMap.get(dn);
+      if (rq) reqRows.push(rq);
+      const go = snap.greyOutMap.get(dn);
+      if (go) greyOutRows.push(...go);
+      const rc = snap.rcvdMap.get(dn);
+      if (rc) rcvdRows.push(...rc);
+      const dy = snap.dyedOutMap.get(dn);
+      if (dy) dyedOutRows.push(...dy);
+      const gr = snap.greyReturnMap.get(dn);
+      if (gr) greyReturnRows.push(gr);
+    }
+  } else {
+    const yarnTasks = [
+      () => purInwPromise,
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(Designno)) AS DN,
+          ISNULL(SUM(Req_kg), 0) AS reqKg,
+          ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%warp%' THEN Req_kg ELSE 0 END), 0) AS warpKg,
+          ISNULL(SUM(CASE WHEN LOWER(ISNULL(Ytype, '')) LIKE '%weft%' THEN Req_kg ELSE 0 END), 0) AS weftKg
+        FROM Dinesh_Weaving_Master.dbo.Design_Req
+        WHERE Designno IN (${ph})
+        GROUP BY LTRIM(RTRIM(Designno))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
+          LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+          ISNULL(SUM(qty), 0) AS kg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Received_Type, 'Other'))) AS rType,
+          ISNULL(SUM(OrdQty), 0) AS ordKg,
+          ISNULL(SUM(qty), 0) AS kg,
+          ISNULL(SUM(ShortQty), 0) AS shortKg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Received_Type, 'Other')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))) AS dType,
+          LTRIM(RTRIM(ISNULL(name, ''))) AS partyName,
+          ISNULL(SUM(qty), 0) AS kg,
+          COUNT(DISTINCT Dly_Dcno) AS dcs,
+          MAX(Dcdt) AS maxDt
+        FROM Dinesh_Weaving_ERP.dbo.DyedYarn_Delivery
+        WHERE DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo)), LTRIM(RTRIM(ISNULL(Delivery_Type, 'Other'))), LTRIM(RTRIM(ISNULL(name, '')))
+      `),
+      () => queryByDesignChunks(uniqueDns, ph => `
+        SELECT
+          LTRIM(RTRIM(DesignNo)) AS DN,
+          ISNULL(SUM(Tot_kg), 0) AS kg
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_InWard
+        WHERE Intyp = 'Return' AND DesignNo IN (${ph})
+        GROUP BY LTRIM(RTRIM(DesignNo))
+      `)
+    ];
+    [purchaseInward, reqRows, greyOutRows, rcvdRows, dyedOutRows, greyReturnRows] = await runWithConcurrency(yarnTasks, 3);
+  }
 
   // Populate Requirement
   for (const row of reqRows) {
@@ -1773,6 +1878,7 @@ async function getPoDetail(poType, poNo, designNo = '') {
 
 module.exports = {
   getYarnDepartmentSummary,
+  loadYarnAggSnapshot,
   filterAndSortYarnOrders,
   getDesignYarnDetail,
   getPoDetail,

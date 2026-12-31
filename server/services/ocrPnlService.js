@@ -1005,7 +1005,7 @@ async function getOcrPnlReport(params = {}) {
     if (toDate && (!r.orderDate || r.orderDate > toDate)) return false;
     if (minSpend > 0 && r.adjNetExpen < minSpend) return false;
     if (tokens.length > 0) {
-      const hay = `${r.designNo} ${r.refNo} ${r.buyerName} ${r.merchandiser} ${r.partyStyle} ${r.quality} ${r.combo} ${r.fabricType} ${r.orderType} ${r.country}`.toLowerCase();
+      const hay = `${r.designNo} ${r.refNo} ${r.buyerName} ${r.merchandiser}`.toLowerCase();
       if (!tokens.some(tok => hay.includes(tok))) return false;
     }
     return true;

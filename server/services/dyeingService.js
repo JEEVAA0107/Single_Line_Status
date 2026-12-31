@@ -1163,10 +1163,7 @@ function filterAndSortDyeingSummary(summary, {
         o.designNo,
         o.buyerName,
         o.merchandiser,
-        o.orderType,
-        o.fabricType,
-        ...(o.stages || []),
-        ...o.vendors.flatMap(v => [v.vendorName, ...(v.pos || []), ...(v.procTypes || [])])
+        ...o.vendors.flatMap(v => [v.vendorName, ...(v.pos || [])])
       ].join(' ').toLowerCase();
       return tokens.some(tok => hay.includes(tok));
     });

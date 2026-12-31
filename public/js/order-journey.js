@@ -425,31 +425,6 @@ const OrderPage = {
     window.print();
   },
 
-  addToGoogleCalendar() {
-    const o = this.activeOrder;
-    if (!o) return;
-    const rawTarget = o.partyDeliveryPlanRaw || o.poDateRaw || new Date().toISOString();
-    const dt = new Date(rawTarget);
-    const pad = n => String(n).padStart(2, '0');
-    const startStr = `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}`;
-    const nextDt = new Date(dt.getTime() + 86400000);
-    const endStr = `${nextDt.getUTCFullYear()}${pad(nextDt.getUTCMonth() + 1)}${pad(nextDt.getUTCDate())}`;
-
-    const title = `Delivery Due: Order #${o.orderNo} (${o.designNo}) - ${o.partyName}`;
-    const details = [
-      `Order #: ${o.orderNo} (${o.designNo})`,
-      `Party: ${o.partyName}`,
-      `Quality: ${o.quality || '-'} | Fabric: ${o.fabricType || '-'}`,
-      `Order Qty: ${(Number(o.orderQty) || 0).toLocaleString()} m | Dispatched: ${(Number(o.deliveredQty) || 0).toLocaleString()} m`,
-      `PO Date: ${o.poDate} | Target Delivery: ${o.partyDeliveryPlan} | Status: ${o.orderStatus}`,
-      `Merchandiser: ${o.merchandiser || '-'} | Taken By: ${o.orderTakenBy || '-'}`,
-      `Order Journey: ${window.location.href}`
-    ].join('\n');
-
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${startStr}/${endStr}&details=${encodeURIComponent(details)}`;
-    window.open(gcalUrl, '_blank', 'noopener,noreferrer');
-  },
-
   getStageVisualMeta(stg) {
     if (stg.isNotApplicable || stg.status === 'N/A') {
       return {

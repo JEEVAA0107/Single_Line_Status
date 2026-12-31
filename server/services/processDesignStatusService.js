@@ -539,7 +539,7 @@ async function getProcessDesignStatus({
     if (fromDate && r.refdt !== '-' && r.refdt < fromDate) return false;
     if (toDate && r.refdt !== '-' && r.refdt > toDate) return false;
     if (tokens.length > 0) {
-      const hay = `${r.designNo} ${r.pono} ${r.proOrd} ${r.partyName} ${r.merchandiser} ${r.orderBy} ${r.qlty} ${r.pattern} ${r.processMill}`.toLowerCase();
+      const hay = `${r.designNo} ${r.pono} ${r.proOrd} ${r.partyName} ${r.merchandiser} ${r.processMill}`.toLowerCase();
       if (!tokens.some(tok => hay.includes(tok))) return false;
     }
     return true;
@@ -1004,7 +1004,7 @@ async function getProcessPoLifecycle({
   if (tokens.length > 0) {
     const ors = tokens.map((tok, i) => {
       params[`lq${i}`] = `%${tok}%`;
-      return `(Designno LIKE @lq${i} OR Pono LIKE @lq${i} OR Pnam LIKE @lq${i} OR Lotno LIKE @lq${i} OR Color LIKE @lq${i} OR Fabric LIKE @lq${i} OR Remarks LIKE @lq${i} OR CAST(Refno AS VARCHAR(30)) LIKE @lq${i})`;
+      return `(Designno LIKE @lq${i} OR Pono LIKE @lq${i} OR Pnam LIKE @lq${i} OR CAST(Refno AS VARCHAR(30)) LIKE @lq${i})`;
     });
     baseConds.push(`(${ors.join(' OR ')})`);
   }

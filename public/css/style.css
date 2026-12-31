@@ -736,7 +736,7 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
 @media (min-width: 1280px) {
   .hdr-row-fixed {
     display: grid;
-    grid-template-columns: 336px 280px minmax(0, 1fr);
+    grid-template-columns: 356px 280px minmax(0, 1fr);
     align-items: center;
     column-gap: 0.5rem;
     row-gap: 0.3rem;
@@ -779,7 +779,7 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
 
 @media (min-width: 1400px) {
   .hdr-row-fixed {
-    grid-template-columns: 332px 256px minmax(0, 1fr) auto;
+    grid-template-columns: 352px 256px minmax(0, 1fr) auto;
     column-gap: 0.45rem;
     row-gap: 0;
   }
@@ -812,7 +812,7 @@ button, [role="button"], nav a, .kpi-card, .yarn-kpi-card {
 
 @media (min-width: 1536px) {
   .hdr-row-fixed {
-    grid-template-columns: 344px 290px minmax(0, 1fr) auto;
+    grid-template-columns: 364px 290px minmax(0, 1fr) auto;
     column-gap: 0.6rem;
   }
   .hdr-design-slot {

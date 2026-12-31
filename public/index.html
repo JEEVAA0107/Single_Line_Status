@@ -14,7 +14,7 @@
   <!-- Google Fonts: Inter -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
   <!-- Custom Stylesheet -->
-  <link rel="stylesheet" href="/css/style.css?v=3.12">
+  <link rel="stylesheet" href="/css/style.css?v=3.14">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col antialiased">
@@ -200,7 +200,7 @@
         </button>
       </div>
 
-      <!-- Right: Period Hover Dropdown + Calendar + Refresh -->
+      <!-- Right: Period Hover Dropdown + Refresh -->
       <div class="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
         <div class="dd" data-dd-preset-group="data-date-preset">
           <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Choose date range">
@@ -221,16 +221,6 @@
             </div>
           </div>
         </div>
-
-        <button type="button" onclick="App.scrollToCalendar()"
-          class="h-[30px] px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11.5px] font-bold rounded-lg transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-          title="Jump to Calendar & Schedule">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-          </svg>
-          <span class="hidden 2xl:inline">Calendar</span>
-        </button>
 
         <button type="button" onclick="App.fetchDashboardData({ forceRefresh: true })"
           class="h-[30px] px-2.5 bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-semibold rounded-lg shadow-xs transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
@@ -738,110 +728,6 @@
       </div>
     </div>
 
-    <!-- Google Calendar & Delivery Schedule Integration -->
-    <div id="google-calendar-section"
-      class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-shadow p-3.5 sm:p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-100">
-        <div>
-          <h3 class="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0"></span>
-            Calendar &amp; Schedule
-            <span id="gcal-status-badge"
-              class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Connecting...</span>
-          </h3>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <div class="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200 gap-0.5">
-            <button type="button" id="gcal-mode-grid" onclick="App.setCalendarViewMode('grid')"
-              class="px-2 py-1 rounded text-[10.5px] font-bold bg-white text-indigo-700 shadow-2xs cursor-pointer">
-              ERP + Google Grid
-            </button>
-            <button type="button" id="gcal-mode-embed" onclick="App.setCalendarViewMode('embed')"
-              class="px-2 py-1 rounded text-[10.5px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer">
-              Google Embed
-            </button>
-          </div>
-          <div id="gcal-nav-controls"
-            class="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg overflow-hidden text-xs">
-            <button type="button" onclick="App.shiftCalendarMonth(-1)"
-              class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">←</button>
-            <span id="gcal-month-label"
-              class="px-2.5 py-1 font-bold text-slate-800 min-w-[110px] text-center bg-white">-</span>
-            <button type="button" onclick="App.shiftCalendarMonth(1)"
-              class="px-2 py-1 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">→</button>
-          </div>
-          <button type="button" onclick="App.goCalendarToday()"
-            class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer">
-            Today
-          </button>
-          <button type="button" onclick="App.fetchCalendarEvents(true)"
-            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer">
-            Sync Calendar
-          </button>
-          <a id="gcal-add-event-link" href="https://calendar.google.com/calendar/render?action=TEMPLATE" target="_blank"
-            rel="noopener noreferrer"
-            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors">
-            + Add Event
-          </a>
-        </div>
-      </div>
-
-      <div id="gcal-notice-banner"
-        class="hidden mb-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
-        <span id="gcal-notice-text"></span>
-        <div class="flex items-center gap-2 shrink-0">
-          <a id="gcal-open-direct" href="https://calendar.google.com" target="_blank" rel="noopener noreferrer"
-            class="px-2 py-0.5 rounded bg-white border border-amber-300 font-bold text-amber-800 hover:bg-amber-100">Open
-            Google Calendar</a>
-          <button type="button" onclick="App.fetchCalendarEvents(true)"
-            class="px-2 py-0.5 rounded bg-amber-600 text-white font-bold hover:bg-amber-700 cursor-pointer">Retry
-            Sync</button>
-        </div>
-      </div>
-
-      <!-- Unified Interactive Grid + Day Agenda -->
-      <div id="gcal-grid-view" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-        <div class="lg:col-span-8">
-          <div
-            class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1">
-            <div>Sun</div>
-            <div>Mon</div>
-            <div>Tue</div>
-            <div>Wed</div>
-            <div>Thu</div>
-            <div>Fri</div>
-            <div>Sat</div>
-          </div>
-          <div id="gcal-grid" class="grid grid-cols-7 gap-1"></div>
-          <div class="flex flex-wrap items-center gap-3 mt-2 text-[10px] font-semibold text-slate-500">
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-purple-600 inline-block"></span>
-              India Festival / Holiday</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-indigo-500 inline-block"></span>
-              My Google Event</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500 inline-block"></span>
-              Delivery Due</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500 inline-block"></span>
-              Dispatched</span>
-            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500 inline-block"></span>
-              Overdue Due Date</span>
-          </div>
-        </div>
-
-        <div
-          class="lg:col-span-4 bg-slate-50/70 rounded-xl border border-slate-200 p-3 space-y-2.5 max-h-[430px] overflow-y-auto"
-          id="gcal-day-panel">
-          <div class="text-xs text-slate-400 py-8 text-center">Select a date on the calendar...</div>
-        </div>
-      </div>
-
-      <!-- Direct Google Calendar Embed View -->
-      <div id="gcal-embed-view" class="hidden">
-        <iframe id="gcal-embed-iframe" src="about:blank"
-          class="w-full h-[340px] sm:h-[480px] rounded-xl border border-slate-200 bg-white" frameborder="0"
-          scrolling="no"></iframe>
-      </div>
-    </div>
-
   </main>
 
   <button id="dash-scroll-top" type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
@@ -850,9 +736,9 @@
 
   <!-- Scripts -->
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.20"></script>
+  <script src="/js/components/header-nav.js?v=1.24"></script>
   <script src="/js/charts.js?v=5.6" defer></script>
-  <script src="/js/app.js?v=7.3" defer></script>
+  <script src="/js/app.js?v=7.4" defer></script>
 </body>
 
 </html>
