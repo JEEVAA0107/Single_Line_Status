@@ -23,7 +23,8 @@
     { href: '/final-stock.html', label: 'Final Stock', desc: 'IBPO finished fabric stock balance', dot: 'bg-emerald-600', match: (p) => p.includes('final-stock') || p.includes('ibpo-final') },
     { href: '/dyed-color-stock.html', label: 'Dyed Color Stock', shortLabel: 'Color Stock', desc: 'Color-wise inhouse dyed yarn stock', dot: 'bg-pink-600', match: (p) => p.includes('dyed-color') || p.includes('dyed-yarn-stock') || p.includes('color-stock') },
     { href: '/ocr-pnl.html', label: 'OCR Profit & Loss', shortLabel: 'OCR P&L', locked: true, desc: 'Order-wise spend/mtr & P&L analysis', dot: 'bg-indigo-700', match: (p) => p.includes('ocr-pnl') || p.includes('/ocr') || p.includes('profit-loss') || p.includes('buyer-order-exp') },
-    { href: '/design-process-status.html', label: 'Process Design Status', shortLabel: 'Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') }
+    { href: '/design-process-status.html', label: 'Process Design Status', shortLabel: 'Design Status', desc: 'Design-wise grey sent, process inward, OK/rtn & buyer delivery', dot: 'bg-violet-700', match: (p) => p.includes('design-process-status') },
+    { href: '/vendor-inspection.html', label: 'Cloth Inspection', shortLabel: 'Inspection', desc: 'Grey, Unwash & Finished inspection', dot: 'bg-teal-600', match: (p) => p.includes('vendor-inspection') || p.includes('grey-inspection') || p.includes('gray-inspection') }
   ];
 
   const RIGHT_CHEV_SVG = '<svg class="dd-sub-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M9 5l7 7-7 7"/></svg>';
@@ -42,7 +43,7 @@
     '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.4'],
     '/orders-status.html': ['/js/orders-status.js?v=3.3'],
     '/yarn.html': ['/js/yarn.js?v=1.33'],
-    '/greigh.html': ['/js/greigh.js?v=1.13'],
+    '/greigh.html': ['/js/greigh.js?v=1.14'],
     '/dyeing.html': ['/js/dyeing.js?v=1.10'],
     '/finished.html': ['/js/finished.js?v=1.14', '/js/finished-outward.js?v=1.2', '/js/finished-sales.js?v=1.1', '/js/finished-transfers.js?v=1.12'],
     '/stock.html': ['/js/stock.js?v=1.6'],
@@ -51,7 +52,8 @@
     '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
     '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.18'],
-    '/design-process-status.html': ['/js/design-process-status.js?v=1.5']
+    '/design-process-status.html': ['/js/design-process-status.js?v=1.5'],
+    '/vendor-inspection.html': ['/js/vendor-inspection.js?v=1.3']
   };
 
   function prefetchUrl(url, asType) {
@@ -691,6 +693,414 @@
     });
   }
 
+  /* ---- Global Searchable Select Dropdown Enhancer (all 15 pages) ---- */
+  const SEARCH_SELECT_RE = /party|mill|vendor|buyer|merch|checker|fabric|defect|godown|taker|tbl-select/i;
+  let ssActivePanel = null;
+  let ssActiveSelect = null;
+  let ssActiveTrigger = null;
+  let ssHighlightIdx = -1;
+  let ssScanTimer = null;
+
+  function injectSearchSelectStyles() {
+    if (document.getElementById('ss-global-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-global-styles';
+    style.textContent = `
+      .ss-native-hidden {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+      }
+      .ss-trigger {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        height: 32px;
+        min-width: 120px;
+        max-width: 100%;
+        padding: 0 26px 0 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        transition: border-color .14s ease, box-shadow .14s ease, background .14s ease;
+        vertical-align: middle;
+      }
+      .ss-trigger:hover { background: #fff; border-color: #94a3b8; }
+      .ss-trigger:focus, .ss-trigger.is-open {
+        outline: none;
+        background: #fff;
+        border-color: #0d9488;
+        box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+      }
+      .ss-trigger.is-filtered {
+        background: #f0fdfa;
+        border-color: #0d9488;
+        color: #0f766e;
+        font-weight: 700;
+      }
+      .ss-trigger-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1 1 auto;
+      }
+      .ss-trigger-chev {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 13px;
+        height: 13px;
+        color: #334155;
+        pointer-events: none;
+        transition: transform .14s ease;
+      }
+      .ss-trigger.is-open .ss-trigger-chev { transform: translateY(-50%) rotate(180deg); }
+      .ss-panel {
+        position: fixed;
+        z-index: 120;
+        min-width: 240px;
+        max-width: min(380px, calc(100vw - 16px));
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.2);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .ss-search-wrap {
+        position: relative;
+        padding: 8px 8px 6px 8px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+      }
+      .ss-search-input {
+        width: 100%;
+        height: 32px;
+        padding: 0 28px 0 30px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        background: #fff;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 600;
+        outline: none;
+      }
+      .ss-search-input:focus {
+        border-color: #0d9488;
+        box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+      }
+      .ss-search-ico {
+        position: absolute;
+        left: 17px;
+        top: 50%;
+        transform: translateY(-44%);
+        width: 14px;
+        height: 14px;
+        color: #64748b;
+        pointer-events: none;
+      }
+      .ss-search-clr {
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        transform: translateY(-44%);
+        border: 0;
+        background: transparent;
+        color: #64748b;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0 3px;
+        display: none;
+      }
+      .ss-search-clr.is-vis { display: inline-block; }
+      .ss-meta {
+        padding: 4px 10px;
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+        background: #f8fafc;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .ss-list {
+        max-height: 270px;
+        overflow-y: auto;
+        padding: 4px;
+      }
+      .ss-opt {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border: 0;
+        background: transparent;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 9px;
+        border-radius: 7px;
+        cursor: pointer;
+        text-align: left;
+      }
+      .ss-opt:hover, .ss-opt.is-hl { background: #f1f5f9; }
+      .ss-opt.is-selected { background: #f0fdfa; color: #0f766e; font-weight: 800; }
+      .ss-opt-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ss-empty { padding: 14px 10px; text-align: center; font-size: 11.5px; color: #64748b; font-weight: 600; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function closeSearchSelectPanel() {
+    if (ssActivePanel) { ssActivePanel.remove(); ssActivePanel = null; }
+    if (ssActiveTrigger) { ssActiveTrigger.classList.remove('is-open'); ssActiveTrigger = null; }
+    ssActiveSelect = null;
+    ssHighlightIdx = -1;
+  }
+
+  function syncSearchSelectLabel(sel) {
+    const trig = sel && sel._ssTrigger;
+    if (!trig) return;
+    const lbl = trig.querySelector('.ss-trigger-label');
+    const opt = sel.options[sel.selectedIndex] || sel.options[0];
+    const txt = opt ? opt.textContent.trim() : '';
+    if (lbl) lbl.textContent = txt || 'Select...';
+    trig.title = txt;
+    const isDef = !opt || sel.selectedIndex === 0 || /^(all|ALL|All)$/.test(opt.value);
+    trig.classList.toggle('is-filtered', !isDef);
+    trig.disabled = Boolean(sel.disabled);
+    trig.style.display = sel.classList.contains('hidden') ? 'none' : '';
+  }
+
+  function syncAllSearchSelectLabels() {
+    document.querySelectorAll('select[data-ss-enhanced="1"]').forEach(syncSearchSelectLabel);
+  }
+
+  function positionSearchPanel(panel, trigger) {
+    const r = trigger.getBoundingClientRect();
+    const pw = Math.max(240, Math.min(380, Math.max(r.width + 40, 260)));
+    panel.style.width = `${pw}px`;
+    const spaceBelow = window.innerHeight - r.bottom - 10;
+    const estH = 340;
+    if (spaceBelow < 220 && r.top > 240) {
+      panel.style.bottom = `${window.innerHeight - r.top + 4}px`;
+      panel.style.top = 'auto';
+    } else {
+      panel.style.top = `${r.bottom + 4}px`;
+      panel.style.bottom = 'auto';
+    }
+    let left = r.left;
+    if (left + pw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - pw - 8);
+    panel.style.left = `${Math.max(8, left)}px`;
+  }
+
+  function openSearchSelectPanel(sel, trigger) {
+    if (ssActiveSelect === sel) { closeSearchSelectPanel(); return; }
+    closeSearchSelectPanel();
+    closeAll();
+
+    const panel = document.createElement('div');
+    panel.className = 'ss-panel';
+    panel.setAttribute('role', 'listbox');
+    panel.innerHTML = `
+      <div class="ss-search-wrap">
+        <svg class="ss-search-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+        </svg>
+        <input type="text" class="ss-search-input" placeholder="Search options..." autocomplete="off">
+        <button type="button" class="ss-search-clr" title="Clear search">×</button>
+      </div>
+      <div class="ss-meta"></div>
+      <div class="ss-list"></div>
+    `;
+    document.body.appendChild(panel);
+    positionSearchPanel(panel, trigger);
+
+    ssActivePanel = panel;
+    ssActiveSelect = sel;
+    ssActiveTrigger = trigger;
+    trigger.classList.add('is-open');
+
+    const input = panel.querySelector('.ss-search-input');
+    const clrBtn = panel.querySelector('.ss-search-clr');
+    const metaEl = panel.querySelector('.ss-meta');
+    const listEl = panel.querySelector('.ss-list');
+
+    const allOpts = Array.from(sel.options).map((o, idx) => ({
+      idx,
+      value: o.value,
+      text: o.textContent.trim(),
+      hay: `${o.textContent.trim()} ${o.value}`.toLowerCase(),
+      disabled: o.disabled
+    }));
+
+    let visibleOpts = allOpts;
+
+    const commit = (item) => {
+      if (!item || item.disabled) return;
+      sel.value = item.value;
+      syncSearchSelectLabel(sel);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      closeSearchSelectPanel();
+      trigger.focus();
+    };
+
+    const renderList = () => {
+      const q = input.value.trim().toLowerCase();
+      clrBtn.classList.toggle('is-vis', q.length > 0);
+      const toks = q ? q.split(/\s+/).filter(Boolean) : [];
+      visibleOpts = toks.length
+        ? allOpts.filter(o => toks.every(t => o.hay.includes(t)))
+        : allOpts;
+      const cap = 250;
+      const shown = visibleOpts.slice(0, cap);
+      metaEl.textContent = visibleOpts.length > cap
+        ? `Showing top ${cap} of ${visibleOpts.length} matches (${allOpts.length} total) — keep typing`
+        : `${visibleOpts.length} of ${allOpts.length} options`;
+
+      if (!shown.length) {
+        listEl.innerHTML = `<div class="ss-empty">No matches for "${input.value.trim().replace(/</g, '&lt;')}"</div>`;
+        ssHighlightIdx = -1;
+        return;
+      }
+
+      const curVal = sel.value;
+      listEl.innerHTML = shown.map((o, i) => {
+        const isSel = o.value === curVal;
+        const safeText = o.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<button type="button" class="ss-opt ${isSel ? 'is-selected' : ''} ${i === ssHighlightIdx ? 'is-hl' : ''}" data-ss-i="${i}">
+          <span class="ss-opt-text" title="${safeText.replace(/"/g, '&quot;')}">${safeText}</span>
+          ${isSel ? '<span style="font-size:11px;font-weight:900">✓</span>' : ''}
+        </button>`;
+      }).join('');
+
+      listEl.querySelectorAll('[data-ss-i]').forEach(btn => {
+        btn.addEventListener('click', () => commit(shown[Number(btn.getAttribute('data-ss-i'))]));
+      });
+    };
+
+    input.addEventListener('input', () => { ssHighlightIdx = 0; renderList(); });
+    clrBtn.addEventListener('click', () => { input.value = ''; ssHighlightIdx = -1; renderList(); input.focus(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeSearchSelectPanel(); trigger.focus(); }
+      else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (visibleOpts.length) {
+          ssHighlightIdx = Math.min(Math.min(visibleOpts.length, 250) - 1, ssHighlightIdx + 1);
+          renderList();
+          listEl.querySelector(`[data-ss-i="${ssHighlightIdx}"]`)?.scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (visibleOpts.length) {
+          ssHighlightIdx = Math.max(0, ssHighlightIdx - 1);
+          renderList();
+          listEl.querySelector(`[data-ss-i="${ssHighlightIdx}"]`)?.scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (ssHighlightIdx >= 0 && visibleOpts[ssHighlightIdx]) commit(visibleOpts[ssHighlightIdx]);
+        else if (visibleOpts.length === 1) commit(visibleOpts[0]);
+      }
+    });
+
+    renderList();
+    setTimeout(() => input.focus(), 0);
+  }
+
+  function enhanceSelect(sel) {
+    if (!sel || sel.dataset.ssEnhanced === '1') {
+      if (sel && sel._ssTrigger) syncSearchSelectLabel(sel);
+      return;
+    }
+    if (sel.multiple || sel.size > 1 || sel.hasAttribute('data-no-search')) return;
+    if (sel.classList.contains('sr-only') || sel.closest('[data-dd-select]')) return;
+    const isTargetName = SEARCH_SELECT_RE.test(sel.id || '') || SEARCH_SELECT_RE.test(sel.name || '');
+    const optCount = sel.options ? sel.options.length : 0;
+    if (optCount < 8 && !(isTargetName && optCount >= 1)) return;
+
+    injectSearchSelectStyles();
+    sel.dataset.ssEnhanced = '1';
+
+    const trig = document.createElement('button');
+    trig.type = 'button';
+    trig.className = 'ss-trigger';
+    // Match parent container width smoothly
+    if (sel.classList.contains('w-full') && !sel.classList.contains('lg:w-auto')) trig.style.width = '100%';
+    if (sel.classList.contains('vi-select')) trig.style.width = '100%';
+    const maxWMatch = (sel.className || '').match(/lg:max-w-\[(\d+px)\]/);
+    if (maxWMatch) trig.style.maxWidth = maxWMatch[1];
+
+    trig.innerHTML = `<span class="ss-trigger-label"></span><svg class="ss-trigger-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M19 9l-7 7-7-7"/></svg>`;
+    sel.classList.add('ss-native-hidden');
+    sel.setAttribute('tabindex', '-1');
+    sel.parentNode.insertBefore(trig, sel.nextSibling);
+    sel._ssTrigger = trig;
+
+    syncSearchSelectLabel(sel);
+    trig.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSearchSelectPanel(sel, trig);
+    });
+    sel.addEventListener('change', () => syncSearchSelectLabel(sel));
+  }
+
+  function scanSearchSelects() {
+    ssScanTimer = null;
+    document.querySelectorAll('select').forEach(enhanceSelect);
+    syncAllSearchSelectLabels();
+  }
+
+  function scheduleSearchSelectScan() {
+    if (ssScanTimer) return;
+    ssScanTimer = setTimeout(scanSearchSelects, 60);
+  }
+
+  function initSearchableSelects() {
+    scanSearchSelects();
+    document.addEventListener('click', (e) => {
+      if (ssActivePanel && !ssActivePanel.contains(e.target) && e.target !== ssActiveTrigger && !ssActiveTrigger?.contains(e.target)) {
+        closeSearchSelectPanel();
+      }
+      // Re-sync labels right after any reset/tab button mutates select.value directly
+      if (e.target && (e.target.tagName === 'BUTTON' || e.target.closest('button'))) {
+        setTimeout(syncAllSearchSelectLabels, 20);
+      }
+    }, true);
+    window.addEventListener('resize', () => {
+      if (ssActivePanel && ssActiveTrigger) positionSearchPanel(ssActivePanel, ssActiveTrigger);
+    }, { passive: true });
+    window.addEventListener('scroll', (e) => {
+      if (ssActivePanel && !ssActivePanel.contains(e.target)) closeSearchSelectPanel();
+    }, true);
+    if (typeof MutationObserver === 'function' && document.body) {
+      const mo = new MutationObserver((muts) => {
+        for (let i = 0; i < muts.length; i++) {
+          const t = muts[i].target;
+          if (ssActivePanel && (t === ssActivePanel || ssActivePanel.contains(t))) continue;
+          if (t && t.tagName === 'SELECT') { scheduleSearchSelectScan(); return; }
+          if (muts[i].addedNodes && muts[i].addedNodes.length) { scheduleSearchSelectScan(); return; }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
   function init() {
     renderPageNavs();
     bindSelectMenus();
@@ -699,11 +1109,12 @@
     syncOverviewDropdowns();
     bindClickToggles();
     initDatalistCloseFix();
+    initSearchableSelects();
     initDualHScrolls();
     scheduleIdlePrefetch();
   }
 
-  window.HeaderNav = { init, refreshAll, refreshHScrolls: scheduleDualHScrollScan, navigate, closeAll, prefetchPage };
+  window.HeaderNav = { init, refreshAll, refreshSearchSelects: scanSearchSelects, refreshHScrolls: scheduleDualHScrollScan, navigate, closeAll, prefetchPage };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

@@ -9,6 +9,7 @@ const {
 } = require('../services/yarnService');
 const {
   getGreighSectionSummary,
+  getGreighMillOptions,
   filterAndSortGreighOrders,
   getGreighClothRegisters,
   getGreighClothTransfers,
@@ -51,6 +52,12 @@ const {
 const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock, getDyedColorStockDetail } = require('../services/dyedColorStockService');
 const { getOcrPnlReport, getOcrOrderDetail } = require('../services/ocrPnlService');
+const {
+  getVendorInspectionReport,
+  getCheckerDetail,
+  buildInspectionExcelWorkbook,
+  getVendorInspectionDetail
+} = require('../services/vendorInspectionService');
 const {
   requireOcrAuth,
   handleOcrAuthStatus,
@@ -169,12 +176,29 @@ router.get('/yarn/purchase-inward', async (req, res) => {
 });
 
 // ---- Greigh Section ----
+router.get('/greigh/mills', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const result = await fetchWithDedupe('greigh:mills', FILTERS_FRESH_MS, FILTERS_STALE_MS, () => getGreighMillOptions(force), force);
+    const entry = getOrBuildResponsePayload('resp:greigh:mills', result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching greigh mills:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 router.get('/greigh/summary', async (req, res) => {
   try {
     const force = req.query.refresh === '1';
     const queryParams = extractFilterParams(req.query);
     const {
       greighFilter = 'ALL',
+      millName = 'All',
       sortBy = 'activity_desc',
       dateScope = 'movement',
       limit = 300
@@ -190,9 +214,9 @@ router.get('/greigh/summary', async (req, res) => {
       force
     );
 
-    const respKey = `resp:${cacheKey}:${greighFilter}:${sortBy}:${limit}`;
+    const respKey = `resp:${cacheKey}:${greighFilter}:${millName}:${sortBy}:${limit}`;
     const entry = getOrBuildResponsePayload(respKey, result.timestamp, () => {
-      const viewPayload = filterAndSortGreighOrders(result.data, { greighFilter, sortBy, limit });
+      const viewPayload = filterAndSortGreighOrders(result.data, { greighFilter, millName, sortBy, limit });
       return { success: true, cached: true, dateScope: scope, ...viewPayload };
     });
     res.sendCachedJson(entry);
@@ -240,16 +264,17 @@ router.get('/greigh/transfers', async (req, res) => {
     const fromDate = String(req.query.fromDate || '').trim();
     const toDate = String(req.query.toDate || '').trim();
     const designQuery = String(req.query.designQuery || req.query.designNo || req.query.orderNo || '').trim();
+    const partyName = String(req.query.partyName || '').trim();
     const subType = String(req.query.subType || 'ALL').trim();
     const orderCategory = String(req.query.orderCategory || 'ALL').trim();
     const limit = Number(req.query.limit || 400);
 
-    const cacheKey = `greighTrf:${JSON.stringify({ fromDate, toDate, designQuery, subType, orderCategory, limit })}`;
+    const cacheKey = `greighTrf:${JSON.stringify({ fromDate, toDate, designQuery, partyName, subType, orderCategory, limit })}`;
     const result = await fetchWithDedupe(
       cacheKey,
       DATA_FRESH_MS,
       DATA_STALE_MS,
-      () => getGreighClothTransfers({ fromDate, toDate, designQuery, subType, orderCategory, limit }),
+      () => getGreighClothTransfers({ fromDate, toDate, designQuery, partyName, subType, orderCategory, limit }),
       force
     );
     const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
@@ -1016,6 +1041,129 @@ router.get('/ocr-pnl/detail/:designNo', requireOcrAuth, async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching OCR P&L detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---- Cloth Inspection Report (Grey / Unwash / Finished • Table / Roll Machine • Hourly • Checker) ----
+function extractInspectionParams(query) {
+  const exportCsv = query.export === '1';
+  return {
+    viewMode: String(query.viewMode || 'grouped').trim().toLowerCase(),
+    group: String(query.group || 'ALL').trim().toUpperCase(),
+    machineType: String(query.machineType || 'ALL').trim().toUpperCase(),
+    stationGroup: String(query.stationGroup || 'ALL').trim().toUpperCase(),
+    checkerScope: String(query.checkerScope || 'ALL').trim().toUpperCase(),
+    statusFilter: String(query.statusFilter || 'ALL').trim().toUpperCase(),
+    division: String(query.division || 'ALL').trim().toUpperCase(),
+    yearId: String(query.yearId || 'ALL').trim(),
+    inwType: String(query.inwType || 'ALL').trim(),
+    vendor: String(query.vendor || 'ALL').trim(),
+    checker: String(query.checker || 'ALL').trim(),
+    defect: String(query.defect || 'ALL').trim(),
+    buyer: String(query.buyer || 'ALL').trim(),
+    merchandiser: String(query.merchandiser || 'ALL').trim(),
+    dateBasis: String(query.dateBasis || 'chk').trim().toLowerCase(),
+    preset: String(query.preset || '').trim().toLowerCase(),
+    fromDate: String(query.fromDate || '').trim(),
+    toDate: String(query.toDate || '').trim(),
+    fromTime: String(query.fromTime || '').trim(),
+    toTime: String(query.toTime || '').trim(),
+    chkHour: String(query.chkHour ?? '').trim(),
+    search: String(query.search || '').trim(),
+    sortBy: String(query.sortBy || 'chk_desc').trim(),
+    page: Number(query.page || 1),
+    limit: exportCsv ? 50000 : Number(query.limit || 150),
+    exportCsv,
+    forceRefresh: query.refresh === '1'
+  };
+}
+
+router.get('/vendor-inspection', async (req, res) => {
+  try {
+    const params = extractInspectionParams(req.query);
+    const force = params.forceRefresh;
+    const isToday = params.preset === 'today' || (!params.preset && !params.fromDate && !params.toDate);
+    const freshMs = isToday ? 60 * 1000 : DATA_FRESH_MS;
+    const staleMs = isToday ? 10 * 60 * 1000 : DATA_STALE_MS;
+    const cacheKey = `vendorInsp:rep:v3:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, freshMs, staleMs, () => getVendorInspectionReport(params), force);
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      ...result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching inspection report:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/vendor-inspection/checker-detail', async (req, res) => {
+  try {
+    const checker = String(req.query.checker || '').trim();
+    if (!checker) return res.status(400).json({ success: false, error: 'checker is required.' });
+    const params = {
+      checker,
+      preset: String(req.query.preset || '').trim().toLowerCase(),
+      fromDate: String(req.query.fromDate || '').trim(),
+      toDate: String(req.query.toDate || '').trim(),
+      fromTime: String(req.query.fromTime || '').trim(),
+      toTime: String(req.query.toTime || '').trim(),
+      group: String(req.query.group || 'ALL').trim().toUpperCase(),
+      machineType: String(req.query.machineType || 'ALL').trim().toUpperCase(),
+      stationGroup: String(req.query.stationGroup || 'ALL').trim().toUpperCase(),
+      forceRefresh: req.query.refresh === '1'
+    };
+    const cacheKey = `vendorInsp:chkDtl:v3:${JSON.stringify({ ...params, forceRefresh: false })}`;
+    const result = await fetchWithDedupe(cacheKey, 60 * 1000, 10 * 60 * 1000, () => getCheckerDetail(params), params.forceRefresh);
+    if (!result.data) return res.status(404).json({ success: false, error: 'No checker records found.' });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching checker detail:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/vendor-inspection/export-xlsx', async (req, res) => {
+  try {
+    const params = extractInspectionParams(req.query);
+    const { buffer, filename } = await buildInspectionExcelWorkbook(params);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  } catch (err) {
+    console.error('Error exporting inspection Excel workbook:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/vendor-inspection/detail', async (req, res) => {
+  try {
+    const lotNo = String(req.query.lotNo || '').trim();
+    const designNo = String(req.query.designNo || '').trim();
+    const src = String(req.query.src || '').trim().toUpperCase();
+    const group = String(req.query.group || '').trim().toUpperCase();
+    if (!lotNo && !designNo) return res.status(400).json({ success: false, error: 'lotNo or designNo is required.' });
+    const force = req.query.refresh === '1';
+    const cacheKey = `vendorInsp:dtl:v2:${src}|${lotNo.toUpperCase()}|${designNo.toUpperCase()}`;
+    const result = await fetchWithDedupe(cacheKey, DATA_FRESH_MS, DATA_STALE_MS, () => getVendorInspectionDetail({ lotNo, designNo, src, group }), force);
+    if (!result.data) return res.status(404).json({ success: false, error: 'No inspection records found.' });
+    const entry = getOrBuildResponsePayload(`resp:${cacheKey}`, result.timestamp, () => ({
+      success: true,
+      cached: true,
+      data: result.data
+    }));
+    res.sendCachedJson(entry);
+  } catch (err) {
+    console.error('Error fetching inspection detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

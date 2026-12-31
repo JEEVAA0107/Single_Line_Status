@@ -51,7 +51,8 @@ function createApp() {
     [['/grey-stock', '/ibpo-grey-stock', '/stock-report-ibpo'], 'grey-stock.html'],
     [['/final-stock', '/ibpo-final-stock', '/stock-report-ibpo-final'], 'final-stock.html'],
     [['/dyed-color-stock', '/dyed-yarn-stock', '/color-stock'], 'dyed-color-stock.html'],
-    [['/ocr-pnl', '/ocr', '/profit-loss', '/buyer-order-exp'], 'ocr-pnl.html']
+    [['/ocr-pnl', '/ocr', '/profit-loss', '/buyer-order-exp'], 'ocr-pnl.html'],
+    [['/vendor-inspection', '/grey-inspection', '/gray-inspection', '/unwash-inspection', '/finished-inspection'], 'vendor-inspection.html']
   ];
   for (const [routePath, htmlFile] of pageRoutes) {
     app.get(routePath, (req, res) => sendCompressedFile(req, res, path.join(publicDir, htmlFile)));

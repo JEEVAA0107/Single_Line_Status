@@ -85,6 +85,7 @@ async function loadYarnAggSnapshot(forceRefresh = false) {
 }
 const {
   fetchMatchedBaseRows,
+  loadAllBpOrdersSnapshot,
   queryByDesignChunks,
   runWithConcurrency,
   formatDate
@@ -307,17 +308,13 @@ async function fetchOrdersByYarnMovement(filters = {}) {
   }
   if (dns.length === 0) return [];
 
-  const rows = await queryByDesignChunks(dns, (ph) => `
-    SELECT
-      BP.refno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, BP.pnam, BP.Qlty, BP.Designno, BP.qty,
-      ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
-      BP.Fabric_type, BP.Merchandiser,
-      LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
-      BP.Com
-    FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-    WHERE BP.Designno IN (${ph})
-    ORDER BY BP.refno DESC
-  `);
+  const bpSnap = (await loadAllBpOrdersSnapshot(false)).data;
+  const rows = [];
+  for (const d of dns) {
+    const arr = bpSnap.byDesign.get(d);
+    if (arr) rows.push(...arr);
+  }
+  rows.sort((a, b) => (Number(b.refno) || 0) - (Number(a.refno) || 0));
 
   // Apply non-date filters (partyName, merchandiser, orderTakenBy, fabricType, orderSize)
   const filtered = rows.filter(r => {

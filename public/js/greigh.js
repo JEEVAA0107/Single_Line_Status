@@ -18,6 +18,7 @@ const GreighSection = {
   sortBy: 'activity_desc',
   dateScope: 'movement', // default 'movement' = Greigh DC Dates
   designQuery: '',
+  millName: 'All',
   filters: {},
   optionsLoaded: false,
   suggestTimer: null,
@@ -169,15 +170,25 @@ const GreighSection = {
 
   async loadFilterOptions() {
     try {
-      const res = await fetch('/api/filters');
+      const [res, mRes] = await Promise.all([
+        fetch('/api/filters'),
+        fetch('/api/greigh/mills').catch(() => null)
+      ]);
       const json = await res.json();
-      if (!json.success || !json.data) return;
-      const data = json.data;
-
-      this.populateSelect('greigh-filter-merch', data.merchandisers || [], 'All Merch', this.filters.merchandiser);
-      this.populateSelect('greigh-filter-party', data.parties || [], 'All Parties', this.filters.partyName);
-      this.populateSelect('greigh-filter-fabric', data.fabricTypes || [], 'All Fabric', this.filters.fabricType);
+      if (json.success && json.data) {
+        const data = json.data;
+        this.populateSelect('greigh-filter-merch', data.merchandisers || [], 'All Merch', this.filters.merchandiser);
+        this.populateSelect('greigh-filter-party', data.parties || [], 'All Buyers', this.filters.partyName);
+        this.populateSelect('greigh-filter-fabric', data.fabricTypes || [], 'All Fabric', this.filters.fabricType);
+      }
+      if (mRes && mRes.ok) {
+        const mj = await mRes.json();
+        if (mj.success && mj.data?.mills) {
+          this.populateSelect('greigh-filter-mill', mj.data.mills, 'All Parties / Mills', this.millName);
+        }
+      }
       this.optionsLoaded = true;
+      if (window.HeaderNav?.refreshSearchSelects) window.HeaderNav.refreshSearchSelects();
     } catch (err) {
       console.error('Greigh filter options error:', err);
     }
@@ -307,6 +318,11 @@ const GreighSection = {
     this.refreshCurrentView();
   },
 
+  onMillChange() {
+    this.millName = document.getElementById('greigh-filter-mill')?.value || 'All';
+    this.refreshCurrentView(false);
+  },
+
   onSearchSubmit(e) {
     if (e) e.preventDefault();
     this.designQuery = (document.getElementById('greigh-design-search')?.value || '').trim();
@@ -326,6 +342,9 @@ const GreighSection = {
   resetAllFilters() {
     this.designQuery = '';
     this.spotlightDesign = '';
+    this.millName = 'All';
+    const millEl = document.getElementById('greigh-filter-mill');
+    if (millEl) millEl.value = 'All';
     this.activeFlow = 'ALL';
     this.inwSubType = 'ALL';
     this.outSubType = 'ALL';
@@ -480,6 +499,7 @@ const GreighSection = {
     if (this.filters.orderSize && this.filters.orderSize !== 'ALL') p.set('orderSize', this.filters.orderSize);
     if (this.filters.merchandiser && this.filters.merchandiser !== 'All') p.set('merchandiser', this.filters.merchandiser);
     if (this.filters.partyName && this.filters.partyName !== 'All') p.set('partyName', this.filters.partyName);
+    if (this.millName && this.millName !== 'All') p.set('millName', this.millName);
     if (this.filters.fabricType && this.filters.fabricType !== 'All') p.set('fabricType', this.filters.fabricType);
     if (this.designQuery) p.set('designQuery', this.designQuery);
     p.set('greighFilter', this.activeFlow);
@@ -543,6 +563,7 @@ const GreighSection = {
       if (this.filters.fromDate) p.set('fromDate', this.filters.fromDate);
       if (this.filters.toDate) p.set('toDate', this.filters.toDate);
       if (this.designQuery) p.set('designQuery', this.designQuery);
+      if (this.millName && this.millName !== 'All') p.set('partyName', this.millName);
       if (this.filters.orderCategory && this.filters.orderCategory !== 'ALL') p.set('orderCategory', this.filters.orderCategory);
       p.set('subType', direction === 'outward' ? this.outSubType : this.inwSubType);
       p.set('limit', '500');
@@ -580,6 +601,7 @@ const GreighSection = {
       if (this.filters.fromDate) p.set('fromDate', this.filters.fromDate);
       if (this.filters.toDate) p.set('toDate', this.filters.toDate);
       if (this.designQuery) p.set('designQuery', this.designQuery);
+      if (this.millName && this.millName !== 'All') p.set('partyName', this.millName);
       if (this.filters.orderCategory && this.filters.orderCategory !== 'ALL') p.set('orderCategory', this.filters.orderCategory);
       p.set('subType', this.trfSubType);
       p.set('limit', '500');

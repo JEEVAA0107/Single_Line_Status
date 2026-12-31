@@ -294,7 +294,12 @@
 
         <select id="greigh-filter-party" onchange="GreighSection.onFilterChange()"
           class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[145px] cursor-pointer">
-          <option value="All">All Parties</option>
+          <option value="All">All Buyers</option>
+        </select>
+
+        <select id="greigh-filter-mill" onchange="GreighSection.onMillChange()"
+          class="w-full lg:w-auto h-8 text-[11px] bg-slate-50 border border-slate-200 rounded-lg px-2 lg:max-w-[175px] cursor-pointer">
+          <option value="All">All Parties / Mills</option>
         </select>
 
         <select id="greigh-filter-fabric" onchange="GreighSection.onFilterChange()"
@@ -525,8 +530,8 @@
     title="Back to Top">↑ Top</button>
 
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.24"></script>
-  <script src="/js/greigh.js?v=1.13"></script>
+  <script src="/js/components/header-nav.js?v=1.29"></script>
+  <script src="/js/greigh.js?v=1.14"></script>
 </body>
 
 </html>

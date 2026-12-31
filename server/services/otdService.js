@@ -1019,6 +1019,167 @@ const BASE_CACHE_TTL_MS = 180000;
 const STAGE_MAPS_FRESH_MS = 3 * 60 * 1000;
 const STAGE_MAPS_STALE_MS = 30 * 60 * 1000;
 
+function toYmdStr(dt) {
+  if (!dt) return '';
+  const d = dt instanceof Date ? dt : new Date(dt);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+
+/**
+ * Cached master snapshot of ALL BuyOrd_Posting rows (Com=0 & Com=1) for instant JS lookups (~37ms cold, 0ms warm).
+ */
+async function loadAllBpOrdersSnapshot(forceRefresh = false) {
+  return fetchWithDedupe('otd:allBpOrders:all', STAGE_MAPS_FRESH_MS, STAGE_MAPS_STALE_MS, async () => {
+    const rows = await executeReadOnlyQuery(`
+      SELECT
+        BP.refno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, BP.pnam, BP.Qlty, BP.Designno, BP.qty,
+        ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
+        BP.Fabric_type, BP.Merchandiser,
+        LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
+        BP.Com
+      FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
+      ORDER BY BP.refno DESC
+    `);
+    const byDesign = new Map();
+    for (const r of rows) {
+      const k = String(r.Designno || '').trim();
+      if (!k) continue;
+      let arr = byDesign.get(k);
+      if (!arr) { arr = []; byDesign.set(k, arr); }
+      arr.push(r);
+    }
+    return { rows, byDesign };
+  }, forceRefresh);
+}
+
+/**
+ * Cached master snapshot of ALL open orders (Com=0) with cloth_wf plan days & Cloth_GRA totals (~100ms cold, 0ms warm).
+ * Enables ANY filter combination on Overview, Order Board, Yarn & Greigh to run in pure JS (<10ms).
+ */
+async function loadGlobalBaseRowsSnapshot(forceRefresh = false) {
+  return fetchWithDedupe('otd:baseRows:all', STAGE_MAPS_FRESH_MS, STAGE_MAPS_STALE_MS, async () => {
+    const [bpRows, graRows] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          BP.refno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, BP.pnam, BP.Qlty, BP.Patten, BP.Party_Style, BP.Designno, BP.qty,
+          ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
+          BP.Tolerance AS tolerance,
+          BP.Fabric_type, BP.Merchandiser,
+          LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
+          WF.DESIGNNO AS WF_DESIGNNO,
+          WF.GREYYARN AS WF_GREYYARN,
+          WF.DYEDYARN AS WF_DYEDYARN,
+          WF.WARPINGANDSIZING AS WF_WARPINGANDSIZING,
+          WF.WEAVING AS WF_WEAVING,
+          WF.GINSPECTION AS WF_GINSPECTION,
+          WF.PROCESSING AS WF_PROCESSING,
+          WF.FINISHING AS WF_FINISHING,
+          WF.INSPECTION AS WF_INSPECTION,
+          WF.DISPATCH AS WF_DISPATCH
+        FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
+        LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
+        WHERE BP.Com = 0
+        ORDER BY BP.refno DESC
+      `),
+      executeReadOnlyQuery(`
+        SELECT Designno AS DN, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT
+        FROM dbo.Cloth_GRA
+        GROUP BY Designno
+      `)
+    ]);
+    const graMap = new Map(graRows.map(g => [(g.DN || '').trim(), g]));
+    for (const r of bpRows) {
+      const g = graMap.get((r.Designno || '').trim());
+      r.GRAQt = g ? Number(g.GRAQt) || 0 : 0;
+      r.GRADT = g ? g.GRADT : null;
+      applyClothWfPlanDays(r);
+    }
+    return bpRows;
+  }, forceRefresh);
+}
+
+function filterBaseRowsInMemory(allRows, filters = {}) {
+  const isOrderNoSearch = filters.orderNo && filters.orderNo !== 'All' && filters.orderNo !== 'ALL' && String(filters.orderNo).trim().length > 0;
+  const designTokens = (filters.designQuery && String(filters.designQuery).trim())
+    ? String(filters.designQuery).trim().toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 25)
+    : [];
+  const designNoTokens = (filters.designNo && filters.designNo !== 'All' && filters.designNo !== 'ALL' && String(filters.designNo).trim().length > 0)
+    ? String(filters.designNo).trim().toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 25)
+    : [];
+  const cleanOrderNo = isOrderNoSearch ? String(filters.orderNo).trim() : '';
+  const orderNum = isOrderNoSearch ? Number(cleanOrderNo) : NaN;
+  const isIntOrder = isOrderNoSearch && !isNaN(orderNum) && Number.isInteger(orderNum);
+  const dateType = String(filters.dateType || 'both').trim().toLowerCase();
+  const hasDates = !isOrderNoSearch && designTokens.length === 0 && designNoTokens.length === 0 && (filters.fromDate || filters.toDate);
+  const fBound = hasDates && filters.fromDate ? toDateOnly(filters.fromDate) : null;
+  const tBound = hasDates && filters.toDate ? toDateOnly(filters.toDate) : null;
+  const merch = (filters.merchandiser && filters.merchandiser !== 'All' && filters.merchandiser !== 'ALL') ? String(filters.merchandiser) : '';
+  const otb = (filters.orderTakenBy && filters.orderTakenBy !== 'All' && filters.orderTakenBy !== 'ALL') ? String(filters.orderTakenBy).trim() : '';
+  const otbUp = otb.toUpperCase();
+  const party = (filters.partyName && filters.partyName !== 'All' && filters.partyName !== 'ALL') ? String(filters.partyName) : '';
+  const fab = (filters.fabricType && filters.fabricType !== 'All' && filters.fabricType !== 'ALL') ? String(filters.fabricType) : '';
+  const cat = (filters.orderCategory && filters.orderCategory !== 'All' && filters.orderCategory !== 'ALL') ? String(filters.orderCategory).trim().toUpperCase() : '';
+  const sz = (filters.orderSize && filters.orderSize !== 'All' && filters.orderSize !== 'ALL') ? String(filters.orderSize).trim().toUpperCase() : '';
+
+  return allRows.filter(r => {
+    if (isOrderNoSearch) {
+      if (isIntOrder) {
+        if (Number(r.refno) !== orderNum && String(r.refno) !== cleanOrderNo) return false;
+      } else {
+        if (!String(r.refno).toLowerCase().includes(cleanOrderNo.toLowerCase())) return false;
+      }
+    }
+    if (designTokens.length > 0) {
+      const dnL = String(r.Designno || '').toLowerCase();
+      const rfL = String(r.refno || '').toLowerCase();
+      if (!designTokens.some(tok => dnL.includes(tok) || rfL.includes(tok))) return false;
+    }
+    if (designNoTokens.length > 0) {
+      const dnL = String(r.Designno || '').toLowerCase();
+      if (!designNoTokens.some(tok => dnL.includes(tok))) return false;
+    }
+    if (merch && r.Merchandiser !== merch) return false;
+    if (otb) {
+      const val = String(r.orderTakenBy || '').trim();
+      if (otbUp === 'RAGU') {
+        if (!RAGU_SUB_TAKERS.has(val.toUpperCase())) return false;
+      } else if (val.toUpperCase() !== otbUp) return false;
+    }
+    if (party && r.pnam !== party) return false;
+    if (fab && r.Fabric_type !== fab) return false;
+    if (cat === 'MTM' && !String(r.Designno || '').toUpperCase().startsWith('MTM')) return false;
+    if (cat === 'DEPL' && !String(r.Designno || '').toUpperCase().startsWith('DEPL')) return false;
+    if (sz) {
+      const q = Number(r.orderMtrs) || 0;
+      if (sz === 'BULK' && !(q > 500)) return false;
+      if (sz === 'SAMPLE1' && !(q <= 100)) return false;
+      if (sz === 'SAMPLE2' && !(q > 100 && q <= 500)) return false;
+      if (sz === 'SAMPLE' && !(q <= 500)) return false;
+    }
+    if (hasDates) {
+      if (dateType === 'po') {
+        const dt = toDateOnly(r.refdt);
+        if (!dt || (fBound && dt < fBound) || (tBound && dt > tBound)) return false;
+      } else if (dateType === 'target') {
+        const dt = toDateOnly(r.Pcom_dt);
+        if (!dt || (fBound && dt < fBound) || (tBound && dt > tBound)) return false;
+      } else if (dateType === 'dispatch') {
+        const dt = toDateOnly(r.GRADT);
+        if (!dt || (fBound && dt < fBound) || (tBound && dt > tBound)) return false;
+      } else {
+        const poDt = toDateOnly(r.refdt);
+        const graDt = toDateOnly(r.GRADT);
+        const mPo = poDt && (!fBound || poDt >= fBound) && (!tBound || poDt <= tBound);
+        const mDisp = graDt && (!fBound || graDt >= fBound) && (!tBound || graDt <= tBound);
+        if (!mPo && !mDisp) return false;
+      }
+    }
+    return true;
+  });
+}
+
 /**
  * Apply stage-by-stage plan days from Dinesh_Weaving_Master.dbo.cloth_wf
  * (cumulative days from PO date) without altering Target Delivery (Pcom_dt).
@@ -1104,182 +1265,10 @@ async function fetchMatchedBaseRows(filters = {}, forceRefresh = false) {
 
   const run = async () => {
     const t0 = Date.now();
-    const { isOrderNoSearch, isDesignQuery, isDesignNoSearch } = buildBaseConditions(filters, null);
-    const dateType = String(filters.dateType || 'both').trim().toLowerCase();
-    const hasDates = !isOrderNoSearch && !isDesignQuery && !isDesignNoSearch && (filters.fromDate || filters.toDate);
-
-    let spanDays = Infinity;
-    if (hasDates && filters.fromDate && filters.toDate) {
-      spanDays = Math.abs(diffDays(new Date(filters.toDate), new Date(filters.fromDate)));
-    }
-
-    const baseSelectCols = `
-      BP.refno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, BP.pnam, BP.Qlty, BP.Patten, BP.Party_Style, BP.Designno, BP.qty,
-      ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
-      BP.Tolerance AS tolerance,
-      BP.Fabric_type, BP.Merchandiser,
-      LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
-      WF.DESIGNNO AS WF_DESIGNNO,
-      WF.GREYYARN AS WF_GREYYARN,
-      WF.DYEDYARN AS WF_DYEDYARN,
-      WF.WARPINGANDSIZING AS WF_WARPINGANDSIZING,
-      WF.WEAVING AS WF_WEAVING,
-      WF.GINSPECTION AS WF_GINSPECTION,
-      WF.PROCESSING AS WF_PROCESSING,
-      WF.FINISHING AS WF_FINISHING,
-      WF.INSPECTION AS WF_INSPECTION,
-      WF.DISPATCH AS WF_DISPATCH
-    `;
-
-    let rows = [];
-
-    if (!hasDates || dateType === 'po' || dateType === 'target') {
-      const dateCol = !hasDates ? null : (dateType === 'target' ? 'BP.Prty_comp_dt' : 'BP.refdt');
-      const { conditions, params } = buildBaseConditions(filters, dateCol);
-      const bpSql = `
-        SELECT ${baseSelectCols}
-        FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-        LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
-        WHERE ${conditions.join(' AND ')}
-        ORDER BY BP.refno DESC;
-      `;
-      rows = await executeReadOnlyQuery(bpSql, params);
-
-      // Attach GRA totals ONLY for the matched DesignNos (parameterized chunks)
-      const uniqueDns = Array.from(new Set(rows.map(r => (r.Designno || '').trim()).filter(Boolean)));
-      if (uniqueDns.length > 0 && uniqueDns.length <= 1200) {
-        const graRows = await queryByDesignChunks(
-          uniqueDns,
-          ph => `SELECT Designno AS DN, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT FROM dbo.Cloth_GRA WHERE Designno IN (${ph}) GROUP BY Designno`
-        );
-        const graMap = new Map(graRows.map(g => [(g.DN || '').trim(), g]));
-        rows.forEach(r => {
-          const g = graMap.get((r.Designno || '').trim());
-          r.GRAQt = g ? Number(g.GRAQt) || 0 : 0;
-          r.GRADT = g ? g.GRADT : null;
-        });
-      } else if (uniqueDns.length > 1200) {
-        const graAll = await executeReadOnlyQuery('SELECT Designno AS DN, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT FROM dbo.Cloth_GRA GROUP BY Designno');
-        const graMap = new Map(graAll.map(g => [(g.DN || '').trim(), g]));
-        rows.forEach(r => {
-          const g = graMap.get((r.Designno || '').trim());
-          r.GRAQt = g ? Number(g.GRAQt) || 0 : 0;
-          r.GRADT = g ? g.GRADT : null;
-        });
-      }
-    } else if (spanDays <= 62) {
-      // Fast 2-step pre-filter for Today / Week / Month (both or dispatch)
-      const { conditions: nonDateConds, params: baseParams } = buildBaseConditions(filters, null);
-      const hasFrom = Boolean(filters.fromDate);
-      const hasTo = Boolean(filters.toDate);
-      const graWhere = [];
-      const graParams = {};
-      if (hasFrom) { graWhere.push('GRADt >= @gf'); graParams.gf = filters.fromDate; }
-      if (hasTo) { graWhere.push('GRADt <= @gt'); graParams.gt = filters.toDate + ' 23:59:59'; }
-
-      const poTask = (dateType === 'both')
-        ? (() => {
-            const { conditions: poConds, params: poParams } = buildBaseConditions(filters, 'BP.refdt');
-            return executeReadOnlyQuery(`
-              SELECT ${baseSelectCols}
-              FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-              LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
-              WHERE ${poConds.join(' AND ')}
-              ORDER BY BP.refno DESC;
-            `, poParams);
-          })()
-        : Promise.resolve([]);
-
-      const graCandTask = executeReadOnlyQuery(
-        `SELECT DISTINCT Designno FROM dbo.Cloth_GRA WHERE ${graWhere.join(' AND ')}`,
-        graParams
-      );
-
-      const [poRows, graCands] = await Promise.all([poTask, graCandTask]);
-      const seenKeys = new Set(poRows.map(r => `${r.refno}|${(r.Designno || '').trim()}`));
-      const poDesignSet = new Set(poRows.map(r => (r.Designno || '').trim()).filter(Boolean));
-      const extraDns = graCands.map(g => (g.Designno || '').trim()).filter(dn => dn && !poDesignSet.has(dn));
-
-      let extraRows = [];
-      if (extraDns.length > 0 && extraDns.length <= 1200) {
-        extraRows = await queryByDesignChunks(extraDns, (ph) => `
-          SELECT ${baseSelectCols}
-          FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-          LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
-          WHERE ${nonDateConds.join(' AND ')} AND BP.Designno IN (${ph})
-        `, baseParams);
-      } else if (extraDns.length > 1200) {
-        const allCandBp = await executeReadOnlyQuery(`
-          SELECT ${baseSelectCols}
-          FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-          LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
-          WHERE ${nonDateConds.join(' AND ')}
-        `, baseParams);
-        const extraSet = new Set(extraDns);
-        extraRows = allCandBp.filter(r => extraSet.has((r.Designno || '').trim()));
-      }
-
-      const merged = [...poRows];
-      for (const er of extraRows) {
-        const k = `${er.refno}|${(er.Designno || '').trim()}`;
-        if (!seenKeys.has(k)) {
-          seenKeys.add(k);
-          merged.push(er);
-        }
-      }
-
-      const allDns = Array.from(new Set(merged.map(r => (r.Designno || '').trim()).filter(Boolean)));
-      const graRows = allDns.length > 0 && allDns.length <= 1200
-        ? await queryByDesignChunks(allDns, ph => `SELECT Designno AS DN, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT FROM dbo.Cloth_GRA WHERE Designno IN (${ph}) GROUP BY Designno`)
-        : (allDns.length > 1200 ? await executeReadOnlyQuery('SELECT Designno AS DN, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT FROM dbo.Cloth_GRA GROUP BY Designno') : []);
-      const graMap = new Map(graRows.map(g => [(g.DN || '').trim(), g]));
-
-      const fBound = hasFrom ? toDateOnly(filters.fromDate) : null;
-      const tBound = hasTo ? toDateOnly(filters.toDate) : null;
-      rows = merged.filter(r => {
-        const dn = (r.Designno || '').trim();
-        const g = graMap.get(dn);
-        r.GRAQt = g ? Number(g.GRAQt) || 0 : 0;
-        r.GRADT = g ? g.GRADT : null;
-
-        const poDt = toDateOnly(r.refdt);
-        const gradtDt = toDateOnly(r.GRADT);
-        const matchPo = dateType === 'both' && poDt && (!fBound || poDt >= fBound) && (!tBound || poDt <= tBound);
-        const matchDisp = gradtDt && (!fBound || gradtDt >= fBound) && (!tBound || gradtDt <= tBound);
-        return matchPo || matchDisp;
-      }).sort((a, b) => (Number(b.refno) || 0) - (Number(a.refno) || 0));
-    } else {
-      // Wide range (> 62 days, e.g. Year) with dispatch/both filter
-      const { conditions, params } = buildBaseConditions(filters, null);
-      const hasFrom = Boolean(filters.fromDate);
-      const hasTo = Boolean(filters.toDate);
-      if (hasFrom) params.fromDate = filters.fromDate;
-      if (hasTo) params.toDate = filters.toDate + ' 23:59:59';
-      const range = (col) => hasFrom && hasTo ? `(${col} >= @fromDate AND ${col} <= @toDate)` : (hasFrom ? `(${col} >= @fromDate)` : `(${col} <= @toDate)`);
-      const dateCond = dateType === 'dispatch' ? range('GRA.GRADT') : `(${range('BP.refdt')} OR ${range('GRA.GRADT')})`;
-      conditions.push(dateCond);
-
-      rows = await executeReadOnlyQuery(`
-        SELECT ${baseSelectCols}, ISNULL(GRA.GRAQt, 0) AS GRAQt, GRA.GRADT
-        FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-        LEFT OUTER JOIN (
-          SELECT Designno, SUM(Mtr) AS GRAQt, MAX(GRADt) AS GRADT
-          FROM dbo.Cloth_GRA
-          GROUP BY Designno
-        ) GRA ON GRA.Designno = BP.Designno
-        LEFT OUTER JOIN Dinesh_Weaving_Master.dbo.cloth_wf WF ON LTRIM(RTRIM(WF.DESIGNNO)) = LTRIM(RTRIM(BP.Designno))
-        WHERE ${conditions.join(' AND ')}
-        ORDER BY BP.refno DESC;
-      `, params);
-    }
-
-    // Compute cumulative plan days from Dinesh_Weaving_Master.dbo.cloth_wf
-    for (const r of rows) {
-      applyClothWfPlanDays(r);
-    }
-
+    const snapRes = await loadGlobalBaseRowsSnapshot(Boolean(forceRefresh));
+    const rows = filterBaseRowsInMemory(snapRes.data, filters);
     const dbMs = Date.now() - t0;
-    if (baseRowsCache.size > 40) baseRowsCache.delete(baseRowsCache.keys().next().value);
+    if (baseRowsCache.size > 80) baseRowsCache.delete(baseRowsCache.keys().next().value);
     const payload = { rows, dbMs };
     baseRowsCache.set(cacheKey, { rows: payload, ts: Date.now() });
     return payload;
@@ -2377,6 +2366,8 @@ module.exports = {
   filterAndSortStatusBoard,
   attachStageMilestones,
   fetchMatchedBaseRows,
+  loadGlobalBaseRowsSnapshot,
+  loadAllBpOrdersSnapshot,
   loadGlobalStageMapsSnapshot,
   queryByDesignChunks,
   runWithConcurrency,

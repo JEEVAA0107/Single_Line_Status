@@ -97,6 +97,7 @@ async function loadGreighAggSnapshot(forceRefresh = false) {
 }
 const {
   fetchMatchedBaseRows,
+  loadAllBpOrdersSnapshot,
   queryByDesignChunks,
   runWithConcurrency,
   formatDate
@@ -244,17 +245,13 @@ async function fetchOrdersByGreighMovement(filters = {}) {
   }
   if (dns.length === 0) return [];
 
-  const bpRows = await queryByDesignChunks(dns, ph => `
-    SELECT
-      BP.refno, BP.refdt, BP.Prty_comp_dt AS Pcom_dt, BP.pnam, BP.Qlty, BP.Designno, BP.qty,
-      ISNULL(NULLIF(BP.Order_Mtr, 0), BP.qty) AS orderMtrs,
-      BP.Fabric_type, BP.Merchandiser,
-      LTRIM(RTRIM(ISNULL(BP.Order_by, ''))) AS orderTakenBy,
-      BP.Com
-    FROM Dinesh_Weaving_Master.dbo.BuyOrd_Posting BP
-    WHERE LTRIM(RTRIM(BP.Designno)) IN (${ph})
-    ORDER BY BP.refno DESC
-  `);
+  const bpSnap = (await loadAllBpOrdersSnapshot(false)).data;
+  const bpRows = [];
+  for (const d of dns) {
+    const arr = bpSnap.byDesign.get(d);
+    if (arr) bpRows.push(...arr);
+  }
+  bpRows.sort((a, b) => (Number(b.refno) || 0) - (Number(a.refno) || 0));
 
   const hasOrderFilter = Boolean(
     (filters.merchandiser && filters.merchandiser !== 'All') ||
@@ -750,8 +747,36 @@ async function getGreighSectionSummary({
   };
 }
 
-function filterAndSortGreighOrders(payload, { greighFilter = 'ALL', sortBy = 'activity_desc', limit = 300 } = {}) {
-  const all = payload?.orders || [];
+function orderMatchesMill(o, millName) {
+  const m = cleanStr(millName).toUpperCase();
+  if (!m || m === 'ALL') return true;
+  const hitList = (arr) => (arr || []).some(s => (s.parties || []).some(p => cleanStr(p.name).toUpperCase() === m));
+  return hitList(o.inwardSources) || hitList(o.outwardTargets);
+}
+
+async function getGreighMillOptions(forceRefresh = false) {
+  const snapRes = await loadGreighAggSnapshot(forceRefresh);
+  const snap = snapRes.data || {};
+  const set = new Set();
+  const addFromMap = (mp) => {
+    if (!mp) return;
+    for (const list of mp.values()) {
+      for (const r of list) {
+        const nm = cleanStr(r.partyName);
+        if (nm && nm !== '-' && nm !== '0') set.add(nm);
+      }
+    }
+  };
+  addFromMap(snap.inwMap);
+  addFromMap(snap.outMap);
+  addFromMap(snap.salesMap);
+  return { mills: Array.from(set).sort((a, b) => a.localeCompare(b)) };
+}
+
+function filterAndSortGreighOrders(payload, { greighFilter = 'ALL', millName = 'All', sortBy = 'activity_desc', limit = 300 } = {}) {
+  const allRaw = payload?.orders || [];
+  const hasMill = cleanStr(millName) && cleanStr(millName).toUpperCase() !== 'ALL';
+  const all = hasMill ? allRaw.filter(o => orderMatchesMill(o, millName)) : allRaw;
   const f = cleanStr(greighFilter).toUpperCase();
   let filtered;
 
@@ -1176,6 +1201,7 @@ async function getGreighClothTransfers({
   fromDate = '',
   toDate = '',
   designQuery = '',
+  partyName = '',
   subType = 'ALL',
   orderCategory = 'ALL',
   limit = 400
@@ -1212,6 +1238,11 @@ async function getGreighClothTransfers({
   if (st && st !== 'ALL') {
     params.dcType = st;
     conds.push("LTRIM(RTRIM(ISNULL(Dc_type, ''))) = @dcType");
+  }
+
+  if (partyName && partyName !== 'All' && partyName !== 'ALL') {
+    params.trfParty = cleanStr(partyName);
+    conds.push("LTRIM(RTRIM(ISNULL(Vendor_Name, ''))) = @trfParty");
   }
 
   const rows = await executeReadOnlyQuery(`
@@ -1573,6 +1604,7 @@ async function getDesignGreighDetail(designNoOrOrderNo) {
 
 module.exports = {
   getGreighSectionSummary,
+  getGreighMillOptions,
   loadGreighAggSnapshot,
   filterAndSortGreighOrders,
   getGreighClothRegisters,

@@ -9,6 +9,8 @@ const {
   getDashboardStages,
   getOrdersStatusBoard,
   filterAndSortStatusBoard,
+  loadGlobalBaseRowsSnapshot,
+  loadAllBpOrdersSnapshot,
   loadGlobalStageMapsSnapshot
 } = require('../services/otdService');
 const { getYarnDepartmentSummary, loadYarnAggSnapshot, filterAndSortYarnOrders, getStorePurchaseInwardDcs } = require('../services/yarnService');
@@ -32,6 +34,7 @@ const { getGreyStockReport } = require('../services/greyStockService');
 const { getDyedColorStock } = require('../services/dyedColorStockService');
 const { getOcrPnlReport } = require('../services/ocrPnlService');
 const { getProcessDesignStatus, getProcessPoLifecycle } = require('../services/processDesignStatusService');
+const { loadVendorInspectionSnapshot, getVendorInspectionReport } = require('../services/vendorInspectionService');
 
 const otdRoutes = require('./otdRoutes');
 const departmentRoutes = require('./departmentRoutes');
@@ -159,12 +162,21 @@ async function warmLandingCaches() {
     setImmediate(async () => {
       try {
         const jobs = [
+          () => loadGlobalBaseRowsSnapshot(false),
+          () => loadAllBpOrdersSnapshot(false),
           () => loadGlobalStageMapsSnapshot(false),
           () => loadYarnAggSnapshot(false),
           () => loadGreighAggSnapshot(false),
           () => loadFinishedInwardSnapshot(false),
           () => getProcessDesignStatus({ limit: 100, page: 1 }),
           () => getProcessPoLifecycle({ limit: 100, page: 1 }),
+          () => loadVendorInspectionSnapshot(false).then(() => {
+            const p = { viewMode: 'grouped', group: 'ALL', machineType: 'ALL', stationGroup: 'ALL', checkerScope: 'ALL', statusFilter: 'ALL', division: 'ALL', yearId: 'ALL', inwType: 'ALL', vendor: 'ALL', checker: 'ALL', defect: 'ALL', buyer: 'ALL', merchandiser: 'ALL', dateBasis: 'chk', preset: 'today', fromDate: '', toDate: '', fromTime: '', toTime: '', chkHour: '', search: '', sortBy: 'chk_desc', page: 1, limit: 150, exportCsv: false, forceRefresh: false };
+            const k = `vendorInsp:rep:v3:${JSON.stringify(p)}`;
+            return fetchWithDedupe(k, 60 * 1000, 10 * 60 * 1000, () => getVendorInspectionReport(p), false).then(r => {
+              getOrBuildResponsePayload(`resp:${k}`, r.timestamp, () => ({ success: true, cached: true, ...r.data }));
+            });
+          }),
           () => fetchWithDedupe(
             `yarn:${buildDashboardKey(monthParams)}:orders`,
             DATA_FRESH_MS,
@@ -184,8 +196,8 @@ async function warmLandingCaches() {
             () => getGreighSectionSummary({ filters: monthParams, dateScope: 'movement', forceRefresh: false }),
             true
           ).then(r => {
-            const viewOpts = { greighFilter: 'ALL', sortBy: 'activity_desc', limit: 300 };
-            getOrBuildResponsePayload(`resp:greigh:${buildDashboardKey(monthParams)}:movement:ALL:activity_desc:300`, r.timestamp, () => ({
+            const viewOpts = { greighFilter: 'ALL', millName: 'All', sortBy: 'activity_desc', limit: 300 };
+            getOrBuildResponsePayload(`resp:greigh:${buildDashboardKey(monthParams)}:movement:ALL:All:activity_desc:300`, r.timestamp, () => ({
               success: true, cached: true, dateScope: 'movement', ...filterAndSortGreighOrders(r.data, viewOpts)
             }));
           }),

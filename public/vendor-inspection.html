@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloth Inspection Report | Dinesh Exports Pvt Ltd</title>
+  <link rel="icon" type="image/png" href="/images/logo.png">
+  <link rel="stylesheet" href="/css/tailwind.min.css?v=1.0">
+  <link rel="stylesheet" href="/css/style.css?v=3.14">
+  <style>
+    .vi-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      transition: box-shadow .16s ease, border-color .16s ease;
+    }
+    .vi-card:hover { border-color: #cbd5e1; }
+
+    /* Hero Daily & Time Bar */
+    .vi-hero {
+      background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vi-hero-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .vi-preset-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .vi-preset-btn {
+      border: 0;
+      background: transparent;
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all .14s ease;
+    }
+    .vi-preset-btn:hover { background: #e2e8f0; color: #0f172a; }
+    .vi-preset-btn.is-active {
+      background: #0f766e;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
+    }
+    .vi-time-chip {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .vi-time-chip:hover { border-color: #0284c7; color: #0369a1; }
+    .vi-time-chip.is-active { background: #0284c7; color: #fff; border-color: #0284c7; }
+    .vi-date-input {
+      height: 31px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: #0f172a;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 0 7px;
+      outline: none;
+    }
+    .vi-date-input:focus { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14); }
+    .vi-period-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      color: #0f766e;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* Buttons */
+    .vi-btn-xlsx {
+      height: 34px; padding: 0 13px; border-radius: 10px;
+      background: linear-gradient(135deg, #047857 0%, #059669 100%);
+      color: #fff; font-size: 11.5px; font-weight: 800; border: 0; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+    }
+    .vi-btn-xlsx:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(5, 150, 105, 0.34); }
+    .vi-btn-xlsx:disabled { opacity: .65; cursor: wait; }
+    .vi-btn-csv {
+      height: 30px; padding: 0 10px; border-radius: 8px;
+      background: #fff; border: 1px solid #cbd5e1; color: #334155;
+      font-size: 11px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    .vi-btn-csv:hover { background: #f8fafc; border-color: #94a3b8; }
+    .vi-btn-ref {
+      height: 30px; padding: 0 10px; border-radius: 8px;
+      background: #0f172a; color: #fff; font-size: 11px; font-weight: 700;
+      border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    .vi-btn-ref:hover { background: #1e293b; }
+
+    /* 3 Group Cards: Grey / Unwash / Finished */
+    .vi-group-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 959px) { .vi-group-grid { grid-template-columns: 1fr; } }
+    .vi-gcard {
+      text-align: left; width: 100%; background: #fff;
+      border: 2px solid #e2e8f0; border-radius: 13px; padding: 11px 14px;
+      cursor: pointer; transition: all .15s ease;
+    }
+    .vi-gcard:hover { transform: translateY(-1px); box-shadow: 0 5px 15px rgba(15, 23, 42, 0.06); }
+    .vi-gcard-grey   { border-left: 5px solid #475569; }
+    .vi-gcard-unwash { border-left: 5px solid #d97706; }
+    .vi-gcard-fin    { border-left: 5px solid #059669; }
+    .vi-gcard-grey.is-active   { border-color: #334155; background: #f8fafc; box-shadow: 0 5px 18px rgba(51, 65, 85, 0.14); }
+    .vi-gcard-unwash.is-active { border-color: #d97706; background: #fffbeb; box-shadow: 0 5px 18px rgba(217, 119, 6, 0.16); }
+    .vi-gcard-fin.is-active    { border-color: #059669; background: #ecfdf5; box-shadow: 0 5px 18px rgba(5, 150, 105, 0.16); }
+    .vi-gcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .vi-gcard-title { font-size: 12.5px; font-weight: 900; letter-spacing: .03em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 7px; }
+    .vi-gcard-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+    .vi-gcard-main { font-size: 22px; font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums; margin-top: 4px; line-height: 1.15; }
+    .vi-gcard-split { font-size: 10.5px; font-weight: 700; color: #475569; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .vi-gcard-stats {
+      margin-top: 7px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px; padding-top: 7px; border-top: 1px dashed #e2e8f0;
+    }
+    .vi-gstat-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #64748b; }
+    .vi-gstat-val { font-size: 11.5px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+
+    /* Table vs Roll Machine Split Strip */
+    .vi-mach-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 959px) { .vi-mach-grid { grid-template-columns: 1fr; } }
+    .vi-mcard {
+      text-align: left; width: 100%; background: #fff;
+      border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 9px 13px;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      transition: all .14s ease;
+    }
+    .vi-mcard:hover { border-color: #94a3b8; }
+    .vi-mcard-tbl.is-active { border-color: #0284c7; background: #f0f9ff; box-shadow: 0 3px 12px rgba(2, 132, 199, 0.14); }
+    .vi-mcard-rol.is-active { border-color: #7c3aed; background: #f5f3ff; box-shadow: 0 3px 12px rgba(124, 58, 237, 0.14); }
+    .vi-mcard-una.is-active { border-color: #64748b; background: #f8fafc; box-shadow: 0 3px 12px rgba(100, 116, 139, 0.14); }
+    .vi-mcard-lbl { font-size: 10.5px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 6px; }
+    .vi-mcard-val { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; color: #0f172a; line-height: 1.15; }
+    .vi-mcard-sub { font-size: 10.5px; font-weight: 600; color: #64748b; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    /* Compact 5-KPI Strip */
+    .vi-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 1199px) { .vi-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 639px)  { .vi-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .vi-kpi-top-sky   { border-top: 3px solid #0284c7; }
+    .vi-kpi-top-green { border-top: 3px solid #059669; }
+    .vi-kpi-top-rose  { border-top: 3px solid #e11d48; }
+    .vi-kpi-top-slate { border-top: 3px solid #475569; }
+    .vi-kpi-top-amber { border-top: 3px solid #d97706; }
+    .vi-kpi-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+    .vi-kpi-val { font-size: 17.5px; font-weight: 900; line-height: 1.2; margin-top: 2px; font-variant-numeric: tabular-nums; color: #0f172a; }
+    .vi-kpi-sub { font-size: 10px; font-weight: 600; color: #64748b; margin-top: 2px; }
+
+    /* Collapsible Filters */
+    .vi-filters-grid {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px;
+      align-items: end; padding-top: 10px; border-top: 1px dashed #e2e8f0; margin-top: 8px;
+    }
+    @media (max-width: 1199px) { .vi-filters-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 639px)  { .vi-filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .vi-field label { display: block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #64748b; margin-bottom: 3px; }
+    .vi-select {
+      width: 100%; height: 31px; border: 1px solid #cbd5e1; border-radius: 8px;
+      background: #f8fafc; color: #0f172a; font-size: 11.5px; font-weight: 600; padding: 0 8px; outline: none;
+    }
+    .vi-select:focus { background: #fff; border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14); }
+    .vi-toggle-btn {
+      height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1;
+      background: #fff; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    .vi-toggle-btn:hover { background: #f8fafc; border-color: #0f766e; color: #0f766e; }
+    .vi-toggle-btn.has-active { border-color: #0f766e; background: #f0fdfa; color: #0f766e; }
+
+    /* Tabs & Pills */
+    .vi-tabs {
+      display: inline-flex; align-items: center; background: #f0fdfa;
+      border: 1px solid #99f6e4; border-radius: 9px; padding: 2px; gap: 2px;
+      overflow-x: auto; max-width: 100%;
+    }
+    .vi-tab {
+      border: 0; background: transparent; color: #115e59;
+      font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px;
+      cursor: pointer; white-space: nowrap; transition: background .12s ease, color .12s ease;
+    }
+    .vi-tab:hover { background: #ccfbf1; }
+    .vi-tab.is-active { background: #0f766e; color: #fff; }
+    .vi-pills { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .vi-pill {
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+      cursor: pointer; white-space: nowrap; transition: all .12s ease;
+    }
+    .vi-pill:hover { border-color: #0f766e; color: #0f766e; }
+    .vi-pill.is-active { background: #0f766e; color: #fff; border-color: #0f766e; }
+    .vi-pill-rose.is-active  { background: #be123c; border-color: #be123c; }
+    .vi-pill-amber.is-active { background: #b45309; border-color: #b45309; }
+    .vi-pill-green.is-active { background: #047857; border-color: #047857; }
+    .vi-pill-sky.is-active   { background: #0284c7; border-color: #0284c7; }
+    .vi-pill-violet.is-active{ background: #7c3aed; border-color: #7c3aed; }
+
+    /* Grouped Sections */
+    .vi-sec-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; }
+    .vi-sec-hdr {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 9px 14px; color: #fff; cursor: pointer; user-select: none;
+    }
+    .vi-sec-grey   { background: linear-gradient(90deg, #334155 0%, #475569 100%); }
+    .vi-sec-unwash { background: linear-gradient(90deg, #b45309 0%, #d97706 100%); }
+    .vi-sec-fin    { background: linear-gradient(90deg, #047857 0%, #059669 100%); }
+    .vi-sec-tbl    { background: linear-gradient(90deg, #0369a1 0%, #0284c7 100%); }
+    .vi-sec-rol    { background: linear-gradient(90deg, #6d28d9 0%, #7c3aed 100%); }
+    .vi-sec-title  { font-size: 12.5px; font-weight: 900; letter-spacing: .03em; display: inline-flex; align-items: center; gap: 7px; }
+    .vi-sec-chips  { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; }
+    .vi-sec-chip   { background: rgba(255, 255, 255, 0.17); padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Tables */
+    .vi-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .vi-table thead th {
+      background: #f8fafc; color: #475569; font-size: 10px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: .04em; padding: 8px 8px;
+      border-bottom: 1px solid #e2e8f0; white-space: nowrap; position: sticky; top: 0; z-index: 2;
+    }
+    .vi-table tbody td { padding: 7px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    .vi-table tbody tr:hover { background: #f0fdfa; }
+    .vi-table tbody tr.is-hr-selected { background: #e0f2fe !important; }
+    .vi-table tfoot td {
+      padding: 8px 8px; background: #eef2ff; font-weight: 900;
+      border-top: 2px solid #6366f1; color: #1e293b; white-space: nowrap;
+    }
+    .vi-trunc { display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vi-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .vi-center { text-align: center; white-space: nowrap; }
+
+    /* Badges */
+    .vi-badge { display: inline-flex; align-items: center; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .vi-b-ok     { background: #dcfce7; color: #166534; }
+    .vi-b-part   { background: #fef3c7; color: #92400e; }
+    .vi-b-pend   { background: #ffe4e6; color: #9f1239; }
+    .vi-b-info   { background: #e0f2fe; color: #075985; }
+    .vi-b-violet { background: #ede9fe; color: #5b21b6; }
+    .vi-b-slate  { background: #f1f5f9; color: #334155; }
+    .vi-b-div    { background: #e0e7ff; color: #3730a3; font-size: 9px; padding: 1px 5px; }
+    .vi-bg-grey   { background: #e2e8f0; color: #1e293b; }
+    .vi-bg-unwash { background: #fef3c7; color: #92400e; }
+    .vi-bg-fin    { background: #d1fae5; color: #065f46; }
+    .vi-bm-tbl    { background: #e0f2fe; color: #0369a1; }
+    .vi-bm-rol    { background: #ede9fe; color: #6d28d9; }
+    .vi-bm-una    { background: #f1f5f9; color: #475569; }
+    .vi-tag {
+      display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 700;
+      background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; margin: 1px 2px 1px 0; white-space: nowrap;
+    }
+    .vi-btn-link { border: 0; background: transparent; padding: 0; color: #0f766e; font-weight: 800; cursor: pointer; text-align: left; }
+    .vi-btn-link:hover { text-decoration: underline; }
+    .vi-btn-reset { height: 31px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer; width: 100%; }
+    .vi-btn-reset:hover { background: #f1f5f9; }
+    .vi-pg-btn { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .vi-pg-btn:hover:not(:disabled) { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
+    .vi-pg-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .vi-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 1100px) { .vi-two-col { grid-template-columns: 1fr; } }
+    .vi-charts { display: grid; grid-template-columns: 1fr 1.25fr; gap: 10px; }
+    @media (max-width: 1023px) { .vi-charts { grid-template-columns: 1fr; } }
+    .vi-chart-box { position: relative; height: 240px; width: 100%; }
+
+    /* Modal */
+    .vi-modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(2px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .vi-modal-backdrop.hidden { display: none; }
+    .vi-modal {
+      width: 100%; max-width: 1280px; max-height: 90vh; background: #fff;
+      border-radius: 16px; border: 1px solid #e2e8f0;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .vi-modal-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 900px) { .vi-modal-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .vi-row-unchk { background: #fffbeb; }
+    .vi-row-bad { background: #fff1f2; }
+    .vi-row-split { background: #f8fafc; }
+
+    /* Matrix heat cells */
+    .vi-mx-hit { background: #e0f2fe; color: #0c4a6e; font-weight: 800; }
+    .vi-mx-hi  { background: #0284c7; color: #fff; font-weight: 900; }
+
+    /* Separate Page Switcher (All | Grey | Unwash | Finished) — matches Finished Cloth Inward/Outward style */
+    .vi-page-switcher {
+      display: inline-flex; align-items: center; gap: 3px;
+      background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 9px; padding: 2px;
+    }
+    .vi-pbtn {
+      border: 0; background: transparent; font-size: 11px; font-weight: 800;
+      padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 5px; transition: all .14s ease;
+    }
+    .vi-pbtn:hover { background: #fff; }
+    .vi-pbtn-cnt {
+      padding: 0 5px; border-radius: 5px; font-size: 9.5px; font-weight: 900;
+      background: rgba(255,255,255,0.9); color: #334155; font-variant-numeric: tabular-nums;
+    }
+    .vi-pbtn-all    { color: #0f766e; }
+    .vi-pbtn-grey   { color: #334155; }
+    .vi-pbtn-unwash { color: #92400e; }
+    .vi-pbtn-fin    { color: #065f46; }
+    .vi-pbtn-all.is-active    { background: #0f766e; color: #fff; box-shadow: 0 1px 4px rgba(15,118,110,.3); }
+    .vi-pbtn-grey.is-active   { background: #334155; color: #fff; box-shadow: 0 1px 4px rgba(51,65,85,.3); }
+    .vi-pbtn-unwash.is-active { background: #b45309; color: #fff; box-shadow: 0 1px 4px rgba(180,83,9,.3); }
+    .vi-pbtn-fin.is-active    { background: #047857; color: #fff; box-shadow: 0 1px 4px rgba(4,120,87,.3); }
+    .vi-pbtn.is-active .vi-pbtn-cnt { background: rgba(255,255,255,0.22); color: #fff; }
+
+    /* Station Groups Pill Bar (exact ref style: dark navy active pill + light slate pills + count badges) */
+    .vi-groups-bar {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 13px;
+      padding: 9px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    }
+    .vi-groups-lbl {
+      font-size: 10.5px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase;
+      color: #64748b; margin-right: 4px;
+    }
+    .vi-sg-pill {
+      border: 0; background: #f1f5f9; color: #1e293b;
+      font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 9px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      white-space: nowrap; transition: all .14s ease;
+    }
+    .vi-sg-pill:hover { background: #e2e8f0; color: #0f172a; }
+    .vi-sg-cnt {
+      padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 800;
+      background: #e2e8f0; color: #475569; font-variant-numeric: tabular-nums;
+    }
+    .vi-sg-pill.is-active { background: #0f172a; color: #fff; box-shadow: 0 2px 6px rgba(15,23,42,.22); }
+    .vi-sg-pill.is-active .vi-sg-cnt { background: rgba(255,255,255,0.22); color: #fff; }
+
+    /* Active Single-Page Banner (Grey / Unwash / Finished) */
+    .vi-page-banner {
+      border-radius: 13px; padding: 11px 16px; color: #fff;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .vi-pb-grey   { background: linear-gradient(90deg, #1e293b 0%, #475569 100%); }
+    .vi-pb-unwash { background: linear-gradient(90deg, #92400e 0%, #d97706 100%); }
+    .vi-pb-fin    { background: linear-gradient(90deg, #065f46 0%, #059669 100%); }
+    .vi-pb-title  { font-size: 15px; font-weight: 900; letter-spacing: .02em; }
+    .vi-pb-chips  { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .vi-pb-chip   { background: rgba(255,255,255,0.18); padding: 4px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* View Mode Pill Bar (matches ref teal segmented pill bar) */
+    .vi-viewbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .vi-view-pills {
+      display: inline-flex; flex-wrap: wrap; align-items: center;
+      background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 3px; gap: 3px;
+    }
+    .vi-vpill {
+      border: 0; background: transparent; color: #115e59;
+      font-size: 12px; font-weight: 800; padding: 6px 13px; border-radius: 9px;
+      cursor: pointer; white-space: nowrap; transition: all .14s ease;
+    }
+    .vi-vpill:hover { background: #ccfbf1; }
+    .vi-vpill.is-active { background: #0f766e; color: #fff; box-shadow: 0 2px 5px rgba(15,118,110,.25); }
+
+    /* Dual Scrollbars */
+    .vi-scroll-top { overflow-x: auto; overflow-y: hidden; height: 12px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+    .vi-scroll-top-inner { height: 1px; }
+    .vi-scroll-body { overflow-x: auto; }
+    .vi-hidden { display: none !important; }
+    .vi-empty { padding: 34px 20px; text-align: center; color: #64748b; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <div id="vi-loading-bar" class="fixed top-0 left-0 right-0 h-1 bg-teal-600 animate-pulse z-50 hidden"></div>
+
+  <!-- Unified Single-Line Header -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
+    <div class="w-full px-2.5 sm:px-3 lg:px-4 py-1.5 hdr-compact hdr-row-fixed">
+      <div class="hdr-left">
+        <a href="/" class="flex items-center gap-2 shrink-0" title="Dinesh Exports Pvt Ltd">
+          <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo" class="h-8 w-auto object-contain shrink-0">
+          <div class="leading-tight hidden sm:block">
+            <h1 class="text-sm font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports Pvt Ltd</h1>
+            <p class="text-[10px] font-bold text-slate-500 tracking-wide whitespace-nowrap">(The House Of Textiles)</p>
+          </div>
+        </a>
+        <nav data-dd-page-nav data-accent="teal"></nav>
+      </div>
+
+      <!-- Fixed Design / Search Slot -->
+      <div class="hdr-design-slot">
+        <form onsubmit="VendorInsp.onSearch(event)" class="hdr-design-form">
+          <div class="hdr-design-input-wrap">
+            <svg class="hdr-design-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+            </svg>
+            <input id="vi-search" type="text" placeholder="Design / Lot / Checker / Vendor..." class="hdr-design-input">
+          </div>
+          <button type="submit" class="hdr-design-btn">Search</button>
+          <button type="button" onclick="VendorInsp.clearSearch()" class="hdr-design-clear">Clear</button>
+        </form>
+      </div>
+
+      <!-- Separate Page Switcher (All | Grey | Unwash | Finished) — same spot as Inward / Outward / Transfers -->
+      <div class="hdr-tabs-slot">
+        <div class="vi-page-switcher" role="tablist" aria-label="Inspection Section">
+          <button type="button" class="vi-pbtn vi-pbtn-all is-active" data-vi-page="ALL" onclick="VendorInsp.switchPage('ALL')">
+            <span>All</span><span id="vi-pc-ALL" class="vi-pbtn-cnt">…</span>
+          </button>
+          <button type="button" class="vi-pbtn vi-pbtn-grey" data-vi-page="GREY" onclick="VendorInsp.switchPage('GREY')">
+            <span>Grey</span><span id="vi-pc-GREY" class="vi-pbtn-cnt">…</span>
+          </button>
+          <button type="button" class="vi-pbtn vi-pbtn-unwash" data-vi-page="UNWASH" onclick="VendorInsp.switchPage('UNWASH')">
+            <span>Unwash</span><span id="vi-pc-UNWASH" class="vi-pbtn-cnt">…</span>
+          </button>
+          <button type="button" class="vi-pbtn vi-pbtn-fin" data-vi-page="FINISHED" onclick="VendorInsp.switchPage('FINISHED')">
+            <span>Finished</span><span id="vi-pc-FINISHED" class="vi-pbtn-cnt">…</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hdr-right flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="VendorInsp.exportCsv()" class="vi-btn-csv">CSV</button>
+        <button type="button" onclick="VendorInsp.loadReport(1, true)" class="vi-btn-ref">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-2.5 sm:px-3 lg:px-4 py-3 flex-1 space-y-2.5">
+
+    <!-- 1. Hero Daily Bar: Date Presets + Time Window + Excel Export -->
+    <section class="vi-hero">
+      <div class="vi-hero-row">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="vi-preset-group" role="group" aria-label="Date Period">
+            <button type="button" class="vi-preset-btn is-active" data-vi-preset="today" onclick="VendorInsp.setPreset('today')">Today</button>
+            <button type="button" class="vi-preset-btn" data-vi-preset="yesterday" onclick="VendorInsp.setPreset('yesterday')">Yesterday</button>
+            <button type="button" class="vi-preset-btn" data-vi-preset="week" onclick="VendorInsp.setPreset('week')">7 Days</button>
+            <button type="button" class="vi-preset-btn" data-vi-preset="month" onclick="VendorInsp.setPreset('month')">This Month</button>
+            <button type="button" class="vi-preset-btn" data-vi-preset="year" onclick="VendorInsp.setPreset('year')">This Year</button>
+            <button type="button" class="vi-preset-btn" data-vi-preset="all" onclick="VendorInsp.setPreset('all')">All Dates</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="vi-from" type="date" class="vi-date-input" onchange="VendorInsp.onCustomDate()">
+            <span class="text-xs font-bold text-slate-400">to</span>
+            <input id="vi-to" type="date" class="vi-date-input" onchange="VendorInsp.onCustomDate()">
+          </div>
+          <span id="vi-period-badge" class="vi-period-badge">Loading today's report...</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="vi-perf-pill" class="text-[11px] font-bold text-slate-500 whitespace-nowrap"></span>
+          <button type="button" id="vi-btn-xlsx" onclick="VendorInsp.exportExcel()" class="vi-btn-xlsx" title="Download 7-sheet Excel daily report (Summary + Hourly + Checker + Table & Roll MC + Grey + Unwash + Finished)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span>Download Excel Report</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Time-to-Time Filter Row -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10.5px] font-black uppercase tracking-wide text-slate-500 mr-1">Time Range:</span>
+          <input id="vi-from-time" type="time" class="vi-date-input" title="From Time (HH:MM)" onchange="VendorInsp.onTimeChange()">
+          <span class="text-xs font-bold text-slate-400">to</span>
+          <input id="vi-to-time" type="time" class="vi-date-input" title="To Time (HH:MM)" onchange="VendorInsp.onTimeChange()">
+          <button type="button" class="vi-time-chip is-active" data-vi-tchip="full" onclick="VendorInsp.setTimeWindow('','', 'full')">Full Day</button>
+          <button type="button" class="vi-time-chip" data-vi-tchip="morn" onclick="VendorInsp.setTimeWindow('09:00','13:00','morn')">9 AM – 1 PM</button>
+          <button type="button" class="vi-time-chip" data-vi-tchip="aft" onclick="VendorInsp.setTimeWindow('13:00','18:00','aft')">1 PM – 6 PM</button>
+          <button type="button" class="vi-time-chip" data-vi-tchip="night" onclick="VendorInsp.setTimeWindow('00:00','06:00','night')">Night (12–6 AM)</button>
+          <span id="vi-time-active" class="vi-badge vi-b-info vi-hidden"></span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <span class="text-[10.5px] font-black uppercase tracking-wide text-slate-500">Checker Type:</span>
+          <button type="button" class="vi-pill is-active" data-vi-cscope="ALL" onclick="VendorInsp.setCheckerScope('ALL')">All</button>
+          <button type="button" class="vi-pill vi-pill-sky" data-vi-cscope="INHOUSE" onclick="VendorInsp.setCheckerScope('INHOUSE')">In-House</button>
+          <button type="button" class="vi-pill vi-pill-violet" data-vi-cscope="DIRECT" onclick="VendorInsp.setCheckerScope('DIRECT')">Direct Checking</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2A. Separate Page Banner (shown on Grey / Unwash / Finished pages) -->
+    <section id="vi-page-banner" class="vi-page-banner vi-pb-grey vi-hidden"></section>
+
+    <!-- 2B. Three Clickable Group Cards (shown on All Overview page) -->
+    <section id="vi-all-group-cards" class="vi-group-grid" aria-label="Inspection Groups">
+      <button type="button" id="vi-gcard-GREY" class="vi-gcard vi-gcard-grey" onclick="VendorInsp.toggleGroup('GREY')">
+        <div class="vi-gcard-top">
+          <span class="vi-gcard-title" style="color:#334155"><span class="vi-gcard-dot" style="background:#475569"></span> Grey</span>
+          <span id="gc-grey-lots" class="vi-badge vi-bg-grey">0 lots</span>
+        </div>
+        <div id="gc-grey-chk" class="vi-gcard-main">—</div>
+        <div id="gc-grey-split" class="vi-gcard-split">Table: — • Roll MC: —</div>
+        <div class="vi-gcard-stats">
+          <div><div class="vi-gstat-lbl">OK Mtr</div><div id="gc-grey-ok" class="vi-gstat-val" style="color:#047857">—</div></div>
+          <div><div class="vi-gstat-lbl">Pass %</div><div id="gc-grey-pass" class="vi-gstat-val">—</div></div>
+          <div><div class="vi-gstat-lbl">Rtn + Bit</div><div id="gc-grey-rej" class="vi-gstat-val" style="color:#be123c">—</div></div>
+          <div><div class="vi-gstat-lbl">Lot Bal</div><div id="gc-grey-bal" class="vi-gstat-val" style="color:#b45309">—</div></div>
+        </div>
+      </button>
+
+      <button type="button" id="vi-gcard-UNWASH" class="vi-gcard vi-gcard-unwash" onclick="VendorInsp.toggleGroup('UNWASH')">
+        <div class="vi-gcard-top">
+          <span class="vi-gcard-title" style="color:#92400e"><span class="vi-gcard-dot" style="background:#d97706"></span> Unwash</span>
+          <span id="gc-unwash-lots" class="vi-badge vi-bg-unwash">0 lots</span>
+        </div>
+        <div id="gc-unwash-chk" class="vi-gcard-main">—</div>
+        <div id="gc-unwash-split" class="vi-gcard-split">Table: — • Roll MC: —</div>
+        <div class="vi-gcard-stats">
+          <div><div class="vi-gstat-lbl">OK Mtr</div><div id="gc-unwash-ok" class="vi-gstat-val" style="color:#047857">—</div></div>
+          <div><div class="vi-gstat-lbl">Pass %</div><div id="gc-unwash-pass" class="vi-gstat-val">—</div></div>
+          <div><div class="vi-gstat-lbl">Rtn + Bit</div><div id="gc-unwash-rej" class="vi-gstat-val" style="color:#be123c">—</div></div>
+          <div><div class="vi-gstat-lbl">Lot Bal</div><div id="gc-unwash-bal" class="vi-gstat-val" style="color:#b45309">—</div></div>
+        </div>
+      </button>
+
+      <button type="button" id="vi-gcard-FINISHED" class="vi-gcard vi-gcard-fin" onclick="VendorInsp.toggleGroup('FINISHED')">
+        <div class="vi-gcard-top">
+          <span class="vi-gcard-title" style="color:#065f46"><span class="vi-gcard-dot" style="background:#059669"></span> Finished</span>
+          <span id="gc-fin-lots" class="vi-badge vi-bg-fin">0 lots</span>
+        </div>
+        <div id="gc-fin-chk" class="vi-gcard-main">—</div>
+        <div id="gc-fin-split" class="vi-gcard-split">Table: — • Roll MC: —</div>
+        <div class="vi-gcard-stats">
+          <div><div class="vi-gstat-lbl">OK Mtr</div><div id="gc-fin-ok" class="vi-gstat-val" style="color:#047857">—</div></div>
+          <div><div class="vi-gstat-lbl">Pass %</div><div id="gc-fin-pass" class="vi-gstat-val">—</div></div>
+          <div><div class="vi-gstat-lbl">Rtn + Bit</div><div id="gc-fin-rej" class="vi-gstat-val" style="color:#be123c">—</div></div>
+          <div><div class="vi-gstat-lbl">Lot Bal</div><div id="gc-fin-bal" class="vi-gstat-val" style="color:#b45309">—</div></div>
+        </div>
+      </button>
+    </section>
+
+    <!-- 3. Station Groups Pill Bar (Ref Screenshot 1 style: All Stations / FFI Roll MC / FFI Tables / Y/D-W / Y/D-UW / GR / Floor Tables) -->
+    <section id="vi-station-groups-bar" class="vi-groups-bar" aria-label="Station Groups">
+      <span class="vi-groups-lbl">GROUPS:</span>
+      <span class="text-xs text-slate-400 font-semibold">Loading stations...</span>
+    </section>
+
+    <!-- 4. Table vs Roll Machine vs Not Assigned Split Cards (Clickable!) -->
+    <section class="vi-mach-grid" aria-label="Table vs Roll Machine Split">
+      <button type="button" id="vi-mcard-TABLE" class="vi-mcard vi-mcard-tbl" onclick="VendorInsp.toggleMachine('TABLE')">
+        <div>
+          <div class="vi-mcard-lbl" style="color:#0369a1"><span class="vi-gcard-dot" style="background:#0284c7"></span> Table Checking</div>
+          <div id="mc-tbl-val" class="vi-mcard-val">—</div>
+          <div id="mc-tbl-sub" class="vi-mcard-sub">—</div>
+        </div>
+        <div class="text-right">
+          <div id="mc-tbl-pct" class="vi-badge vi-bm-tbl">0%</div>
+          <div id="mc-tbl-meta" class="vi-mcard-sub">—</div>
+        </div>
+      </button>
+
+      <button type="button" id="vi-mcard-ROLL" class="vi-mcard vi-mcard-rol" onclick="VendorInsp.toggleMachine('ROLL')">
+        <div>
+          <div class="vi-mcard-lbl" style="color:#6d28d9"><span class="vi-gcard-dot" style="background:#7c3aed"></span> Roll Machine</div>
+          <div id="mc-rol-val" class="vi-mcard-val">—</div>
+          <div id="mc-rol-sub" class="vi-mcard-sub">—</div>
+        </div>
+        <div class="text-right">
+          <div id="mc-rol-pct" class="vi-badge vi-bm-rol">0%</div>
+          <div id="mc-rol-meta" class="vi-mcard-sub">—</div>
+        </div>
+      </button>
+
+      <button type="button" id="vi-mcard-UNASSIGNED" class="vi-mcard vi-mcard-una" onclick="VendorInsp.toggleMachine('UNASSIGNED')">
+        <div>
+          <div class="vi-mcard-lbl" style="color:#475569"><span class="vi-gcard-dot" style="background:#64748b"></span> Not Assigned</div>
+          <div id="mc-una-val" class="vi-mcard-val">—</div>
+          <div id="mc-una-sub" class="vi-mcard-sub">—</div>
+        </div>
+        <div class="text-right">
+          <div id="mc-una-pct" class="vi-badge vi-bm-una">0%</div>
+          <div id="mc-una-meta" class="vi-mcard-sub">—</div>
+        </div>
+      </button>
+    </section>
+
+    <!-- 4. Compact 5-KPI Strip -->
+    <section class="vi-kpi-grid">
+      <div class="vi-card vi-kpi-top-sky">
+        <div class="vi-kpi-lbl">Total Checked</div>
+        <div id="kpi-vi-chk" class="vi-kpi-val">—</div>
+        <div id="kpi-vi-chk-sub" class="vi-kpi-sub">—</div>
+      </div>
+      <div class="vi-card vi-kpi-top-green">
+        <div class="vi-kpi-lbl">OK / Passed</div>
+        <div id="kpi-vi-ok" class="vi-kpi-val" style="color:#047857">—</div>
+        <div id="kpi-vi-ok-sub" class="vi-kpi-sub">—</div>
+      </div>
+      <div class="vi-card vi-kpi-top-rose">
+        <div class="vi-kpi-lbl">Return + Bit</div>
+        <div id="kpi-vi-rej" class="vi-kpi-val" style="color:#be123c">—</div>
+        <div id="kpi-vi-rej-sub" class="vi-kpi-sub">—</div>
+      </div>
+      <div class="vi-card vi-kpi-top-slate">
+        <div class="vi-kpi-lbl">Shortage / Excess</div>
+        <div id="kpi-vi-sh" class="vi-kpi-val">—</div>
+        <div id="kpi-vi-sh-sub" class="vi-kpi-sub">—</div>
+      </div>
+      <div class="vi-card vi-kpi-top-amber">
+        <div class="vi-kpi-lbl">Lot Pending Bal</div>
+        <div id="kpi-vi-unchk" class="vi-kpi-val" style="color:#b45309">—</div>
+        <div id="kpi-vi-unchk-sub" class="vi-kpi-sub">—</div>
+      </div>
+    </section>
+
+    <!-- 5. Status Pills + Toggles + Collapsible Advanced Filters -->
+    <section class="vi-card">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="vi-status-pills" class="vi-pills"></div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="vi-btn-clear-focus" class="vi-toggle-btn vi-hidden" onclick="VendorInsp.clearQuickSplits()">Reset Splits</button>
+          <button type="button" id="vi-btn-charts" class="vi-toggle-btn" onclick="VendorInsp.toggleCharts()">Charts</button>
+          <button type="button" id="vi-btn-more-filters" class="vi-toggle-btn" onclick="VendorInsp.toggleFilters()">
+            <span>More Filters</span>
+            <span id="vi-filter-count" class="vi-badge vi-b-info vi-hidden">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="vi-filters-drawer" class="vi-filters-grid vi-hidden">
+        <div class="vi-field">
+          <label for="vi-div">Division</label>
+          <select id="vi-div" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Divisions</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-year">Financial Year</label>
+          <select id="vi-year" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Years</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-inw-type">Inward Type</label>
+          <select id="vi-inw-type" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Types</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-vendor">Vendor / Mill</label>
+          <select id="vi-vendor" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Vendors</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-checker">Checker</label>
+          <select id="vi-checker" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Checkers</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-defect">Defect</label>
+          <select id="vi-defect" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Defects</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-buyer">Buyer</label>
+          <select id="vi-buyer" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Buyers</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-merch">Merchandiser</label>
+          <select id="vi-merch" class="vi-select" onchange="VendorInsp.onFilterChange()"><option value="ALL">All Merchandisers</option></select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-sort">Sort By</label>
+          <select id="vi-sort" class="vi-select" onchange="VendorInsp.onFilterChange()">
+            <option value="chk_desc">Highest Checked Mtr</option>
+            <option value="date_desc">Latest Date</option>
+            <option value="ok_desc">Highest OK Mtr</option>
+            <option value="rtn_desc">Highest Return + Bit</option>
+            <option value="rej_pct_desc">Highest Rejection %</option>
+            <option value="unchk_desc">Highest Lot Pending</option>
+            <option value="vendor_asc">Vendor / Name A → Z</option>
+            <option value="design_asc">Design No A → Z</option>
+          </select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-limit">Rows / View</label>
+          <select id="vi-limit" class="vi-select" onchange="VendorInsp.onFilterChange()">
+            <option value="50">50 rows</option>
+            <option value="100">100 rows</option>
+            <option value="150" selected>150 rows</option>
+            <option value="250">250 rows</option>
+            <option value="500">500 rows</option>
+          </select>
+        </div>
+        <div class="vi-field">
+          <label for="vi-date-basis">Date Basis</label>
+          <select id="vi-date-basis" class="vi-select" onchange="VendorInsp.onFilterChange()">
+            <option value="chk">Checked Date</option>
+            <option value="inw">Inward Date</option>
+          </select>
+        </div>
+        <div class="vi-field">
+          <label>&nbsp;</label>
+          <button type="button" onclick="VendorInsp.resetFilters()" class="vi-btn-reset">Reset All Filters</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5B. Clean View Mode Pill Bar (Ref Screenshot 2 teal style) -->
+    <section class="vi-viewbar">
+      <div class="vi-view-pills" role="tablist" aria-label="Report Views">
+        <button type="button" id="vi-vpill-grouped" class="vi-vpill is-active" data-vi-tab="grouped" onclick="VendorInsp.setViewMode('grouped')">Grouped</button>
+        <button type="button" class="vi-vpill" data-vi-tab="hourly" onclick="VendorInsp.setViewMode('hourly')">Hourly</button>
+        <button type="button" class="vi-vpill" data-vi-tab="checker" onclick="VendorInsp.setViewMode('checker')">Checkers</button>
+        <button type="button" class="vi-vpill" data-vi-tab="machines" onclick="VendorInsp.setViewMode('machines')">Machines</button>
+        <button type="button" class="vi-vpill" data-vi-tab="lots" onclick="VendorInsp.setViewMode('lots')">Lots</button>
+        <button type="button" class="vi-vpill" data-vi-tab="design" onclick="VendorInsp.setViewMode('design')">Designs</button>
+        <button type="button" class="vi-vpill" data-vi-tab="vendor" onclick="VendorInsp.setViewMode('vendor')">Vendors</button>
+        <button type="button" class="vi-vpill" data-vi-tab="defect" onclick="VendorInsp.setViewMode('defect')">Defects</button>
+      </div>
+      <span id="vi-view-hint" class="text-[11px] font-bold text-slate-500"></span>
+    </section>
+
+    <!-- 6. Collapsible Charts -->
+    <section id="vi-charts-panel" class="vi-charts vi-hidden">
+      <div class="vi-card">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-black uppercase tracking-wide text-slate-700">Group Output Split</h2>
+          <span class="text-[10px] font-bold text-slate-400">Click slice to filter</span>
+        </div>
+        <div class="vi-chart-box"><canvas id="vi-chart-groups"></canvas></div>
+      </div>
+      <div class="vi-card">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-black uppercase tracking-wide text-slate-700">Top Vendors / Mills</h2>
+          <span class="text-[10px] font-bold text-slate-400">Click bar to filter</span>
+        </div>
+        <div class="vi-chart-box"><canvas id="vi-chart-vendors"></canvas></div>
+      </div>
+    </section>
+
+    <!-- 7A. Grouped Daily View (Grey / Unwash / Finished) -->
+    <section id="vi-grouped-container" class="space-y-3"></section>
+
+    <!-- 7B. Hourly Output View (Table vs Roll MC + Clickable Hour Slots) -->
+    <section id="vi-hourly-container" class="space-y-3 vi-hidden"></section>
+
+    <!-- 7C. Machines Side-by-Side Split (Tables vs Roll Machines) -->
+    <section id="vi-machines-container" class="space-y-3 vi-hidden"></section>
+
+    <!-- 7D. Flat / Checkers / Lots / Designs / Vendors / Defects Table -->
+    <section id="vi-flat-container" class="vi-card vi-hidden" style="padding:0; overflow:hidden;">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 bg-slate-50/70">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="vi-table-title" class="text-xs font-black uppercase tracking-wide text-slate-800">Inspection Lots</span>
+          <span id="vi-table-meta" class="text-[11px] font-bold text-slate-500">—</span>
+          <div id="vi-checker-mode-wrap" class="vi-tabs vi-hidden" style="margin-left:6px">
+            <button type="button" class="vi-tab is-active" data-vi-cmode="summary" onclick="VendorInsp.setCheckerView('summary')">Summary</button>
+            <button type="button" class="vi-tab" data-vi-cmode="matrix" onclick="VendorInsp.setCheckerView('matrix')">Hour Matrix</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="vi-prev-btn" class="vi-pg-btn" onclick="VendorInsp.changePage(-1)">&lt; Prev</button>
+          <span id="vi-page-info" class="text-[11px] font-bold text-slate-600 px-1">Page 1 / 1</span>
+          <button type="button" id="vi-next-btn" class="vi-pg-btn" onclick="VendorInsp.changePage(1)">Next &gt;</button>
+        </div>
+      </div>
+
+      <div id="vi-flat-scroll-top" class="vi-scroll-top"><div id="vi-flat-scroll-top-inner" class="vi-scroll-top-inner"></div></div>
+      <div id="vi-flat-scroll-body" class="vi-scroll-body">
+        <table class="vi-table">
+          <thead id="vi-thead"></thead>
+          <tbody id="vi-tbody"></tbody>
+          <tfoot id="vi-tfoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-2 px-4 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+    <span class="font-bold text-slate-700">Dinesh Exports Pvt Ltd</span>
+    <span id="vi-footer-meta">Cloth Inspection Report • Strict Read-Only</span>
+  </footer>
+
+  <!-- Lot Roll-Level Modal -->
+  <div id="vi-modal" class="vi-modal-backdrop hidden" onclick="if (event.target === this) VendorInsp.closeModal()">
+    <div class="vi-modal">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="vi-m-group" class="vi-badge vi-bg-grey">Grey</span>
+            <h3 id="vi-m-title" class="text-sm font-black text-slate-900">Lot Details</h3>
+            <span id="vi-m-badge" class="vi-badge vi-b-info"></span>
+          </div>
+          <p id="vi-m-sub" class="text-xs font-semibold text-slate-600 mt-1">—</p>
+        </div>
+        <button type="button" onclick="VendorInsp.closeModal()" class="h-8 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-black hover:bg-slate-100 cursor-pointer">×</button>
+      </div>
+      <div class="px-4 py-2.5 border-b border-slate-200 bg-white space-y-2">
+        <div id="vi-m-kpis" class="vi-modal-kpis"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="vi-m-filters" class="vi-pills"></div>
+          <span id="vi-m-meta" class="text-[11px] font-bold text-slate-500">—</span>
+        </div>
+      </div>
+      <div id="vi-m-scroll-top" class="vi-scroll-top"><div id="vi-m-scroll-top-inner" class="vi-scroll-top-inner"></div></div>
+      <div id="vi-m-scroll-body" class="vi-scroll-body flex-1" style="max-height:56vh; overflow-y:auto;">
+        <table class="vi-table">
+          <thead>
+            <tr>
+              <th>Group</th><th>Type</th><th>Inw Date</th><th>Chk Date</th><th>Time</th>
+              <th>Roll / Pc #</th><th>Sub Pc #</th><th>Table / Machine</th>
+              <th class="vi-num">Roll Mtr</th><th class="vi-num">Chk Mtr</th><th class="vi-num">OK Mtr</th>
+              <th class="vi-num">Rtn Mtr</th><th class="vi-num">Bit Mtr</th><th class="vi-num">Sh / Ex</th>
+              <th>Checker</th><th>Defect</th><th class="vi-center">Status</th>
+            </tr>
+          </thead>
+          <tbody id="vi-m-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checker Hour-by-Hour Detail Modal -->
+  <div id="vi-cmodal" class="vi-modal-backdrop hidden" onclick="if (event.target === this) VendorInsp.closeCheckerModal()">
+    <div class="vi-modal">
+      <div class="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="vi-badge vi-b-violet">Checker Detail</span>
+            <h3 id="vi-cm-title" class="text-sm font-black text-slate-900">Checker</h3>
+            <span id="vi-cm-period" class="vi-badge vi-b-info"></span>
+          </div>
+          <p id="vi-cm-sub" class="text-xs font-semibold text-slate-600 mt-1">—</p>
+        </div>
+        <button type="button" onclick="VendorInsp.closeCheckerModal()" class="h-8 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 font-black hover:bg-slate-100 cursor-pointer">×</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3" style="max-height:78vh">
+        <div id="vi-cm-kpis" class="vi-modal-kpis"></div>
+        <div id="vi-cm-body" class="space-y-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/chart.umd.min.js" defer></script>
+  <script src="/js/components/header-nav.js?v=1.29" defer></script>
+  <script src="/js/vendor-inspection.js?v=1.3" defer></script>
+</body>
+</html>
