@@ -232,6 +232,7 @@ async function loadOcrDataset(forceRefresh = false) {
           Dcno AS dcNo,
           LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS dcNoFull,
           CONVERT(varchar(10), Dcdt, 120) AS trfDate,
+          LTRIM(RTRIM(ISNULL(Dc_type, ''))) AS dcType,
           LTRIM(RTRIM(ISNULL(Process_type, ''))) AS processType,
           LTRIM(RTRIM(inw_Designno)) AS fromDesign,
           LTRIM(RTRIM(DesignNo)) AS toDesign,
@@ -240,12 +241,14 @@ async function loadOcrDataset(forceRefresh = false) {
           COUNT(*) AS pcs,
           SUM(ISNULL(Mtr, 0)) AS mtr
         FROM Dinesh_Weaving_ERP.dbo.Cloth_Final_Dly
-        WHERE LTRIM(RTRIM(ISNULL(Dc_type, ''))) = 'LOT Transfer'
-          AND ISNULL(LTRIM(RTRIM(inw_Designno)), '') <> ''
-          AND ISNULL(LTRIM(RTRIM(DesignNo)), '') <> ''
+        WHERE LTRIM(RTRIM(ISNULL(Dc_type, ''))) IN ('LOT Transfer', 'Process Delivery')
+          AND ISNULL(LTRIM(RTRIM(inw_Designno)), '') NOT IN ('', '-', '0')
+          AND ISNULL(LTRIM(RTRIM(DesignNo)), '') NOT IN ('', '-', '0')
           AND LTRIM(RTRIM(inw_Designno)) <> LTRIM(RTRIM(DesignNo))
+          AND LTRIM(RTRIM(inw_Designno)) NOT LIKE '%/%'
         GROUP BY Dcno, LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), CONVERT(varchar(10), Dcdt, 120),
-                 LTRIM(RTRIM(ISNULL(Process_type, ''))), LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
+                 LTRIM(RTRIM(ISNULL(Dc_type, ''))), LTRIM(RTRIM(ISNULL(Process_type, ''))),
+                 LTRIM(RTRIM(inw_Designno)), LTRIM(RTRIM(DesignNo)),
                  LTRIM(RTRIM(ISNULL(Lotno, ''))), LTRIM(RTRIM(ISNULL(Vendor_Name, '')))
         ORDER BY trfDate ASC, dcNo ASC
       `),
@@ -471,7 +474,7 @@ async function loadOcrDataset(forceRefresh = false) {
       };
     };
 
-    // Finished Fabric LOT Transfers (Cloth_Final_Dly Dc_type = 'LOT Transfer'):
+    // Finished / Process Fabric Cross-Design Transfers (Cloth_Final_Dly Dc_type IN ('LOT Transfer', 'Process Delivery')):
     // Combine ALL source order processes (Prod: Yarn/Dye/Size/Wve/Pur/TrfIn/Oth - Ret/DN/TrfOut)
     // + Washing/Process into ONE fixed rate per meter (using actual pre-shrinkage billMtr).
     // Pass 1 splits direct washed orders; Pass 2 propagates chained orders (A -> B -> C) with
@@ -490,6 +493,7 @@ async function loadOcrDataset(forceRefresh = false) {
         dcNo: Number(t.dcNo) || 0,
         dcNoFull: cleanStr(t.dcNoFull) || String(t.dcNo),
         trfDate: t.trfDate || '',
+        dcType: cleanStr(t.dcType) || 'LOT Transfer',
         processType: cleanStr(t.processType) || '-',
         fromDesign,
         toDesign,
@@ -1563,38 +1567,44 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
       amt: round2(-t.totalAmt),
       linkDesign: t.toDesign
     })),
-    ...lotTransfersIn.map(t => ({
-      stype: 'LOT Transfer In',
-      sid: 6.5,
-      docDate: t.trfDate || '',
-      billDate: t.trfDate || '',
-      refNo: t.dcNo,
-      docNo: t.dcNoFull,
-      partyName: `From ${t.fromDesign}`,
-      info: `LOT Transfer • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
-      itemDesc: `Finished LOT Transfer • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
-      qty1: round2(t.pcs),
-      qty: round2(t.mtr),
-      rate: round2(t.rate),
-      amt: round2(t.totalAmt),
-      linkDesign: t.fromDesign
-    })),
-    ...lotTransfersOut.map(t => ({
-      stype: 'LOT Transfer Out',
-      sid: 7.6,
-      docDate: t.trfDate || '',
-      billDate: t.trfDate || '',
-      refNo: t.dcNo,
-      docNo: t.dcNoFull,
-      partyName: `To ${t.toDesign}`,
-      info: `LOT Transfer • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
-      itemDesc: `Finished LOT Transfer • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
-      qty1: round2(t.pcs),
-      qty: round2(t.mtr),
-      rate: round2(t.rate),
-      amt: round2(-t.totalAmt),
-      linkDesign: t.toDesign
-    }))
+    ...lotTransfersIn.map(t => {
+      const dtLbl = t.dcType || 'LOT Transfer';
+      return {
+        stype: dtLbl === 'Process Delivery' ? 'Process Transfer In' : 'LOT Transfer In',
+        sid: 6.5,
+        docDate: t.trfDate || '',
+        billDate: t.trfDate || '',
+        refNo: t.dcNo,
+        docNo: t.dcNoFull,
+        partyName: `From ${t.fromDesign}`,
+        info: `${dtLbl} • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
+        itemDesc: `Finished ${dtLbl} • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
+        qty1: round2(t.pcs),
+        qty: round2(t.mtr),
+        rate: round2(t.rate),
+        amt: round2(t.totalAmt),
+        linkDesign: t.fromDesign
+      };
+    }),
+    ...lotTransfersOut.map(t => {
+      const dtLbl = t.dcType || 'LOT Transfer';
+      return {
+        stype: dtLbl === 'Process Delivery' ? 'Process Transfer Out' : 'LOT Transfer Out',
+        sid: 7.6,
+        docDate: t.trfDate || '',
+        billDate: t.trfDate || '',
+        refNo: t.dcNo,
+        docNo: t.dcNoFull,
+        partyName: `To ${t.toDesign}`,
+        info: `${dtLbl} • Lot ${t.lotNo}${t.processType && t.processType !== '-' ? ` • ${t.processType}` : ''}`,
+        itemDesc: `Finished ${dtLbl} • Lot ${t.lotNo} (Prod ₹${t.prodRate || 0} + Wash ₹${t.washRate || 0}/m)`,
+        qty1: round2(t.pcs),
+        qty: round2(t.mtr),
+        rate: round2(t.rate),
+        amt: round2(-t.totalAmt),
+        linkDesign: t.toDesign
+      };
+    })
   ].sort((a, b) => (a.sid - b.sid) || (b.docDate || '').localeCompare(a.docDate || '') || (Number(b.refNo) - Number(a.refNo)));
 
   const mergedTypeMap = new Map();

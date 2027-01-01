@@ -1033,7 +1033,7 @@ const OcrPnl = {
         ['Weaving', s.vendorWeaveAmt, '#059669', ''],
         ['DL Bulk Dev', s.dlBulkAmt, '#10b981', ''],
         ['Washing / Process', s.washingAmt, '#ea580c', ''],
-        ['Finished LOT Transfer (All Cost)', lotWashInAmt, '#0d9488', lotInNote],
+        ['LOT / Process Transfer (All Cost)', lotWashInAmt, '#0d9488', lotInNote],
         ['Sales Other Charges (GRA)', salesChgAmt, '#0284c7', salesChgNote],
         ['Other Expenses', s.othAmt, '#64748b', exclOthNote]
       ] : [];
@@ -1043,7 +1043,7 @@ const OcrPnl = {
         const pDes = s.desMtr > 0 ? amt / s.desMtr : 0;
         const pOrd = s.orMtr > 0 ? amt / s.orMtr : 0;
         const isTrfHighlight = lbl === 'Cloth Transfer' && amt > 0;
-        const isLotHighlight = lbl === 'Finished LOT Transfer (All Cost)' && (amt > 0 || Boolean(subNote));
+        const isLotHighlight = lbl === 'LOT / Process Transfer (All Cost)' && (amt > 0 || Boolean(subNote));
         const isChgHighlight = lbl === 'Sales Other Charges (GRA)' && amt > 0;
         const isExclNote = lbl === 'Other Expenses' && Boolean(subNote);
         const rowBg = isTrfHighlight ? 'bg-fuchsia-50/60' : (isLotHighlight ? 'bg-teal-50' : (isChgHighlight ? 'bg-sky-50/60' : ''));
@@ -1081,7 +1081,7 @@ const OcrPnl = {
         const lotOutBreak = (s.lotOutProdRate > 0 || s.lotOutWashRate > 0)
           ? ` [Prod ${this.fmtRate(s.lotOutProdRate)} + Wash ${this.fmtRate(s.lotOutWashRate)}]`
           : '';
-        lessLabelParts.push(`LOT Transfer Out (${this.fmtM(s.lotTrfOutMtr)} @ ${this.fmtRate(s.lotWashOutRate)}/m${lotOutBreak} = ${this.fmtMoney(lotWashOutAmt, false)})`);
+        lessLabelParts.push(`LOT / Process Transfer Out (${this.fmtM(s.lotTrfOutMtr)} @ ${this.fmtRate(s.lotWashOutRate)}/m${lotOutBreak} = ${this.fmtMoney(lotWashOutAmt, false)})`);
       }
 
       const summaryHtml = s ? `

@@ -51,7 +51,7 @@
     '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
     '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.18'],
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.19'],
     '/design-process-status.html': ['/js/design-process-status.js?v=1.5'],
     '/vendor-inspection.html': ['/js/vendor-inspection.js?v=1.3']
   };
