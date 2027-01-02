@@ -594,13 +594,37 @@ const FinishedSection = {
 
   renderTable() {
     const tbody = document.getElementById('fin-tbody');
+    const tfoot = document.getElementById('fin-tfoot');
     const mob = document.getElementById('fin-mobile-cards');
 
     if (!this.rows || this.rows.length === 0) {
       const empty = 'No finished cloth inward records found for the selected filters.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.pcs += Number(r.pcs) || 0;
+        a.mtr += Number(r.mtr) || 0;
+        a.ok += Number(r.okMtr) || 0;
+        a.rtn += Number(r.rtnMtr) || 0;
+        a.bit += Number(r.bitMtr) || 0;
+        a.ord += Number(r.ordMtr) || 0;
+        if (Number(r.rate) > 0) a.amt += (Number(r.mtr) || 0) * (Number(r.rate) || 0);
+        return a;
+      }, { pcs: 0, mtr: 0, ok: 0, rtn: 0, bit: 0, ord: 0, amt: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="7" class="px-2 py-2 text-teal-950">PAGE TOTAL (${this.rows.length} rows)${this.filteredTotalMtr > s.mtr + 0.5 ? ` • Filtered: ${this.fmtM(this.filteredTotalMtr)} m` : ''}</td>
+        <td class="px-1 py-2 text-right tabular-nums">${this.fmtN(s.pcs)}</td>
+        <td class="px-1 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.mtr)} m</td>
+        <td class="px-1 py-2 text-[9px] tabular-nums leading-tight"><span class="text-emerald-800">OK ${this.fmtM(s.ok)}</span>${s.rtn > 0 ? ` · <span class="text-rose-700">R ${this.fmtM(s.rtn)}</span>` : ''}${s.bit > 0 ? ` · <span class="text-amber-800">B ${this.fmtM(s.bit)}</span>` : ''}</td>
+        <td class="px-1 py-2 text-right tabular-nums whitespace-nowrap">${s.ord > 0 ? this.fmtM(s.ord) : '—'}</td>
+        <td class="px-1 py-2 text-right tabular-nums text-sky-900 whitespace-nowrap">${s.amt > 0 ? `₹${Math.round(s.amt).toLocaleString('en-IN')}` : '—'}</td>
+        <td></td>
+      </tr>`;
     }
 
     if (tbody) {

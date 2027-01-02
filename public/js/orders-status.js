@@ -643,10 +643,23 @@ const StatusBoard = {
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="4" class="px-4">${emptyAction}</td></tr>`;
       }
+      const emptyTf = document.getElementById('status-board-tfoot');
+      if (emptyTf) emptyTf.innerHTML = '';
       if (cardsEl) {
         cardsEl.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4">${emptyAction}</div>`;
       }
       return;
+    }
+
+    const boardTf = document.getElementById('status-board-tfoot');
+    if (boardTf) {
+      const totOrdMtr = this.orders.reduce((s, o) => s + (Number(o.orderQty) || 0), 0);
+      const totDelMtr = this.orders.reduce((s, o) => s + (Number(o.deliveredQty) || 0), 0);
+      boardTf.innerHTML = `<tr>
+        <td class="px-3 py-2 whitespace-nowrap">TOTAL (${this.orders.length})</td>
+        <td class="px-2.5 py-2 tabular-nums">Order Qty: <span class="text-indigo-800">${totOrdMtr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} m</span> &nbsp;•&nbsp; Delivered: <span class="text-emerald-800">${totDelMtr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} m</span></td>
+        <td colspan="2"></td>
+      </tr>`;
     }
 
     const rowData = this.orders.map(o => {

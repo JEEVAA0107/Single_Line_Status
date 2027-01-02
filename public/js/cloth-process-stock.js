@@ -436,6 +436,7 @@ const ClothProcessStock = {
   renderTable() {
     const thead = document.getElementById('cps-thead');
     const tbody = document.getElementById('cps-tbody');
+    const tfoot = document.getElementById('cps-tfoot');
     const mobile = document.getElementById('cps-mobile-cards');
 
     if (this.viewMode === 'party') {
@@ -449,6 +450,33 @@ const ClothProcessStock = {
         <th class="px-2 py-2 text-right" style="width:14%">Pending Balance (m)</th>
         <th class="px-2 py-2 text-right" style="width:9%">Shin %</th>
       </tr>`;
+
+      if (tfoot) {
+        if (!this.rows.length) tfoot.innerHTML = '';
+        else {
+          const s = this.rows.reduce((a, r) => {
+            a.pos += Number(r.posCount) || 0;
+            a.cnt += Number(r.rowCount) || 0;
+            a.dely += Number(r.delyMtr) || 0;
+            a.rdly += Number(r.rdlyMtr) || 0;
+            a.inw += Number(r.inwMtr) || 0;
+            a.rinw += Number(r.rinwMtr) || 0;
+            a.bal += Number(r.balanceMtr > 0.5 ? r.balanceMtr : r.netMtr) || 0;
+            return a;
+          }, { pos: 0, cnt: 0, dely: 0, rdly: 0, inw: 0, rinw: 0, bal: 0 });
+          const shin = s.dely > 0.01 ? (((s.dely - s.inw - s.rinw) / s.dely) * 100) : 0;
+          tfoot.innerHTML = `<tr>
+            <td class="px-2.5 py-2">TOTAL (${this.rows.length} parties)</td>
+            <td class="px-2 py-2 text-right tabular-nums">${s.pos} / ${s.cnt}</td>
+            <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtNum(s.dely, 1)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.rdly, 1)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.inw, 1)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.rinw, 1)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums text-orange-950">${this.fmtNum(s.bal, 1)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums">${shin.toFixed(1)}%</td>
+          </tr>`;
+        }
+      }
 
       tbody.innerHTML = this.rows.map((r, i) => `
         <tr data-party-row="${i}" class="cursor-pointer hover:bg-orange-50/45" title="Click to view design-wise stock for ${this.esc(r.name)}">
@@ -504,8 +532,31 @@ const ClothProcessStock = {
 
     if (!this.rows.length) {
       tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">No Cloth Processing Stock rows match your filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs">No matching records.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.dely += Number(r.delyMtr) || 0;
+        a.rdly += Number(r.rdlyMtr) || 0;
+        a.inw += Number(r.inwMtr) || 0;
+        a.rinw += Number(r.rinwMtr) || 0;
+        a.bal += Number(r.balanceMtr) || 0;
+        return a;
+      }, { dely: 0, rdly: 0, inw: 0, rinw: 0, bal: 0 });
+      const shin = s.dely > 0.01 ? (((s.dely - s.inw - s.rinw) / s.dely) * 100) : 0;
+      tfoot.innerHTML = `<tr>
+        <td colspan="3" class="px-2 py-2">PAGE TOTAL (${this.rows.length} rows)</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-indigo-800 whitespace-nowrap">${this.fmtNum(s.dely, 1)} m</td>
+        <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtNum(s.rdly, 1)} m</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap">${this.fmtNum(s.inw, 1)} m</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-amber-800 whitespace-nowrap">${this.fmtNum(s.rinw, 1)} m</td>
+        <td class="px-2 py-2 text-right tabular-nums text-orange-950 whitespace-nowrap">${this.fmtNum(s.bal, 1)} m</td>
+        <td class="px-1.5 py-2 text-right tabular-nums">${shin.toFixed(1)}%</td>
+        <td></td>
+      </tr>`;
     }
 
     tbody.innerHTML = this.rows.map((r, i) => `

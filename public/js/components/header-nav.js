@@ -40,19 +40,19 @@
   };
 
   const PAGE_ASSETS = {
-    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.4'],
-    '/orders-status.html': ['/js/orders-status.js?v=3.3'],
-    '/yarn.html': ['/js/yarn.js?v=1.33'],
-    '/greigh.html': ['/js/greigh.js?v=1.14'],
-    '/dyeing.html': ['/js/dyeing.js?v=1.10'],
-    '/finished.html': ['/js/finished.js?v=1.14', '/js/finished-outward.js?v=1.2', '/js/finished-sales.js?v=1.1', '/js/finished-transfers.js?v=1.12'],
-    '/stock.html': ['/js/stock.js?v=1.6'],
-    '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.2'],
-    '/grey-stock.html': ['/js/grey-stock.js?v=1.3'],
-    '/final-stock.html': ['/js/grey-stock.js?v=1.3'],
-    '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.1'],
-    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.19'],
-    '/design-process-status.html': ['/js/design-process-status.js?v=1.5'],
+    '/': ['/js/charts.js?v=5.6', '/js/app.js?v=7.5'],
+    '/orders-status.html': ['/js/orders-status.js?v=3.4'],
+    '/yarn.html': ['/js/yarn.js?v=1.34'],
+    '/greigh.html': ['/js/greigh.js?v=1.15'],
+    '/dyeing.html': ['/js/dyeing.js?v=1.12', '/js/dyeing-speed.js?v=1.3'],
+    '/finished.html': ['/js/finished.js?v=1.15', '/js/finished-outward.js?v=1.3', '/js/finished-sales.js?v=1.2', '/js/finished-transfers.js?v=1.13'],
+    '/stock.html': ['/js/stock.js?v=1.7'],
+    '/cloth-process-stock.html': ['/js/cloth-process-stock.js?v=1.3'],
+    '/grey-stock.html': ['/js/grey-stock.js?v=1.4'],
+    '/final-stock.html': ['/js/grey-stock.js?v=1.4'],
+    '/dyed-color-stock.html': ['/js/dyed-color-stock.js?v=1.2'],
+    '/ocr-pnl.html': ['/js/ocr-pnl.js?v=1.20'],
+    '/design-process-status.html': ['/js/design-process-status.js?v=1.6'],
     '/vendor-inspection.html': ['/js/vendor-inspection.js?v=1.3']
   };
 
@@ -100,6 +100,9 @@
   }
 
   function closeAll(exceptEl = null) {
+    if (window.ExcelTableFilter && typeof window.ExcelTableFilter.close === 'function') {
+      window.ExcelTableFilter.close();
+    }
     document.querySelectorAll('.dd.is-open').forEach(el => {
       if (el !== exceptEl) {
         el.classList.remove('is-open');
@@ -486,7 +489,7 @@
         dd.classList.toggle('is-open', willOpen);
         return;
       }
-      if (!e.target.closest('.dd')) {
+      if (!e.target.closest('.dd') && !e.target.closest('.ef-pop') && !e.target.closest('.ef-btn')) {
         closeAll();
       }
     });
@@ -1101,6 +1104,175 @@
     }
   }
 
+  /* =====================================================================
+   * Auto Table Total Footer (for simple modal / sub-tables without tfoot)
+   * Strictly skips any table that already has a <tfoot> (manual or empty).
+   * Only sums clean single-value numeric Amount / Mtr / Kg / Pcs / Qty cols.
+   * ===================================================================== */
+  let atScanTimer = null;
+
+  function classifySumCol(headerText) {
+    const h = String(headerText || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!h) return null;
+    if (/rate|\/m|per\s*m|%|margin|share|date|time|ref|doc|bill\s*#|bill\s*no|dc\s*#|dc\s*no|inv\s*#|po\s*#|lot|bale\s*no|order\s*#|order\s*no|design|phone|mobile|age|days|width|reed|pick|pin|code|sno|sr\.?\s*no|status|type|party|mill|vendor|buyer|merch|user|remark|info|desc|fabric|color|shade|count|quality|process|year|table|machine|checker|stage|action|open|link|from|to\b/.test(h)) {
+      return null;
+    }
+    if (/₹|rs\.?|amt|amount|value|tax\s*val|spend|cost|sales|debit|credit|total\s*pay|nett|grs\s*amt|gross\s*amt|charge/.test(h)) {
+      return 'amt';
+    }
+    if (/\bmtr|\bmeter|ok\s*m|bit\s*m|rtn\s*m|sh\s*m|roll\s*m|uncheck|fold\s*m|chk\s*m|inw\s*m|out\s*m|dly\s*m|bal\s*m|trf\s*m|ord\s*m/.test(h)) {
+      return 'mtr';
+    }
+    if (/\bkg\b|weight|\bwt\b|taken|recd|consumed|issued|delivered|balance|return/.test(h)) {
+      return 'qty_unit';
+    }
+    if (/\bpcs\b|pieces|bales|\bqty\b|sets|beams/.test(h)) {
+      return 'qty';
+    }
+    return null;
+  }
+
+  function parseCleanNum(cell) {
+    if (!cell) return null;
+    // Skip multi-line stacked cells so we never concatenate two numbers
+    if (cell.querySelector('div, br')) return null;
+    const raw = (cell.textContent || '').trim();
+    if (!raw || raw === '-' || raw === '—' || raw === '–') return 0;
+    if (/[a-z]{4,}/i.test(raw.replace(/\b(?:mtr|mtrs|kg|kgs|pcs|inr|bal|ok)\b/gi, ''))) return null;
+    const cleaned = raw
+      .replace(/−/g, '-')
+      .replace(/[₹,\s]/g, '')
+      .replace(/(?:mtrs?|kgs?|pcs|m|p)$/i, '')
+      .replace(/^\+/, '');
+    if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function buildAutoFooterForTable(table) {
+    if (!table || table.hasAttribute('data-no-autototal')) return;
+    const existingFoot = table.querySelector(':scope > tfoot');
+    if (existingFoot && !existingFoot.hasAttribute('data-auto-total')) return;
+
+    const thead = table.querySelector(':scope > thead');
+    const tbody = table.querySelector(':scope > tbody');
+    if (!thead || !tbody) return;
+    const headerRow = thead.rows[thead.rows.length - 1];
+    if (!headerRow || headerRow.cells.length < 3) return;
+    const bodyRows = Array.from(tbody.rows).filter(r =>
+      !r.querySelector('td[colspan]') &&
+      r.cells.length === headerRow.cells.length &&
+      !r.hasAttribute('data-ef-hidden')
+    );
+    if (bodyRows.length < 2) {
+      if (existingFoot && existingFoot.hasAttribute('data-auto-total')) existingFoot.remove();
+      return;
+    }
+
+    const colCount = headerRow.cells.length;
+    const totalRows = tbody.rows.length;
+    const sig = `${bodyRows.length}/${totalRows}:${colCount}:${tbody.textContent.length}`;
+    if (existingFoot && existingFoot.dataset.autoSig === sig) return;
+
+    const colMeta = [];
+    let hasAny = false;
+    for (let c = 0; c < colCount; c++) {
+      const thText = headerRow.cells[c].textContent || '';
+      const kind = classifySumCol(thText);
+      if (!kind) { colMeta.push(null); continue; }
+      let sum = 0;
+      let validCount = 0;
+      let nonZero = 0;
+      let ok = true;
+      for (let r = 0; r < bodyRows.length; r++) {
+        const val = parseCleanNum(bodyRows[r].cells[c]);
+        if (val === null) { ok = false; break; }
+        sum += val;
+        validCount++;
+        if (Math.abs(val) > 0.0001) nonZero++;
+      }
+      if (ok && validCount === bodyRows.length && nonZero > 0) {
+        colMeta.push({ kind, sum, thText });
+        hasAny = true;
+      } else {
+        colMeta.push(null);
+      }
+    }
+
+    if (!hasAny) {
+      if (existingFoot && existingFoot.hasAttribute('data-auto-total')) existingFoot.remove();
+      return;
+    }
+
+    const firstSumIdx = colMeta.findIndex(Boolean);
+    if (firstSumIdx < 1) {
+      if (existingFoot && existingFoot.hasAttribute('data-auto-total')) existingFoot.remove();
+      return;
+    }
+
+    const tfoot = existingFoot || document.createElement('tfoot');
+    tfoot.setAttribute('data-auto-total', '1');
+    tfoot.dataset.autoSig = sig;
+    tfoot.className = 'bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[10.5px]';
+
+    const cells = [`<td colspan="${firstSumIdx}" class="px-2 py-1.5 text-slate-800 whitespace-nowrap">TOTAL (${bodyRows.length})</td>`];
+    for (let c = firstSumIdx; c < colCount; c++) {
+      const m = colMeta[c];
+      if (!m) { cells.push('<td></td>'); continue; }
+      let txt;
+      if (m.kind === 'amt') {
+        txt = (m.sum < 0 ? '−₹' : '₹') + Math.abs(m.sum).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      } else if (m.kind === 'mtr') {
+        txt = m.sum.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' m';
+      } else if (m.kind === 'qty_unit') {
+        const isKg = /\bkg\b/i.test(m.thText);
+        const isMtr = /\bmtr|\bmeter/i.test(m.thText);
+        txt = m.sum.toLocaleString('en-IN', { maximumFractionDigits: 2 }) + (isKg ? ' kg' : (isMtr ? ' m' : ''));
+      } else {
+        txt = m.sum.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      }
+      cells.push(`<td class="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">${txt}</td>`);
+    }
+    tfoot.innerHTML = `<tr>${cells.join('')}</tr>`;
+    if (!existingFoot) table.appendChild(tfoot);
+  }
+
+  function scanAutoTableTotals() {
+    atScanTimer = null;
+    document.querySelectorAll('table').forEach(buildAutoFooterForTable);
+  }
+
+  function scheduleAutoTableTotalsScan() {
+    if (atScanTimer) return;
+    atScanTimer = setTimeout(scanAutoTableTotals, 120);
+  }
+
+  function initAutoTableTotals() {
+    scanAutoTableTotals();
+    if (typeof MutationObserver === 'function' && document.body) {
+      const mo = new MutationObserver((muts) => {
+        for (let i = 0; i < muts.length; i++) {
+          const t = muts[i].target;
+          if (t && (t.tagName === 'TFOOT' || t.closest?.('tfoot[data-auto-total="1"]'))) continue;
+          if (muts[i].addedNodes && muts[i].addedNodes.length) {
+            scheduleAutoTableTotalsScan();
+            return;
+          }
+        }
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  function loadExcelTableFilter() {
+    if (window.__excelTableFilterLoaded || document.getElementById('ef-script-tag')) return;
+    const s = document.createElement('script');
+    s.id = 'ef-script-tag';
+    s.src = '/js/components/excel-table-filter.js?v=1.4';
+    s.defer = true;
+    document.head.appendChild(s);
+  }
+
   function init() {
     renderPageNavs();
     bindSelectMenus();
@@ -1110,11 +1282,13 @@
     bindClickToggles();
     initDatalistCloseFix();
     initSearchableSelects();
+    initAutoTableTotals();
     initDualHScrolls();
+    loadExcelTableFilter();
     scheduleIdlePrefetch();
   }
 
-  window.HeaderNav = { init, refreshAll, refreshSearchSelects: scanSearchSelects, refreshHScrolls: scheduleDualHScrollScan, navigate, closeAll, prefetchPage };
+  window.HeaderNav = { init, refreshAll, refreshSearchSelects: scanSearchSelects, refreshAutoTotals: scanAutoTableTotals, refreshHScrolls: scheduleDualHScrollScan, navigate, closeAll, prefetchPage };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

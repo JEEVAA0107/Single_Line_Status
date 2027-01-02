@@ -126,6 +126,10 @@ const DyeingDept = {
     this.preset = preset;
     this.highlightPresetButtons();
     const { from, to } = this.datesForPreset(preset);
+    if (this.mode === 'speed' && window.DyeingSpeed) {
+      window.DyeingSpeed.exportCsv();
+      return;
+    }
     if (this.mode === 'tables') {
       document.getElementById('dye-tbl-from').value = from;
       document.getElementById('dye-tbl-to').value = to;
@@ -140,26 +144,37 @@ const DyeingDept = {
   setMode(newMode) {
     this.mode = newMode;
     const isTables = newMode === 'tables';
-    if (!isTables) this.lastDataMode = newMode;
+    const isSpeed = newMode === 'speed';
+    if (!isTables && !isSpeed) this.lastDataMode = newMode;
 
-    const btnStyles = (id, active) => {
+    const btnStyles = (id, active, isEmerald = false) => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.className = active
-        ? 'px-3 py-1.5 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
-        : 'px-3 py-1.5 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+      if (isEmerald) {
+        el.className = active
+          ? 'px-2.5 py-1 rounded-md bg-emerald-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+          : 'px-2.5 py-1 rounded-md text-emerald-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+      } else {
+        el.className = active
+          ? 'px-2.5 py-1 rounded-md bg-fuchsia-700 text-white shadow-2xs cursor-pointer transition-colors whitespace-nowrap'
+          : 'px-2.5 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap';
+      }
     };
     btnStyles('dye-mode-yarn', newMode === 'yarn');
     btnStyles('dye-mode-cloth', newMode === 'cloth');
-    btnStyles('dye-mode-tables', newMode === 'tables');
+    btnStyles('dye-mode-speed', isSpeed, true);
+    btnStyles('dye-mode-tables', isTables);
 
-    document.getElementById('dye-analytics-section').classList.toggle('hidden', isTables);
+    document.getElementById('dye-analytics-section').classList.toggle('hidden', isTables || isSpeed);
+    document.getElementById('dye-speed-section')?.classList.toggle('hidden', !isSpeed);
     document.getElementById('dye-tables-section').classList.toggle('hidden', !isTables);
-    document.getElementById('dye-split-only-btn').classList.toggle('hidden', isTables);
-    document.getElementById('dye-sort-wrap').classList.toggle('hidden', isTables);
+    document.getElementById('dye-split-only-btn').classList.toggle('hidden', isTables || isSpeed);
+    document.getElementById('dye-sort-wrap').classList.toggle('hidden', isTables || isSpeed);
     document.getElementById('dye-filter-stage').classList.toggle('hidden', newMode !== 'cloth');
 
-    if (isTables) {
+    if (isSpeed) {
+      if (window.DyeingSpeed) window.DyeingSpeed.load(false);
+    } else if (isTables) {
       this.ensureInventoryLoaded().then(() => this.loadTableData(1));
     } else {
       // Reset vendor dropdown when switching between yarn and cloth vendors
@@ -188,6 +203,10 @@ const DyeingDept = {
   },
 
   refreshCurrent() {
+    if (this.mode === 'speed' && window.DyeingSpeed) {
+      window.DyeingSpeed.load(true);
+      return;
+    }
     if (this.mode === 'tables') {
       this.ensureInventoryLoaded(true).then(() => this.loadTableData(this.tblPage, true));
     } else {
@@ -395,11 +414,19 @@ const DyeingDept = {
 
   onSearchSubmit(e) {
     if (e) e.preventDefault();
+    if (this.mode === 'speed' && window.DyeingSpeed) {
+      window.DyeingSpeed.load(false);
+      return;
+    }
     this.applyLocalFiltersAndRender();
   },
 
   clearSearch() {
     document.getElementById('dye-search').value = '';
+    if (this.mode === 'speed' && window.DyeingSpeed) {
+      window.DyeingSpeed.load(false);
+      return;
+    }
     this.applyLocalFiltersAndRender();
   },
 
@@ -543,6 +570,7 @@ const DyeingDept = {
     const maxRender = 350;
     const rows = this.filteredOrders.slice(0, maxRender);
     const tbody = document.getElementById('dye-orders-tbody');
+    const tfoot = document.getElementById('dye-orders-tfoot');
     const mobile = document.getElementById('dye-orders-mobile');
     document.getElementById('dye-orders-shown-info').textContent = this.filteredOrders.length > maxRender
       ? `Showing top ${maxRender} of ${this.fmtNum(this.filteredOrders.length)} orders (use filters or Export CSV for all)`
@@ -550,8 +578,30 @@ const DyeingDept = {
 
     if (rows.length === 0) {
       tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">No dyeing orders match your filters. Try clicking "All" date preset or resetting filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No dyeing orders match your filters.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.filteredOrders.reduce((a, o) => {
+        a.ord += Number(o.ordQty) || 0;
+        a.sent += Number(o.sentQty) || 0;
+        a.rcv += Number(o.rcvQty) || 0;
+        a.bal += Number(o.balQty) || 0;
+        return a;
+      }, { ord: 0, sent: 0, rcv: 0, bal: 0 });
+      const pct = s.ord > 0 ? Math.min(100, (s.rcv / s.ord) * 100) : 0;
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="3" class="px-2.5 py-2">TOTAL (${this.fmtNum(this.filteredOrders.length)} orders)</td>
+          <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtQty(s.ord, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-sky-900 whitespace-nowrap">${this.fmtQty(s.sent, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-emerald-900 whitespace-nowrap">${this.fmtQty(s.rcv, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-rose-800 whitespace-nowrap">${this.fmtQty(s.bal, u)}</td>
+          <td class="px-2.5 py-2 tabular-nums">${pct.toFixed(1)}%</td>
+          <td colspan="2"></td>
+        </tr>`;
     }
 
     tbody.innerHTML = rows.map(o => {
@@ -645,9 +695,42 @@ const DyeingDept = {
     const u = this.unitShort();
     const list = this.summaryData?.vendorStats || [];
     const tbody = document.getElementById('dye-vendors-tbody');
+    const tfoot = document.getElementById('dye-vendors-tfoot');
     if (list.length === 0) {
       tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-8 text-center text-slate-400 text-xs">No vendors found.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       return;
+    }
+    if (tfoot) {
+      const s = list.reduce((a, v) => {
+        a.des += Number(v.designCount) || 0;
+        a.spl += Number(v.splitDesignCount) || 0;
+        a.po += Number(v.poCount) || 0;
+        a.ppo += Number(v.pendingPoCount) || 0;
+        a.ovd += Number(v.overdueDesignCount) || 0;
+        a.ord += Number(v.ordQty) || 0;
+        a.sent += Number(v.sentQty) || 0;
+        a.rcv += Number(v.rcvQty) || 0;
+        a.ret += Number(v.retQty) || 0;
+        a.bal += Number(v.balQty) || 0;
+        return a;
+      }, { des: 0, spl: 0, po: 0, ppo: 0, ovd: 0, ord: 0, sent: 0, rcv: 0, ret: 0, bal: 0 });
+      const pct = s.ord > 0 ? Math.min(100, (s.rcv / s.ord) * 100) : 0;
+      tfoot.innerHTML = `
+        <tr>
+          <td class="px-3 py-2">TOTAL (${list.length} vendors)</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${this.fmtNum(s.des)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${this.fmtNum(s.spl)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${this.fmtNum(s.po)} / <span class="text-rose-800">${this.fmtNum(s.ppo)}</span></td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-red-800">${this.fmtNum(s.ovd)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtQty(s.ord, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-sky-900 whitespace-nowrap">${this.fmtQty(s.sent, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-emerald-900 whitespace-nowrap">${this.fmtQty(s.rcv, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtQty(s.ret, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-rose-800 whitespace-nowrap">${this.fmtQty(s.bal, u)}</td>
+          <td class="px-2.5 py-2 tabular-nums">${pct.toFixed(1)}%</td>
+          <td colspan="2"></td>
+        </tr>`;
     }
     tbody.innerHTML = list.map(v => {
       const pct = Math.min(100, Math.max(0, v.progressPct || 0));
@@ -690,9 +773,36 @@ const DyeingDept = {
     const u = this.unitShort();
     const list = this.summaryData?.merchandiserStats || [];
     const tbody = document.getElementById('dye-merch-tbody');
+    const tfoot = document.getElementById('dye-merch-tfoot');
     if (list.length === 0) {
       tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-slate-400 text-xs">No merchandisers found.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       return;
+    }
+    if (tfoot) {
+      const s = list.reduce((a, m) => {
+        a.des += Number(m.designCount) || 0;
+        a.spl += Number(m.splitDesignCount) || 0;
+        a.pend += Number(m.pendingDesignCount) || 0;
+        a.ovd += Number(m.overdueDesignCount) || 0;
+        a.ord += Number(m.ordQty) || 0;
+        a.bal += Number(m.balQty) || 0;
+        return a;
+      }, { des: 0, spl: 0, pend: 0, ovd: 0, ord: 0, bal: 0 });
+      const pct = s.des > 0 ? ((s.spl / s.des) * 100).toFixed(1) : '0.0';
+      tfoot.innerHTML = `
+        <tr>
+          <td class="px-3 py-2">TOTAL (${list.length} merch)</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${this.fmtNum(s.des)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${this.fmtNum(s.spl)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums">${pct}%</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-rose-800">${this.fmtNum(s.pend)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-red-800">${this.fmtNum(s.ovd)}</td>
+          <td></td>
+          <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtQty(s.ord, u)}</td>
+          <td class="px-2.5 py-2 text-right tabular-nums text-rose-800 whitespace-nowrap">${this.fmtQty(s.bal, u)}</td>
+          <td></td>
+        </tr>`;
     }
     tbody.innerHTML = list.map(m => {
       const pct = m.designCount > 0 ? ((m.splitDesignCount / m.designCount) * 100).toFixed(1) : '0.0';
@@ -727,6 +837,7 @@ const DyeingDept = {
     document.getElementById('dye-modal-title').textContent = `Design: ${designNo}`;
     document.getElementById('dye-modal-sub').textContent = 'Loading full split details...';
     document.getElementById('dye-modal-journey-link').href = `/order/${encodeURIComponent(designNo)}`;
+    document.getElementById('dye-modal-journey-link').classList.remove('hidden');
     body.innerHTML = `<div class="py-12 text-center text-slate-400">Querying Yarn Dyeing, Cloth Dyeing, DCs, Bills &amp; Lab Reports (Read-Only)...</div>`;
     modal.classList.remove('hidden');
 
@@ -1078,6 +1189,10 @@ const DyeingDept = {
 
   exportCsv() {
     const csvEsc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    if (this.mode === 'speed' && window.DyeingSpeed) {
+      window.DyeingSpeed.exportCsv();
+      return;
+    }
     if (this.mode === 'tables') {
       if (!this.tblRows.length) return;
       const cols = Object.keys(this.tblRows[0]);

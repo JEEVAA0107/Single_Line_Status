@@ -38,7 +38,9 @@ const {
   filterAndSortDyeingSummary,
   getDyeingOrderDetail,
   getDyeingTableInventory,
-  getDyeingTableRows
+  getDyeingTableRows,
+  getDyeingTurnaroundReport,
+  getDyeingTurnaroundDetail
 } = require('../services/dyeingService');
 const {
   getStockOverview,
@@ -655,6 +657,47 @@ router.get('/dyeing/tables', async (req, res) => {
     res.sendCachedJson(entry);
   } catch (err) {
     console.error('Error fetching dyeing table inventory:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyeing/speed-report', async (req, res) => {
+  try {
+    const opts = {
+      processMode: String(req.query.processMode || 'all').toLowerCase(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      team: String(req.query.team || 'ALL').trim(),
+      windowKey: String(req.query.windowKey || 'last6full').trim(),
+      metric: String(req.query.metric || 'first').toLowerCase(),
+      fastDays: Number(req.query.fastDays || 7),
+      minOrders: Number(req.query.minOrders || 1),
+      search: String(req.query.search || '').trim(),
+      forceRefresh: req.query.refresh === '1'
+    };
+    const data = await getDyeingTurnaroundReport(opts);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching dyeing speed report:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get('/dyeing/speed-detail', async (req, res) => {
+  try {
+    const opts = {
+      groupType: String(req.query.groupType || 'team').toLowerCase(),
+      groupName: String(req.query.groupName || '').trim(),
+      processMode: String(req.query.processMode || 'all').toLowerCase(),
+      orderCategory: String(req.query.orderCategory || 'ALL').trim(),
+      windowKey: String(req.query.windowKey || 'last6full').trim(),
+      metric: String(req.query.metric || 'first').toLowerCase(),
+      bucketKey: String(req.query.bucketKey || 'ALL').trim(),
+      forceRefresh: req.query.refresh === '1'
+    };
+    const data = await getDyeingTurnaroundDetail(opts);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Error fetching dyeing speed detail:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

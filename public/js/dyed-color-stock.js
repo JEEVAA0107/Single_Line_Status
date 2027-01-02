@@ -403,6 +403,7 @@ const DyedColorStock = {
   renderTable() {
     const thead = document.getElementById('dcs-thead');
     const tbody = document.getElementById('dcs-tbody');
+    const tfoot = document.getElementById('dcs-tfoot');
     const mobile = document.getElementById('dcs-mobile-cards');
 
     if (this.viewMode === 'color' || this.viewMode === 'count') {
@@ -416,6 +417,30 @@ const DyedColorStock = {
         <th class="px-2 py-2 text-right" style="width:13%">Balance (kg)</th>
         <th class="px-2 py-2 text-right" style="width:12%">Est. Value ₹</th>
       </tr>`;
+
+      if (tfoot) {
+        if (!this.rows.length) tfoot.innerHTML = '';
+        else {
+          const s = this.rows.reduce((a, r) => {
+            a.pos += Number(r.posCount) || 0;
+            a.cnt += Number(r.rowCount) || 0;
+            a.inKg += Number(r.rcvdKg) || 0;
+            a.outKg += Number(r.delKg) || 0;
+            a.bal += Number(r.balanceKg > 0.05 ? r.balanceKg : r.netKg) || 0;
+            a.val += Number(r.valueRs) || 0;
+            return a;
+          }, { pos: 0, cnt: 0, inKg: 0, outKg: 0, bal: 0, val: 0 });
+          tfoot.innerHTML = `<tr>
+            <td class="px-2.5 py-2">TOTAL (${this.rows.length} groups)</td>
+            <td class="px-2 py-2 text-right tabular-nums">${s.pos} / ${s.cnt}</td>
+            <td></td>
+            <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.inKg, 1)} kg</td>
+            <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.outKg, 1)} kg</td>
+            <td class="px-2 py-2 text-right tabular-nums text-pink-950">${this.fmtNum(s.bal, 1)} kg</td>
+            <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+          </tr>`;
+        }
+      }
 
       tbody.innerHTML = this.rows.map((r, i) => `
         <tr data-grp-idx="${i}" class="cursor-pointer hover:bg-pink-50/40" title="Click to drill into ${this.esc(r.name)} lots">
@@ -472,8 +497,27 @@ const DyedColorStock = {
 
     if (!this.rows.length) {
       tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">No dyed yarn lots match filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs">No matching lots.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.inKg += Number(r.rcvdKg) || 0;
+        a.outKg += Number(r.delKg) || 0;
+        a.bal += Number(r.balanceKg) || 0;
+        a.val += Number(r.valueRs) || 0;
+        return a;
+      }, { inKg: 0, outKg: 0, bal: 0, val: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="4" class="px-2 py-2">PAGE TOTAL (${this.rows.length} lots)</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap">${this.fmtNum(s.inKg, 1)} kg</td>
+        <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtNum(s.outKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-pink-950 whitespace-nowrap">${this.fmtNum(s.bal, 1)} kg</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-indigo-800 whitespace-nowrap">${this.fmtMoney(s.val)}</td>
+        <td></td>
+      </tr>`;
     }
 
     tbody.innerHTML = this.rows.map((r, i) => `

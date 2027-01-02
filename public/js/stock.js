@@ -737,7 +737,23 @@ const StockReports = {
   renderTable() {
     const thead = document.getElementById('stk-thead');
     const tbody = document.getElementById('stk-tbody');
+    const tfoot = document.getElementById('stk-tfoot');
     const mobile = document.getElementById('stk-mobile-cards');
+
+    const renderStockFoot = (cols, label, rows, useNet = false) => {
+      if (!tfoot) return;
+      if (!rows.length) { tfoot.innerHTML = ''; return; }
+      const s = rows.reduce((a, r) => {
+        a.cnt += Number(r.count) || 0;
+        a.inKg += Number(r.inKg) || 0;
+        a.redKg += Number(r.reducedKg) || 0;
+        a.retKg += Number(r.returnedKg) || 0;
+        a.bal += Number(useNet ? r.netKg : (r.balanceKg > 0.05 ? r.balanceKg : r.netKg ?? r.balanceKg)) || 0;
+        a.val += Math.abs(Number(r.valueRs) || 0);
+        return a;
+      }, { cnt: 0, inKg: 0, redKg: 0, retKg: 0, bal: 0, val: 0 });
+      tfoot.innerHTML = cols(s);
+    };
 
     if (this.viewMode === 'monthly') {
       thead.innerHTML = `<tr>
@@ -749,6 +765,15 @@ const StockReports = {
         <th class="px-2 py-2 text-right" style="width:16%">Net Balance (kg)</th>
         <th class="px-2 py-2 text-right" style="width:14%">Est. Value ₹</th>
       </tr>`;
+      renderStockFoot(s => `<tr>
+        <td class="px-2.5 py-2">TOTAL (${this.rows.length} mo)</td>
+        <td class="px-2 py-2 text-right tabular-nums">${s.cnt.toLocaleString('en-IN')}</td>
+        <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.inKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.redKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.retKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums">${s.bal >= 0 ? '+' : ''}${this.fmtNum(s.bal, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+      </tr>`, 'TOTAL', this.rows, true);
       tbody.innerHTML = this.rows.map(r => `
         <tr onclick="StockReports.drillToMonth('${this.esc(r.ym)}')" class="cursor-pointer hover:bg-cyan-50/40" title="Click to view ${this.esc(r.ym)} detail">
           <td class="px-2.5 py-2 font-mono font-black text-cyan-900">${this.esc(r.ym)}</td>
@@ -778,6 +803,15 @@ const StockReports = {
         <th class="px-2 py-2 text-right" style="width:13%">Pos Balance (kg)</th>
         <th class="px-2 py-2 text-right" style="width:12%">Est. Value ₹</th>
       </tr>`;
+      renderStockFoot(s => `<tr>
+        <td class="px-2.5 py-2">TOTAL (${this.rows.length} counts)</td>
+        <td class="px-2 py-2 text-right tabular-nums">${s.cnt.toLocaleString('en-IN')}</td>
+        <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.inKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.redKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.retKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.bal, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+      </tr>`, 'TOTAL', this.rows, false);
       tbody.innerHTML = this.rows.map((r, i) => `
         <tr data-cnt-idx="${i}" class="cursor-pointer hover:bg-indigo-50/50" title="Click to filter all stages &amp; drill into ${this.esc(r.name)}">
           <td class="px-2.5 py-2 font-bold text-indigo-950 truncate" title="${this.esc(r.name)}">${this.esc(r.name)}</td>
@@ -827,6 +861,15 @@ const StockReports = {
         <th class="px-2 py-2 text-right" style="width:13%">Balance Stock</th>
         <th class="px-2 py-2 text-right" style="width:11%">Est. Value</th>
       </tr>`;
+      renderStockFoot(s => `<tr>
+        <td class="px-2.5 py-2">TOTAL (${this.rows.length} vendors)</td>
+        <td class="px-2 py-2 text-right tabular-nums">${s.cnt.toLocaleString('en-IN')}</td>
+        <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.inKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.redKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.retKg, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.bal, 1)} kg</td>
+        <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+      </tr>`, 'TOTAL', this.rows, false);
       tbody.innerHTML = this.rows.map(r => `
         <tr onclick="document.getElementById('stk-search').value='${this.esc(r.name).replace(/'/g, "\\'")}'; StockReports.setViewMode('detail');" class="cursor-pointer hover:bg-cyan-50/40">
           <td class="px-2.5 py-2 font-bold text-slate-900 truncate" title="${this.esc(r.name)}">${this.esc(r.name)}</td>
@@ -868,8 +911,30 @@ const StockReports = {
 
     if (this.rows.length === 0) {
       tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">No stock rows match your filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs">No stock rows match your filters.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.inKg += Number(r.inKg) || 0;
+        a.redKg += Number(r.reducedKg) || 0;
+        a.retKg += Number(r.returnedKg) || 0;
+        a.clothMtr += Number(r.clothMtr) || 0;
+        a.bal += Number(r.balanceKg) || 0;
+        a.val += Number(r.valueRs) || 0;
+        return a;
+      }, { inKg: 0, redKg: 0, retKg: 0, clothMtr: 0, bal: 0, val: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="3" class="px-2 py-2">PAGE TOTAL (${this.rows.length} rows)</td>
+        <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtNum(s.inKg, 1)} kg</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap"><div>${this.fmtNum(s.redKg, 1)} kg</div>${s.clothMtr > 0 ? `<div class="text-[8.5px] text-slate-600">${this.fmtNum(s.clothMtr, 0)}m</div>` : ''}</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-amber-800 whitespace-nowrap">${!isInh ? `${this.fmtNum(s.retKg, 1)} kg` : '—'}</td>
+        <td class="px-2 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtNum(s.bal, 1)} kg</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-indigo-800 whitespace-nowrap">${this.fmtMoney(s.val)}</td>
+        <td></td>
+      </tr>`;
     }
 
     tbody.innerHTML = this.rows.map((r, idx) => {

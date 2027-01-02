@@ -984,13 +984,36 @@ const GreighSection = {
     if (meta) meta.textContent = `${this.orders.length} / ${this.totalMatched} designs`;
 
     const tbody = document.getElementById('greigh-design-tbody');
+    const tfoot = document.getElementById('greigh-design-tfoot');
     const mob = document.getElementById('greigh-mobile-cards');
 
     if (!this.orders || this.orders.length === 0) {
       const empty = 'No greigh fabric records found for the selected filters.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.orders.reduce((a, o) => {
+        a.ord += Number(o.orderMtrs) || 0;
+        a.inw += Number(o.totalInwardMtr) || 0;
+        a.ok += Number(o.okMtr) || 0;
+        a.chk += Number(o.checkedMtr) || 0;
+        a.out += Number(o.totalOutwardMtr) || 0;
+        a.bal += Number(o.greighBalanceMtr) || 0;
+        return a;
+      }, { ord: 0, inw: 0, ok: 0, chk: 0, out: 0, bal: 0 });
+      tfoot.innerHTML = `<tr>
+        <td class="px-3 py-2">PAGE TOTAL (${this.orders.length} designs)</td>
+        <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.ord)} m</td>
+        <td class="px-3 py-2 tabular-nums text-emerald-900 whitespace-nowrap">Inward: ${this.fmtM(s.inw)} m</td>
+        <td class="px-3 py-2 text-right tabular-nums text-cyan-900 whitespace-nowrap">OK: ${this.fmtM(s.ok)} m</td>
+        <td class="px-3 py-2 tabular-nums text-indigo-900 whitespace-nowrap">Outward: ${this.fmtM(s.out)} m</td>
+        <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.bal)} m</td>
+        <td></td>
+      </tr>`;
     }
 
     if (tbody) {
@@ -1088,13 +1111,33 @@ const GreighSection = {
     if (totBadge) totBadge.textContent = `Total Inward: ${this.fmtM(this.registerTotalMtr)} m`;
 
     const tbody = document.getElementById('greigh-inward-tbody');
+    const tfoot = document.getElementById('greigh-inward-tfoot');
     const mob = document.getElementById('greigh-mobile-cards');
 
     if (!this.registerRows || this.registerRows.length === 0) {
       const empty = 'No Cloth Reports Inward entries found for this filter.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.registerRows.reduce((a, r) => {
+        a.pcs += Number(r.pcs) || 0;
+        a.ord += Number(r.ordMtr) || 0;
+        a.inw += Number(r.inwMtr) || 0;
+        if (Number(r.rate) > 0) a.amt += (Number(r.inwMtr) || 0) * (Number(r.rate) || 0);
+        return a;
+      }, { pcs: 0, ord: 0, inw: 0, amt: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="7" class="px-2.5 py-2">TOTAL (${this.registerRows.length} DCs)</td>
+        <td class="px-2.5 py-2 text-right tabular-nums">${s.pcs.toLocaleString('en-IN')}</td>
+        <td class="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.ord)} m</td>
+        <td class="px-2.5 py-2 text-right tabular-nums text-emerald-950 whitespace-nowrap">${this.fmtM(s.inw)} m</td>
+        <td class="px-2.5 py-2 text-right tabular-nums text-sky-900 whitespace-nowrap">${s.amt > 0 ? `₹${Math.round(s.amt).toLocaleString('en-IN')}` : '—'}</td>
+        <td></td>
+      </tr>`;
     }
 
     if (tbody) {
@@ -1176,13 +1219,29 @@ const GreighSection = {
     if (totBadge) totBadge.textContent = `Total Outward: ${this.fmtM(this.registerTotalMtr)} m`;
 
     const tbody = document.getElementById('greigh-outward-tbody');
+    const tfoot = document.getElementById('greigh-outward-tfoot');
     const mob = document.getElementById('greigh-mobile-cards');
 
     if (!this.registerRows || this.registerRows.length === 0) {
       const empty = 'No Cloth Reports Outward entries found for this filter.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.registerRows.reduce((a, r) => {
+        a.pcs += Number(r.pcs) || 0;
+        a.out += Number(r.outMtr) || 0;
+        return a;
+      }, { pcs: 0, out: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="6" class="px-2 py-2">TOTAL (${this.registerRows.length} DCs)</td>
+        <td class="px-1.5 py-2 text-right tabular-nums">${s.pcs.toLocaleString('en-IN')}</td>
+        <td class="px-1.5 py-2 text-right tabular-nums text-indigo-950 whitespace-nowrap">${this.fmtM(s.out)} m</td>
+        <td colspan="2"></td>
+      </tr>`;
     }
 
     if (tbody) {
@@ -1380,6 +1439,7 @@ const GreighSection = {
     }
 
     const tbody = document.getElementById('greigh-transfers-tbody');
+    const tfoot = document.getElementById('greigh-transfers-tfoot');
     const mob = document.getElementById('greigh-mobile-cards');
 
     if (visibleRows.length === 0) {
@@ -1387,8 +1447,23 @@ const GreighSection = {
         ? `No ${this.esc(this.trfDeliveryDir)} Design Cloth Transfers found for this filter.`
         : 'No From → To Design Cloth Transfers found for this filter.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = visibleRows.reduce((a, r) => {
+        a.pcs += Number(r.pcs) || 0;
+        a.mtr += Number(r.mtr) || 0;
+        return a;
+      }, { pcs: 0, mtr: 0 });
+      tfoot.innerHTML = `<tr>
+        <td colspan="8" class="px-2.5 py-2">TOTAL (${visibleRows.length} transfers)</td>
+        <td class="px-2.5 py-2 text-right tabular-nums">${s.pcs.toLocaleString('en-IN')}</td>
+        <td class="px-2.5 py-2 text-right tabular-nums text-fuchsia-950 whitespace-nowrap">${this.fmtM(s.mtr)} m</td>
+        <td></td>
+      </tr>`;
     }
 
     if (tbody) {

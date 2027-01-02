@@ -12,7 +12,11 @@
   <!-- Chart.js -->
   <script src="/vendor/chart.umd.min.js?v=4.4.1" defer></script>
   <!-- Google Fonts: Inter -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    media="print" onload="this.media='all'"><noscript>
+    <link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap">
+  </noscript>
   <!-- Custom Stylesheet -->
   <link rel="stylesheet" href="/css/style.css?v=3.14">
 </head>
@@ -24,7 +28,8 @@
 
   <!-- Single-Row Gap-Free Header with Embedded Hover-Dropdown Filters -->
   <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40 shadow-2xs">
-    <div class="w-full px-3 sm:px-4 lg:px-5 py-2 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+    <div
+      class="w-full px-3 sm:px-4 lg:px-5 py-2 hdr-compact flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
 
       <!-- Left: Brand, Hover Page Switcher & Order # Field -->
       <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
@@ -32,27 +37,32 @@
           <img src="/images/logo.png" alt="Dinesh Exports Pvt Ltd Logo"
             class="h-8 sm:h-9 w-auto object-contain shrink-0">
           <div class="leading-tight">
-            <h1 class="text-sm sm:text-[16px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports Pvt Ltd</h1>
-            <p class="hidden sm:block text-[10px] font-bold text-slate-500 tracking-wide whitespace-nowrap">(The House Of Textiles)</p>
+            <h1 class="text-sm sm:text-[16px] font-black text-slate-900 tracking-tight whitespace-nowrap">Dinesh Exports
+              Pvt Ltd</h1>
+            <p class="hidden sm:block text-[10px] font-bold text-slate-500 tracking-wide whitespace-nowrap">(The House
+              Of Textiles)</p>
           </div>
         </a>
 
         <nav data-dd-page-nav data-accent="indigo"></nav>
 
-        <input type="text" id="filter-order-no" placeholder="Order #..." aria-label="Order Number"
+        <input type="text" id="filter-order-no" placeholder="Design no" aria-label="Order Number"
           title="Filter by Order Number"
           class="h-[32px] w-24 sm:w-28 text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 focus:bg-white focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-all shrink-0">
       </div>
 
       <!-- Center: Inline Hover Filter Dropdowns & Search (fills header cleanly) -->
-      <div class="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex flex-wrap items-center justify-start xl:justify-center gap-1.5 min-w-0 pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+      <div
+        class="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 flex flex-wrap items-center justify-start xl:justify-center gap-1.5 min-w-0 pt-1 xl:pt-0 border-t xl:border-t-0 border-slate-100">
 
         <!-- Division Dropdown (All Divisions / DEPL / MTM) -->
         <div class="dd" id="order-category-group">
           <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by company division">
             <span class="dd-prefix hidden" id="dd-prefix-division">Div:</span>
             <span id="dd-label-division">All Divisions</span>
-            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7" />
+            </svg>
           </button>
           <div class="dd-panel" role="menu">
             <div class="dd-card space-y-0.5">
@@ -62,14 +72,14 @@
                 <span>All Divisions</span>
                 <span id="cat-count-all" class="text-[10.5px] font-semibold opacity-75">(11,168)</span>
               </button>
-              <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')"
-                class="cat-pill dd-item">
-                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>DEPL</span>
+              <button type="button" id="cat-btn-depl" onclick="App.setOrderCategory('DEPL')" class="cat-pill dd-item">
+                <span class="flex items-center gap-1.5"><span
+                    class="w-2 h-2 rounded-full bg-teal-600 inline-block"></span>DEPL</span>
                 <span id="cat-count-depl" class="text-[10.5px] font-semibold opacity-75">(8,068)</span>
               </button>
-              <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')"
-                class="cat-pill dd-item">
-                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>MTM</span>
+              <button type="button" id="cat-btn-mtm" onclick="App.setOrderCategory('MTM')" class="cat-pill dd-item">
+                <span class="flex items-center gap-1.5"><span
+                    class="w-2 h-2 rounded-full bg-purple-600 inline-block"></span>MTM</span>
                 <span id="cat-count-mtm" class="text-[10.5px] font-semibold opacity-75">(3,100)</span>
               </button>
             </div>
@@ -81,7 +91,9 @@
           <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Filter by order quantity">
             <span class="dd-prefix hidden" id="dd-prefix-size">Size:</span>
             <span id="dd-label-size">All Sizes</span>
-            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7" />
+            </svg>
           </button>
           <div class="dd-panel" role="menu">
             <div class="dd-card space-y-0.5">
@@ -90,16 +102,16 @@
                 class="dd-item bg-white text-indigo-700 font-bold">
                 <span>All Sizes</span>
               </button>
-              <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')"
-                class="dd-item" title="Bulk Orders (> 500 mtrs)">
+              <button type="button" id="size-btn-bulk" onclick="App.setOrderSize('BULK')" class="dd-item"
+                title="Bulk Orders (> 500 mtrs)">
                 <span>Bulk</span><span class="text-[10px] opacity-70">&gt; 500 m</span>
               </button>
-              <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')"
-                class="dd-item" title="Sample 1 Orders (0 - 100 mtrs)">
+              <button type="button" id="size-btn-sample1" onclick="App.setOrderSize('SAMPLE1')" class="dd-item"
+                title="Sample 1 Orders (0 - 100 mtrs)">
                 <span>Sample 1</span><span class="text-[10px] opacity-70">0–100 m</span>
               </button>
-              <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')"
-                class="dd-item" title="Sample 2 Orders (101 - 500 mtrs)">
+              <button type="button" id="size-btn-sample2" onclick="App.setOrderSize('SAMPLE2')" class="dd-item"
+                title="Sample 2 Orders (101 - 500 mtrs)">
                 <span>Sample 2</span><span class="text-[10px] opacity-70">101–500 m</span>
               </button>
             </div>
@@ -114,10 +126,13 @@
             <option value="dispatch" data-short="Dispatch">Dispatch Date Only</option>
             <option value="target" data-short="Target Del">Target Delivery Date</option>
           </select>
-          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu" title="Choose which date field filters orders">
+          <button type="button" class="dd-btn dd-btn-indigo" data-dd-toggle aria-haspopup="menu"
+            title="Choose which date field filters orders">
             <span class="dd-prefix hidden sm:inline">Dates:</span>
             <span data-dd-label>PO &amp; Dispatch</span>
-            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7" />
+            </svg>
           </button>
           <div class="dd-panel" role="menu">
             <div class="dd-card">
@@ -129,13 +144,17 @@
 
         <!-- More Filters Hover Panel (Taken By, Merch, Party, Fabric, From/To Dates) -->
         <div class="dd">
-          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Hover for Party, Merchandiser, Fabric & Custom Dates">
+          <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu"
+            title="Hover for Party, Merchandiser, Fabric & Custom Dates">
             <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
             </svg>
             <span>Filters</span>
             <span id="dd-more-filters-count" class="dd-badge hidden">0</span>
-            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7" />
+            </svg>
           </button>
           <div class="dd-panel dd-filters" role="menu">
             <div class="dd-card p-3 space-y-2.5">
@@ -205,19 +224,27 @@
         <div class="dd" data-dd-preset-group="data-date-preset">
           <button type="button" class="dd-btn" data-dd-toggle aria-haspopup="menu" title="Choose date range">
             <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
             </svg>
             <span class="dd-prefix hidden 2xl:inline">Period:</span>
             <span data-dd-label>This Month</span>
-            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7"/></svg>
+            <svg class="dd-chev" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M19 9l-7 7-7-7" />
+            </svg>
           </button>
           <div class="dd-panel dd-right" role="menu">
             <div class="dd-card space-y-0.5">
               <div class="dd-section-label">Date Range</div>
-              <button type="button" data-date-preset="today" class="dd-item"><span>Today</span><span class="text-[10px] opacity-70">Current day</span></button>
-              <button type="button" data-date-preset="month" class="dd-item bg-indigo-600 text-white font-semibold"><span>This Month</span><span class="text-[10px] opacity-85">Month-to-date</span></button>
-              <button type="button" data-date-preset="year" class="dd-item"><span>This Year</span><span class="text-[10px] opacity-70">Year-to-date</span></button>
-              <button type="button" data-date-preset="all" class="dd-item"><span>All Dates</span><span class="text-[10px] opacity-70">Full history</span></button>
+              <button type="button" data-date-preset="today" class="dd-item"><span>Today</span><span
+                  class="text-[10px] opacity-70">Current day</span></button>
+              <button type="button" data-date-preset="month"
+                class="dd-item bg-indigo-600 text-white font-semibold"><span>This Month</span><span
+                  class="text-[10px] opacity-85">Month-to-date</span></button>
+              <button type="button" data-date-preset="year" class="dd-item"><span>This Year</span><span
+                  class="text-[10px] opacity-70">Year-to-date</span></button>
+              <button type="button" data-date-preset="all" class="dd-item"><span>All Dates</span><span
+                  class="text-[10px] opacity-70">Full history</span></button>
             </div>
           </div>
         </div>
@@ -532,6 +559,7 @@
             <tbody id="tbody-stage-performance">
               <!-- Dynamically populated -->
             </tbody>
+          <tfoot id="tfoot-stage-performance" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px]"></tfoot>
           </table>
         </div>
       </div>
@@ -568,6 +596,7 @@
               </tr>
             </thead>
             <tbody id="tbody-party-performance"></tbody>
+          <tfoot id="tfoot-party-performance" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px]"></tfoot>
           </table>
         </div>
       </div>
@@ -600,6 +629,7 @@
               </tr>
             </thead>
             <tbody id="tbody-merch-performance"></tbody>
+          <tfoot id="tfoot-merch-performance" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px]"></tfoot>
           </table>
         </div>
       </div>
@@ -628,6 +658,7 @@
             </tr>
           </thead>
           <tbody id="tbody-fabric-performance"></tbody>
+          <tfoot id="tfoot-fabric-performance" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px]"></tfoot>
         </table>
       </div>
     </div>
@@ -704,6 +735,7 @@
             </tr>
           </thead>
           <tbody id="tbody-all-orders"></tbody>
+          <tfoot id="tfoot-all-orders" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px]"></tfoot>
         </table>
       </div>
 
@@ -736,9 +768,9 @@
 
   <!-- Scripts -->
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.30"></script>
+  <script src="/js/components/header-nav.js?v=1.37"></script>
   <script src="/js/charts.js?v=5.6" defer></script>
-  <script src="/js/app.js?v=7.4" defer></script>
+  <script src="/js/app.js?v=7.5" defer></script>
 </body>
 
 </html>

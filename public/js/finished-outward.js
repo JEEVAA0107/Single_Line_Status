@@ -299,12 +299,28 @@ const FinishedOutward = {
 
   renderTable() {
     const tbody = document.getElementById('out-tbody');
+    const tfoot = document.getElementById('out-tfoot');
     const mob = document.getElementById('out-mobile-cards');
     if (!this.rows.length) {
       const empty = 'No finished cloth outward records found for the selected filters.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const totPcs = this.rows.reduce((s, r) => s + (Number(r.pcs) || 0), 0);
+      const totMtr = this.rows.reduce((s, r) => s + (Number(r.mtr) || 0), 0);
+      const totReproc = this.rows.reduce((s, r) => s + (r.isReprocessOut ? (Number(r.reprocMtr) || 0) : 0), 0);
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="7" class="px-2 py-2 text-amber-950">PAGE TOTAL (${this.rows.length} DCs)${this.totalMatched > this.rows.length ? ` • Filtered: ${this.fmtN(this.totalMatched)} DCs` : ''}</td>
+          <td class="px-1 py-2 text-right tabular-nums">${this.fmtN(totPcs)}</td>
+          <td class="px-1 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(totMtr)} m</td>
+          <td class="px-1.5 py-2 text-rose-800 whitespace-nowrap">${totReproc > 0 ? `⇄ ${this.fmtM(totReproc)} m` : '—'}</td>
+          <td></td>
+        </tr>`;
     }
 
     if (tbody) {

@@ -71,7 +71,8 @@ async function loadOcrDataset(forceRefresh = false) {
       poRateRows,
       vciInwRows,
       salesChgRows,
-      grySalesChgRows
+      grySalesChgRows,
+      washingLotRows
     ] = await Promise.all([
       executeReadOnlyQuery(`
         SELECT
@@ -158,13 +159,27 @@ async function loadOcrDataset(forceRefresh = false) {
       `),
       executeReadOnlyQuery(`
         SELECT
-          LTRIM(RTRIM(DesignNo)) AS dn,
-          SUM(ISNULL(Amt, 0)) AS amt,
-          SUM(ISNULL(RcvdMtr, 0)) AS rcvdMtr,
-          SUM(ISNULL(BillMtr, 0)) AS billMtr
-        FROM Dinesh_Weaving_ERP.dbo.Washing_Bill
-        WHERE DesignNo IS NOT NULL
-        GROUP BY LTRIM(RTRIM(DesignNo))
+          dn,
+          SUM(stageAmt) AS amt,
+          SUM(stageRcvdMtr) AS rcvdMtr,
+          MAX(stageBillMtr) AS billMtr,
+          MAX(stageRcvdMtr) AS maxRcvdMtr
+        FROM (
+          SELECT
+            LTRIM(RTRIM(DesignNo)) AS dn,
+            LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(OrdNo)), ''), '-'))) AS ordKey,
+            LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyKey,
+            SUM(ISNULL(Amt, 0)) AS stageAmt,
+            SUM(ISNULL(RcvdMtr, 0)) AS stageRcvdMtr,
+            SUM(ISNULL(BillMtr, 0)) AS stageBillMtr
+          FROM Dinesh_Weaving_ERP.dbo.Washing_Bill
+          WHERE DesignNo IS NOT NULL
+          GROUP BY
+            LTRIM(RTRIM(DesignNo)),
+            LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(OrdNo)), ''), '-'))),
+            LTRIM(RTRIM(ISNULL(pnam, '')))
+        ) w
+        GROUP BY dn
       `),
       executeReadOnlyQuery(`
         SELECT LTRIM(RTRIM(DesignNo)) AS dn, SUM(ISNULL(Amt, 0)) AS amt
@@ -313,6 +328,35 @@ async function loadOcrDataset(forceRefresh = false) {
         ) x
         WHERE totChg <> 0
         GROUP BY dn
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          dn,
+          lotNo,
+          SUM(stageAmt) AS amt,
+          MAX(stageBillMtr) AS billMtr,
+          MAX(stageRcvdMtr) AS maxRcvdMtr,
+          MAX(stageRate) AS maxRate
+        FROM (
+          SELECT
+            LTRIM(RTRIM(DesignNo)) AS dn,
+            LTRIM(RTRIM(ISNULL(PtyDcno, ''))) AS lotNo,
+            LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(OrdNo)), ''), '-'))) AS ordKey,
+            LTRIM(RTRIM(ISNULL(pnam, ''))) AS partyKey,
+            SUM(ISNULL(Amt, 0)) AS stageAmt,
+            SUM(ISNULL(BillMtr, 0)) AS stageBillMtr,
+            SUM(ISNULL(RcvdMtr, 0)) AS stageRcvdMtr,
+            MAX(ISNULL(rate, 0)) AS stageRate
+          FROM Dinesh_Weaving_ERP.dbo.Washing_Bill
+          WHERE DesignNo IS NOT NULL
+            AND ISNULL(LTRIM(RTRIM(PtyDcno)), '') NOT IN ('', '-', '0')
+          GROUP BY
+            LTRIM(RTRIM(DesignNo)),
+            LTRIM(RTRIM(ISNULL(PtyDcno, ''))),
+            LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(OrdNo)), ''), '-'))),
+            LTRIM(RTRIM(ISNULL(pnam, '')))
+        ) wl
+        GROUP BY dn, lotNo
       `)
     ]);
 
@@ -327,8 +371,19 @@ async function loadOcrDataset(forceRefresh = false) {
     const washingInfoMap = buildMap(washingRows, r => ({
       amt: Number(r.amt) || 0,
       rcvdMtr: Number(r.rcvdMtr) || 0,
-      billMtr: Number(r.billMtr) || 0
+      billMtr: Number(r.billMtr) || 0,
+      maxRcvdMtr: Number(r.maxRcvdMtr) || 0
     }));
+    const washLotRateMap = new Map();
+    for (const r of washingLotRows) {
+      const dn = cleanStr(r.dn).toUpperCase();
+      const lot = cleanStr(r.lotNo).toUpperCase();
+      if (!dn || !lot || lot === '-' || lot === '0') continue;
+      const denom = (Number(r.billMtr) || 0) > 0.01 ? Number(r.billMtr) : (Number(r.maxRcvdMtr) || 0);
+      const amt = Number(r.amt) || 0;
+      const wRate = amt > 0.01 && denom > 0.01 ? (amt / denom) : (Number(r.maxRate) || 0);
+      if (wRate > 0.001) washLotRateMap.set(`${dn}|${lot}`, wRate);
+    }
     const washingMap = buildMap(washingRows, r => Number(r.amt) || 0);
     const dyeingMap = buildMap(dyeingRows, r => Number(r.amt) || 0);
     const inwChkMap = buildMap(inwChkRows, r => Number(r.mtr) || 0);
@@ -519,17 +574,23 @@ async function loadOcrDataset(forceRefresh = false) {
     const lotInMtrPool = new Map();
     const propagatedFrom = new Set();
 
-    const applyLotSplitFrom = (fromKey, poolProdAmt, poolWashAmt, baseMtr, sourceLabel) => {
+    const applyLotSplitFrom = (fromKey, poolProdAmt, poolWashAmt, prodBaseMtr, washBaseMtr, sourceLabel, allowLotWash = false) => {
       const outList = lotOutRowsByFrom.get(fromKey) || [];
       const totalOutMtr = lotOutMtrByFrom.get(fromKey) || 0;
-      const denomMtr = Math.max(baseMtr, totalOutMtr);
-      const prodRate = poolProdAmt > 0.01 && denomMtr > 0.01 ? (poolProdAmt / denomMtr) : 0;
-      const washRate = poolWashAmt > 0.01 && denomMtr > 0.01 ? (poolWashAmt / denomMtr) : 0;
-      const totalRate = prodRate + washRate;
+      const prodDenomMtr = Math.max(prodBaseMtr, totalOutMtr);
+      const washDenomMtr = Math.max(washBaseMtr, totalOutMtr);
+      const prodRate = poolProdAmt > 0.01 && prodDenomMtr > 0.01 ? (poolProdAmt / prodDenomMtr) : 0;
+      const orderWashRate = poolWashAmt > 0.01 && washDenomMtr > 0.01 ? (poolWashAmt / washDenomMtr) : 0;
       let remProd = round2(poolProdAmt);
       let remWash = round2(poolWashAmt);
       for (let i = 0; i < outList.length; i++) {
         const it = outList[i];
+        const lotKey = cleanStr(it.lotNo).toUpperCase();
+        const exactLotWashRate = (allowLotWash && lotKey && lotKey !== '-' && lotKey !== '0')
+          ? (washLotRateMap.get(`${fromKey}|${lotKey}`) || 0)
+          : 0;
+        const itemWashRate = exactLotWashRate > 0.001 ? exactLotWashRate : orderWashRate;
+        const itemTotalRate = prodRate + itemWashRate;
         let pAmt = 0;
         let wAmt = 0;
         if (prodRate > 0) {
@@ -537,8 +598,8 @@ async function loadOcrDataset(forceRefresh = false) {
           if (pAmt > remProd) pAmt = remProd;
           remProd = round2(Math.max(0, remProd - pAmt));
         }
-        if (washRate > 0) {
-          wAmt = round2(it.mtr * washRate);
+        if (itemWashRate > 0) {
+          wAmt = round2(it.mtr * itemWashRate);
           if (wAmt > remWash) wAmt = remWash;
           remWash = round2(Math.max(0, remWash - wAmt));
         }
@@ -546,11 +607,11 @@ async function loadOcrDataset(forceRefresh = false) {
         const entry = {
           ...it,
           prodRate: prodRate > 0 ? round2(prodRate) : 0,
-          washRate: washRate > 0 ? round2(washRate) : 0,
-          rate: totalRate > 0 ? round2(totalRate) : 0,
+          washRate: itemWashRate > 0 ? round2(itemWashRate) : 0,
+          rate: itemTotalRate > 0 ? round2(itemTotalRate) : 0,
           prodAmt: pAmt,
           washOnlyAmt: wAmt,
-          rateSource: totalRate > 0 ? sourceLabel : 'No Cost',
+          rateSource: itemTotalRate > 0 ? (exactLotWashRate > 0.001 ? `${sourceLabel} (Lot)` : sourceLabel) : 'No Cost',
           totalAmt: totAmt
         };
         const toKey = it.toDesign.toUpperCase();
@@ -565,13 +626,17 @@ async function loadOcrDataset(forceRefresh = false) {
       propagatedFrom.add(fromKey);
     };
 
-    // Pass 1: Direct washed orders — combine ALL order prod costs + washing bill ÷ billMtr (fallback rcvdMtr)
+    // Pass 1: Direct washed orders — split Prod by netGreyInMtr directly (never diluted
+    // by a larger washing meter from LOT Transfer In cloth) and match exact lot-wise
+    // Washing_Bill rates (PtyDcno === Lotno) before falling back to max single-stage BillMtr.
     for (const fromKey of lotOutRowsByFrom.keys()) {
       const wInfo = washingInfoMap.get(fromKey);
       if (wInfo && wInfo.amt > 0.01) {
         const bc = computeBaseCosts(fromKey);
-        const ownWashMtr = wInfo.billMtr > 0.01 ? wInfo.billMtr : wInfo.rcvdMtr;
-        applyLotSplitFrom(fromKey, bc.prodOnlyAmt, round2(wInfo.amt), ownWashMtr, 'All Process');
+        const ownWashMtr = wInfo.billMtr > 0.01 ? wInfo.billMtr : (wInfo.maxRcvdMtr > 0.01 ? wInfo.maxRcvdMtr : wInfo.rcvdMtr);
+        const netGreyInMtr = Math.max(0, round2((vciInwMap.get(fromKey) || 0) + bc.trfInMtr - bc.trfOutMtr));
+        const prodBaseMtr = netGreyInMtr > 0.01 ? netGreyInMtr : ownWashMtr;
+        applyLotSplitFrom(fromKey, bc.prodOnlyAmt, round2(wInfo.amt), prodBaseMtr, ownWashMtr, 'All Process', true);
       }
     }
 
@@ -584,25 +649,25 @@ async function loadOcrDataset(forceRefresh = false) {
         const inWash = lotInWashPool.get(fromKey) || 0;
         const inMtr = lotInMtrPool.get(fromKey) || 0;
         if ((inProd + inWash) > 0.01 && inMtr > 0.01) {
-          applyLotSplitFrom(fromKey, inProd, inWash, inMtr, 'Chain Split');
+          applyLotSplitFrom(fromKey, inProd, inWash, inMtr, inMtr, 'Chain Split');
           progressed = true;
         }
       }
       if (!progressed) break;
     }
 
-    // Pass 3: Unchained no-wash LOT sources — split own prod cost using greyInw/order/desp+lotOut meters
+    // Pass 3: Unchained no-wash LOT sources — use actual net grey input meters
+    // (Vendor/Purchase inward + Grey Transfer In − Grey Transfer Out) so shrinkage/shortage
+    // never inflates the per-meter transfer rate (stays on the source order instead).
     for (const fromKey of lotOutRowsByFrom.keys()) {
       if (propagatedFrom.has(fromKey)) continue;
       const bc = computeBaseCosts(fromKey);
       const outMtr = lotOutMtrByFrom.get(fromKey) || 0;
-      const baseMtr = Math.max(
-        vciInwMap.get(fromKey) || 0,
-        orMtrMap.get(fromKey) || 0,
-        (graMap.get(fromKey)?.mtr || 0) + outMtr,
-        outMtr
-      );
-      applyLotSplitFrom(fromKey, bc.prodOnlyAmt, 0, baseMtr, bc.prodOnlyAmt > 0.01 ? 'Prod Only' : 'No Cost');
+      const netGreyInMtr = Math.max(0, round2((vciInwMap.get(fromKey) || 0) + bc.trfInMtr - bc.trfOutMtr));
+      const baseMtr = netGreyInMtr > 0.01
+        ? Math.max(netGreyInMtr, outMtr)
+        : Math.max(orMtrMap.get(fromKey) || 0, (graMap.get(fromKey)?.mtr || 0) + outMtr, outMtr);
+      applyLotSplitFrom(fromKey, bc.prodOnlyAmt, 0, baseMtr, 0, bc.prodOnlyAmt > 0.01 ? 'Prod Only' : 'No Cost');
     }
 
     const buyersSet = new Set();
@@ -1517,6 +1582,13 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
         }
       }
 
+      let qtyVal = round2(r.qty);
+      if (stype === 'Sales Bills' && Number(r.qty1) > 0.001) {
+        qtyVal = round2(r.qty1);
+      } else if (stype === 'Debit Note' && Math.abs(Number(r.qty) - Number(r.amt)) < 0.01) {
+        qtyVal = 0;
+      }
+
       return [{
         stype,
         sid: Number(r.Sid) || 0,
@@ -1528,7 +1600,7 @@ async function getOcrOrderDetail(designNo, forceRefresh = false) {
         info,
         itemDesc,
         qty1: round2(r.qty1),
-        qty: round2(r.qty),
+        qty: qtyVal,
         rate: round2(r.rate),
         amt: round2(r.amt),
         linkDesign: ''

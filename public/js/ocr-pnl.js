@@ -753,7 +753,9 @@ const OcrPnl = {
     const colgroup = document.getElementById('ocr-colgroup');
     const thead = document.getElementById('ocr-thead');
     const tbody = document.getElementById('ocr-tbody');
+    const tfoot = document.getElementById('ocr-tfoot');
     const isDes = this.basis === 'des';
+    const k = data.kpis || {};
 
     if (data.viewMode !== 'orders') {
       const labelTitle = data.viewMode === 'buyer' ? 'Buyer' : (data.viewMode === 'merch' ? 'Merchandiser' : 'Month');
@@ -779,7 +781,69 @@ const OcrPnl = {
         </tr>`;
       if (!data.rows || data.rows.length === 0) {
         tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-slate-400">No matching groups.</td></tr>`;
+        if (tfoot) tfoot.innerHTML = '';
         return;
+      }
+      const gSum = data.rows.reduce((a, g) => {
+        a.orders += Number(g.orders) || 0;
+        a.p += Number(g.profitOrders) || 0;
+        a.l += Number(g.lossOrders) || 0;
+        a.pend += Number(g.pendingOrders) || 0;
+        a.orMtr += Number(g.orMtr) || 0;
+        a.desMtr += Number(g.desMtr) || 0;
+        a.gry += Number(g.gryYnAmt) || 0;
+        a.dye += Number(g.dyeingAmt) || 0;
+        a.sw += (Number(g.sizingAmt) || 0) + (Number(g.weavingAmt) || 0);
+        a.wp += (Number(g.washingAmt) || 0) + (Number(g.lotWashInAmt) || 0) + (Number(g.clothPurOnlyAmt) || 0) + (Number(g.trfInAmt) || 0) + (Number(g.salesOtherChgAmt) || 0) + (Number(g.othAmt) || 0);
+        a.less += Number(g.totalLess ?? ((g.ynRtnAmt || 0) + (g.debtAmt || 0) + (g.trfOutAmt || 0) + (g.lotWashOutAmt || 0))) || 0;
+        a.net += Number(g.netExpen) || 0;
+        a.sales += Number(g.salesValue) || 0;
+        a.pnl += Number(g.profitLoss) || 0;
+        return a;
+      }, { orders: 0, p: 0, l: 0, pend: 0, orMtr: 0, desMtr: 0, gry: 0, dye: 0, sw: 0, wp: 0, less: 0, net: 0, sales: 0, pnl: 0 });
+      const gMargin = gSum.sales > 0.01 ? (gSum.pnl / gSum.sales) * 100 : 0;
+      const gDenom = isDes ? gSum.desMtr : gSum.orMtr;
+      if (tfoot) {
+        const showGrand = (data.totalMatched || 0) > data.rows.length && k.salesValue !== undefined;
+        const pageRow = `
+          <tr class="bg-slate-100/95 text-[11px] font-black">
+            <td class="px-2 py-2 text-slate-900">${showGrand ? `PAGE TOTAL (${data.rows.length})` : `TOTAL (${data.rows.length} groups)`}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums">${this.fmtNum(gSum.orders)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ocr-sub"><span class="text-emerald-700">${gSum.p}</span>/<span class="text-rose-700">${gSum.l}</span>/<span class="text-amber-700">${gSum.pend}</span></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div>${this.fmtM(gSum.orMtr)}</div><div class="ocr-sub text-indigo-700">${this.fmtM(gSum.desMtr)}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gSum.gry)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gSum.dye)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gSum.sw)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gSum.wp)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-emerald-700">${gSum.less > 0 ? `−${this.fmtMoney(gSum.less)}` : '—'}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap bg-amber-50/70 text-amber-950"><div>${this.fmtMoney(gSum.net)}</div><div class="ocr-sub text-amber-800">${gDenom > 0 ? `${this.fmtRate(gSum.net / gDenom)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap bg-indigo-50/70 text-indigo-950"><div>${this.fmtMoney(gSum.sales)}</div><div class="ocr-sub text-indigo-700">${gSum.desMtr > 0 ? `${this.fmtRate(gSum.sales / gSum.desMtr)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${gSum.pnl >= 0 ? 'bg-emerald-50/70 text-emerald-800' : 'bg-rose-50/70 text-rose-800'}"><div>${this.fmtMoney(gSum.pnl)}</div><div class="ocr-sub">${gSum.desMtr > 0 ? `${this.fmtRate(gSum.pnl / gSum.desMtr)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${gSum.pnl >= 0 ? 'text-emerald-800' : 'text-rose-800'}">${gSum.sales > 0 ? `${gMargin >= 0 ? '+' : ''}${gMargin.toFixed(1)}%` : '—'}</td>
+          </tr>`;
+        const grandRow = showGrand ? (() => {
+          const gd = isDes ? (k.desMtr || 0) : (k.orMtr || 0);
+          const gWp = (k.washingAmt || 0) + (k.lotWashInAmt || 0) + (k.clothPurOnlyAmt || 0) + (k.trfInAmt || 0) + (k.salesOtherChgAmt || 0) + (k.othAmt || 0);
+          const gLess = k.totalLess ?? ((k.ynRtnAmt || 0) + (k.debtAmt || 0) + (k.trfOutAmt || 0) + (k.lotWashOutAmt || 0));
+          const gm = (k.salesValue || 0) > 0.01 ? ((k.profitLoss || 0) / k.salesValue) * 100 : 0;
+          return `
+            <tr class="bg-indigo-950 text-white text-[11px] font-black border-t border-indigo-800">
+              <td class="px-2 py-2">GRAND TOTAL (${this.fmtNum(data.totalMatched)})</td>
+              <td class="px-1.5 py-2 text-right tabular-nums">${this.fmtNum(k.totalOrders || 0)}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-[9.5px]"><span class="text-emerald-300">${k.profitOrders || 0}</span>/<span class="text-rose-300">${k.lossOrders || 0}</span>/<span class="text-amber-300">${k.pendingSalesOrders || 0}</span></td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div>${this.fmtM(k.orMtr)}</div><div class="text-[9.5px] text-indigo-200">${this.fmtM(k.desMtr)}</div></td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(k.gryYnAmt)}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(k.dyeingAmt)}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney((k.sizingAmt || 0) + (k.weavingAmt || 0))}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gWp)}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-emerald-300">${gLess > 0 ? `−${this.fmtMoney(gLess)}` : '—'}</td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-amber-200"><div>${this.fmtMoney(k.netExpen)}</div><div class="text-[9.5px]">${gd > 0 ? `${this.fmtRate(k.netExpen / gd)}/m` : '—'}</div></td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-indigo-100"><div>${this.fmtMoney(k.salesValue)}</div><div class="text-[9.5px]">${k.desMtr > 0 ? `${this.fmtRate(k.salesValue / k.desMtr)}/m` : '—'}</div></td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${k.profitLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'}"><div>${this.fmtMoney(k.profitLoss)}</div><div class="text-[9.5px]">${k.desMtr > 0 ? `${this.fmtRate(k.profitLoss / k.desMtr)}/m` : '—'}</div></td>
+              <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${k.profitLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${k.salesValue > 0 ? `${gm >= 0 ? '+' : ''}${gm.toFixed(1)}%` : '—'}</td>
+            </tr>`;
+        })() : '';
+        tfoot.innerHTML = pageRow + grandRow;
       }
       tbody.innerHTML = data.rows.map(g => {
         const isPos = g.profitLoss >= 0;
@@ -848,7 +912,62 @@ const OcrPnl = {
 
     if (!data.rows || data.rows.length === 0) {
       tbody.innerHTML = `<tr><td colspan="13" class="px-4 py-10 text-center text-slate-400">No orders match the current filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       return;
+    }
+
+    if (tfoot) {
+      const oSum = data.rows.reduce((a, r) => {
+        a.orMtr += Number(r.orMtr) || 0;
+        a.desMtr += Number(r.desMtr) || 0;
+        a.gry += Number(r.gryYnAmt) || 0;
+        a.dye += Number(r.dyeingAmt) || 0;
+        a.sw += (Number(r.sizingAmt) || 0) + (Number(r.weavingAmt) || 0);
+        a.wp += (Number(r.washingAmt) || 0) + (Number(r.lotWashInAmt) || 0) + (Number(r.clothPurOnlyAmt) || 0) + (Number(r.trfInAmt) || 0) + (Number(r.othAmt) || 0) + (Number(r.salesOtherChgAmt) || 0);
+        a.less += (Number(r.ynRtnAmt) || 0) + (Number(r.debtAmt) || 0) + (Number(r.trfOutAmt) || 0) + (Number(r.lotWashOutAmt) || 0);
+        a.net += Number(r.adjNetExpen) || 0;
+        a.sales += Number(r.salesValue) || 0;
+        a.pnl += Number(r.adjProfitLoss) || 0;
+        return a;
+      }, { orMtr: 0, desMtr: 0, gry: 0, dye: 0, sw: 0, wp: 0, less: 0, net: 0, sales: 0, pnl: 0 });
+      const oDenom = isDes ? oSum.desMtr : oSum.orMtr;
+      const oMargin = oSum.sales > 0.01 ? (oSum.pnl / oSum.sales) * 100 : 0;
+      const showGrand = (data.totalMatched || 0) > data.rows.length && k.salesValue !== undefined;
+      const pRow = `
+        <tr class="bg-slate-100/95 text-[11px] font-black">
+          <td colspan="3" class="px-2 py-2 text-slate-900">${showGrand ? `PAGE TOTAL (${data.rows.length} orders)` : `TOTAL (${data.rows.length} orders)`}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div>${this.fmtM(oSum.orMtr)}</div><div class="ocr-sub text-indigo-700">${this.fmtM(oSum.desMtr)}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(oSum.gry)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(oSum.dye)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(oSum.sw)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(oSum.wp)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-emerald-700">${oSum.less > 0 ? `−${this.fmtMoney(oSum.less)}` : '—'}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap bg-amber-50/70 text-amber-950"><div>${this.fmtMoney(oSum.net)}</div><div class="ocr-sub text-amber-800">${oDenom > 0 ? `${this.fmtRate(oSum.net / oDenom)}/m` : '—'}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap bg-indigo-50/70 text-indigo-950"><div>${this.fmtMoney(oSum.sales)}</div><div class="ocr-sub text-indigo-700">${oSum.desMtr > 0 ? `${this.fmtRate(oSum.sales / oSum.desMtr)}/m` : '—'}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${oSum.pnl >= 0 ? 'bg-emerald-50/70 text-emerald-800' : 'bg-rose-50/70 text-rose-800'}"><div>${this.fmtMoney(oSum.pnl)}</div><div class="ocr-sub">${oSum.desMtr > 0 ? `${this.fmtRate(oSum.pnl / oSum.desMtr)}/m` : '—'}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${oSum.pnl >= 0 ? 'text-emerald-800' : 'text-rose-800'}">${oSum.sales > 0 ? `${oMargin >= 0 ? '+' : ''}${oMargin.toFixed(1)}%` : '—'}</td>
+        </tr>`;
+      const gRow = showGrand ? (() => {
+        const gd = isDes ? (k.desMtr || 0) : (k.orMtr || 0);
+        const gWp = (k.washingAmt || 0) + (k.lotWashInAmt || 0) + (k.clothPurOnlyAmt || 0) + (k.trfInAmt || 0) + (k.salesOtherChgAmt || 0) + (k.othAmt || 0);
+        const gLess = k.totalLess ?? ((k.ynRtnAmt || 0) + (k.debtAmt || 0) + (k.trfOutAmt || 0) + (k.lotWashOutAmt || 0));
+        const gm = (k.salesValue || 0) > 0.01 ? ((k.profitLoss || 0) / k.salesValue) * 100 : 0;
+        return `
+          <tr class="bg-indigo-950 text-white text-[11px] font-black border-t border-indigo-800">
+            <td colspan="3" class="px-2 py-2">GRAND TOTAL (${this.fmtNum(data.totalMatched)} orders)</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div>${this.fmtM(k.orMtr)}</div><div class="text-[9.5px] text-indigo-200">${this.fmtM(k.desMtr)}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(k.gryYnAmt)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(k.dyeingAmt)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney((k.sizingAmt || 0) + (k.weavingAmt || 0))}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtMoney(gWp)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-emerald-300">${gLess > 0 ? `−${this.fmtMoney(gLess)}` : '—'}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-amber-200"><div>${this.fmtMoney(k.netExpen)}</div><div class="text-[9.5px]">${gd > 0 ? `${this.fmtRate(k.netExpen / gd)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap text-indigo-100"><div>${this.fmtMoney(k.salesValue)}</div><div class="text-[9.5px]">${k.desMtr > 0 ? `${this.fmtRate(k.salesValue / k.desMtr)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${k.profitLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'}"><div>${this.fmtMoney(k.profitLoss)}</div><div class="text-[9.5px]">${k.desMtr > 0 ? `${this.fmtRate(k.profitLoss / k.desMtr)}/m` : '—'}</div></td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap ${k.profitLoss >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${k.salesValue > 0 ? `${gm >= 0 ? '+' : ''}${gm.toFixed(1)}%` : '—'}</td>
+          </tr>`;
+      })() : '';
+      tfoot.innerHTML = pRow + gRow;
     }
 
     tbody.innerHTML = data.rows.map(r => {
@@ -1187,6 +1306,7 @@ const OcrPnl = {
                 </tr>
               </thead>
               <tbody id="ocr-modal-ledger-tbody" class="divide-y divide-slate-100"></tbody>
+              <tfoot id="ocr-modal-ledger-tfoot" class="bg-slate-100 border-t-2 border-slate-300 font-black text-slate-900 text-[11px] sticky bottom-0"></tfoot>
             </table>
           </div>
         </div>`;
@@ -1220,8 +1340,8 @@ const OcrPnl = {
       tbody.innerHTML = rows.map(r => {
         const isTrf = r.stype === 'Cloth Transfer';
         const isTrfOut = r.stype === 'Cloth Transfer Out';
-        const isLotIn = r.stype === 'LOT Transfer In';
-        const isLotOut = r.stype === 'LOT Transfer Out';
+        const isLotIn = r.stype === 'LOT Transfer In' || r.stype === 'Process Transfer In';
+        const isLotOut = r.stype === 'LOT Transfer Out' || r.stype === 'Process Transfer Out';
         const isSalesChg = r.stype === 'Sales Other Charges';
         const isOth = r.stype === 'Oth/Gen Bills';
         const partyCell = r.linkDesign
@@ -1229,6 +1349,7 @@ const OcrPnl = {
           : this.esc(r.partyName);
         const typeCls = isTrf ? 'text-fuchsia-800' : (isTrfOut ? 'text-amber-800' : (isLotIn ? 'text-teal-800' : (isLotOut ? 'text-orange-800' : (isSalesChg ? 'text-sky-800' : (isOth ? 'text-slate-800' : 'text-indigo-800')))));
         const rowBg = isTrf ? 'bg-fuchsia-50/50' : (isTrfOut ? 'bg-amber-50/40' : (isLotIn ? 'bg-teal-50' : (isLotOut ? 'bg-orange-50/50' : (isSalesChg ? 'bg-sky-50/50' : ''))));
+        const qtyDisp = Number(r.qty || r.qty1 || 0);
         return `
         <tr class="${rowBg} text-[11.5px]">
           <td class="px-2 py-1.5 font-bold whitespace-nowrap ${typeCls}">${this.esc(r.stype)}</td>
@@ -1236,11 +1357,32 @@ const OcrPnl = {
           <td class="px-2 py-1.5 whitespace-nowrap font-mono">${this.esc(r.docNo || r.refNo)}</td>
           <td class="px-2 py-1.5 max-w-[190px]"><span class="ocr-trunc" data-tip="${this.esc(r.partyName)}">${partyCell}</span></td>
           <td class="px-2 py-1.5 max-w-[230px] ${isOth || isSalesChg || isLotIn || isLotOut ? 'text-slate-800 font-semibold' : 'text-slate-600'}"><span class="ocr-trunc" data-tip="${this.esc(r.itemDesc && r.info && r.itemDesc !== r.info ? `${r.itemDesc} • ${r.info}` : (r.itemDesc || r.info || '-'))}">${this.esc(r.itemDesc || r.info || '-')}</span></td>
-          <td class="px-2 py-1.5 text-right tabular-nums">${(r.qty || r.qty1 || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+          <td class="px-2 py-1.5 text-right tabular-nums">${qtyDisp ? qtyDisp.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—'}</td>
           <td class="px-2 py-1.5 text-right tabular-nums">${r.rate ? this.fmtRate(r.rate) : '—'}</td>
           <td class="px-2 py-1.5 text-right font-bold tabular-nums ${isTrfOut ? 'text-amber-900' : (isTrf ? 'text-fuchsia-900' : (isLotIn ? 'text-teal-900' : (isLotOut ? 'text-orange-900' : (isSalesChg ? 'text-sky-900' : ''))))}">${this.fmtMoney(r.amt, false)}</td>
         </tr>`;
       }).join('') || `<tr><td colspan="8" class="px-3 py-6 text-center text-slate-400">No entries.</td></tr>`;
+
+      const ltfoot = document.getElementById('ocr-modal-ledger-tfoot');
+      if (ltfoot) {
+        if (!rows.length) {
+          ltfoot.innerHTML = '';
+        } else {
+          const skipQtyTypes = new Set(['Debit Note', 'Sales Other Charges', 'Oth/Gen Bills']);
+          const totalQty = rows.reduce((s, r) => s + (this.modalTypeFilter === 'ALL' && skipQtyTypes.has(r.stype) ? 0 : (Number(r.qty || r.qty1) || 0)), 0);
+          const totalAmt = rows.reduce((s, r) => s + (Number(r.amt) || 0), 0);
+          const avgRate = totalQty > 0.01 ? Math.abs(totalAmt) / totalQty : 0;
+          const lbl = this.modalTypeFilter === 'ALL' ? `TOTAL (${rows.length} entries)` : `${this.esc(this.modalTypeFilter)} TOTAL (${rows.length})`;
+          const qtySuffix = this.modalTypeFilter === 'ALL' ? ' m/qty' : (/(Yarn|Return)/i.test(this.modalTypeFilter) ? '' : ' m');
+          ltfoot.innerHTML = `
+            <tr>
+              <td colspan="5" class="px-2 py-2 text-slate-900">${lbl}</td>
+              <td class="px-2 py-2 text-right tabular-nums text-indigo-900 whitespace-nowrap">${totalQty > 0.001 ? `${totalQty.toLocaleString('en-IN', { maximumFractionDigits: 2 })}${qtySuffix}` : '—'}</td>
+              <td class="px-2 py-2 text-right tabular-nums text-slate-600 whitespace-nowrap">${avgRate > 0 ? this.fmtRate(avgRate) : '—'}</td>
+              <td class="px-2 py-2 text-right tabular-nums ${totalAmt < 0 ? 'text-orange-900' : 'text-slate-900'} whitespace-nowrap">${this.fmtMoney(totalAmt, false)}</td>
+            </tr>`;
+        }
+      }
     }
   },
 

@@ -341,6 +341,7 @@ const GreyStock = {
   renderTable() {
     const thead = document.getElementById('gs-thead');
     const tbody = document.getElementById('gs-tbody');
+    const tfoot = document.getElementById('gs-tfoot');
     const mobile = document.getElementById('gs-mobile-cards');
 
     if (this.viewMode === 'party' || this.viewMode === 'merch') {
@@ -355,6 +356,33 @@ const GreyStock = {
         <th class="px-2 py-2 text-right" style="width:11%">Finished Total</th>
         <th class="px-2 py-2 text-right" style="width:11%">Value ₹</th>
       </tr>`;
+
+      if (tfoot) {
+        if (!this.rows.length) tfoot.innerHTML = '';
+        else {
+          const s = this.rows.reduce((a, r) => {
+            a.gOrd += Number(r.greyOrderCount) || 0;
+            a.ord += Number(r.orderCount) || 0;
+            a.u1 += Number(r.greyUnchkMtr) || 0;
+            a.u2 += Number(r.greyUnpackMtr) || 0;
+            a.u3 += Number(r.greyUnbilledMtr) || 0;
+            a.gt += Number(r.greyTotalMtr) || 0;
+            a.ft += Number(r.finTotalMtr) || 0;
+            a.val += Number(this.stockMode === 'grey' ? r.greyValueRs : r.totalValueRs) || 0;
+            return a;
+          }, { gOrd: 0, ord: 0, u1: 0, u2: 0, u3: 0, gt: 0, ft: 0, val: 0 });
+          tfoot.innerHTML = `<tr>
+            <td class="px-2.5 py-2">TOTAL (${this.rows.length} groups)</td>
+            <td class="px-2 py-2 text-right tabular-nums">${s.gOrd} / ${s.ord}</td>
+            <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.u1, 0)}</td>
+            <td class="px-2 py-2 text-right tabular-nums text-sky-800">${this.fmtNum(s.u2, 0)}</td>
+            <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtNum(s.u3, 0)}</td>
+            <td class="px-2 py-2 text-right tabular-nums">${this.fmtNum(s.gt, 0)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.ft, 0)} m</td>
+            <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+          </tr>`;
+        }
+      }
 
       tbody.innerHTML = this.rows.map((r, i) => `
         <tr data-grp-idx="${i}" class="cursor-pointer hover:bg-indigo-50/40">
@@ -425,8 +453,56 @@ const GreyStock = {
 
     if (!this.rows.length) {
       tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">No stock orders match your filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-400 text-xs">No matching orders.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      if (isAll) {
+        const s = this.rows.reduce((a, r) => {
+          a.ord += Number(r.orderMtr) || 0;
+          a.bal += Number(r.balMtr) || 0;
+          a.gu += Number(r.greyUnchkMtr) || 0;
+          a.gp += Number(r.greyUnpackMtr) || 0;
+          a.fu += Number(r.finUnchkMtr) || 0;
+          a.fp += Number(r.finUnpackMtr) || 0;
+          a.tot += Number(r.totalMtr) || 0;
+          a.val += Number(r.valueRs) || 0;
+          return a;
+        }, { ord: 0, bal: 0, gu: 0, gp: 0, fu: 0, fp: 0, tot: 0, val: 0 });
+        tfoot.innerHTML = `<tr>
+          <td colspan="3" class="px-2 py-2">PAGE TOTAL (${this.rows.length} orders)</td>
+          <td class="px-1.5 py-2 text-right tabular-nums"><div>${this.fmtNum(s.ord, 0)}</div><div class="text-[8.5px] text-slate-600">Bal ${this.fmtNum(s.bal, 0)}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.gu, 0)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-sky-800">${this.fmtNum(s.gp, 0)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-amber-700">${this.fmtNum(s.fu, 0)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800">${this.fmtNum(s.fp, 0)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums">${this.fmtNum(s.tot, 0)} m</td>
+          <td class="px-2 py-2 text-right tabular-nums text-indigo-800">${this.fmtMoney(s.val)}</td>
+        </tr>`;
+      } else {
+        const s = this.rows.reduce((a, r) => {
+          a.ord += Number(r.orderMtr) || 0;
+          a.des += Number(r.desMtr) || 0;
+          a.u1 += Number(isFin ? r.finUnchkMtr : r.greyUnchkMtr) || 0;
+          a.u2 += Number(isFin ? r.finUnpackMtr : r.greyUnpackMtr) || 0;
+          a.u3 += Number(isFin ? r.finUnbilledMtr : r.greyUnbilledMtr) || 0;
+          a.tot += Number(isFin ? r.finTotalMtr : r.greyTotalMtr) || 0;
+          a.val += Number(isFin ? r.finValueRs : r.greyValueRs) || 0;
+          return a;
+        }, { ord: 0, des: 0, u1: 0, u2: 0, u3: 0, tot: 0, val: 0 });
+        tfoot.innerHTML = `<tr>
+          <td colspan="3" class="px-2 py-2">PAGE TOTAL (${this.rows.length} orders)</td>
+          <td class="px-1.5 py-2 text-right tabular-nums"><div>${this.fmtNum(s.ord, 0)}</div><div class="text-[8.5px] text-emerald-700">Des ${this.fmtNum(s.des, 0)}</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-amber-800">${this.fmtNum(s.u1, 1)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-sky-800">${this.fmtNum(s.u2, 1)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-indigo-800">${this.fmtNum(s.u3, 1)}</td>
+          <td class="px-2 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtNum(s.tot, 1)} m</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-indigo-800 whitespace-nowrap">${this.fmtMoney(s.val)}</td>
+          <td></td>
+        </tr>`;
+      }
     }
 
     tbody.innerHTML = this.rows.map((r, i) => {

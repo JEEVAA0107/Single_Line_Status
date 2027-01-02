@@ -1871,10 +1871,606 @@ async function getDyeingTableRows({
   };
 }
 
+/**
+ * Dyeing Speed / Turnaround Leaderboard (Strict Read-Only)
+ * Measures exact days from first dyeing delivery DC -> first & latest inward receipt,
+ * grouped by Team (BuyOrd_Posting.Order_by) & Merchandiser across 2-2-2 month buckets
+ * covering any 6-month window (default: last 6 full months, e.g. Jul-Dec 2026).
+ */
+function buildTwoMonthBuckets(windowKey = 'last6full') {
+  const mk = (year, monthIdx0, label) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const sDate = new Date(Date.UTC(year, monthIdx0, 1));
+    const eDate = new Date(Date.UTC(year, monthIdx0 + 2, 0));
+    const from = `${sDate.getUTCFullYear()}-${pad(sDate.getUTCMonth() + 1)}-01`;
+    const to = `${eDate.getUTCFullYear()}-${pad(eDate.getUTCMonth() + 1)}-${pad(eDate.getUTCDate())}`;
+    return { key: `${from}_${to}`, label, from, to };
+  };
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const labelFor = (y, m0) => {
+    const d1 = new Date(Date.UTC(y, m0, 1));
+    const d2 = new Date(Date.UTC(y, m0 + 1, 1));
+    const y1 = d1.getUTCFullYear();
+    const y2 = d2.getUTCFullYear();
+    return y1 === y2
+      ? `${MONTHS[d1.getUTCMonth()]}–${MONTHS[d2.getUTCMonth()]} ${y2}`
+      : `${MONTHS[d1.getUTCMonth()]} '${String(y1).slice(2)}–${MONTHS[d2.getUTCMonth()]} '${String(y2).slice(2)}`;
+  };
+
+  const now = new Date();
+  let endYear = now.getFullYear();
+  let endMonth0 = now.getMonth(); // 0-indexed current month
+  if (windowKey === 'last6full') {
+    endMonth0 -= 1; // end at previous full month (e.g. Dec 2026 when today is Jan 2027)
+  } else if (windowKey === 'prev6full') {
+    endMonth0 -= 7; // 6 months before last6full (e.g. Jan-Jun 2026)
+  }
+  const endDt = new Date(Date.UTC(endYear, endMonth0, 1));
+  const ey = endDt.getUTCFullYear();
+  const em = endDt.getUTCMonth();
+
+  // 3 consecutive 2-month buckets ending at (ey, em)
+  return [
+    mk(ey, em - 5, labelFor(ey, em - 5)),
+    mk(ey, em - 3, labelFor(ey, em - 3)),
+    mk(ey, em - 1, labelFor(ey, em - 1))
+  ];
+}
+
+function medianOf(nums) {
+  if (!nums || nums.length === 0) return null;
+  const s = nums.slice().sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : round2((s[mid - 1] + s[mid]) / 2);
+}
+
+const CORE_TEAMS = ['RANJITH', 'RAGU', 'MANOJ', 'JASWANTH'];
+
+function normalizeCoreTeam(raw) {
+  const s = cleanStr(raw).toUpperCase();
+  if (s === 'RANJIT' || s === 'RANJITH') return 'RANJITH';
+  if (s === 'RAGU') return 'RAGU';
+  if (s === 'MANOJ') return 'MANOJ';
+  if (s === 'JASWANTH' || s === 'JASWATH') return 'JASWANTH';
+  return '';
+}
+
+async function fetchDyeingTurnaroundDataset(forceRefresh = false) {
+  const result = await fetchWithDedupe('dyeing:turnaround:v3', SHARED_FRESH_MS, SHARED_STALE_MS, async () => {
+    const t0 = Date.now();
+    const [yarnDel, yarnRcv, clothDel, clothRcv, buyerMetaMap] = await Promise.all([
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Dly_Dcno, ''))) AS outDc,
+          LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+          CONVERT(varchar(10), MIN(Dcdt), 120) AS outDt,
+          SUM(ISNULL(qty, 0)) AS sentQty,
+          MAX(LTRIM(RTRIM(ISNULL(VechNo, '')))) AS vehNo,
+          MAX(LTRIM(RTRIM(ISNULL(rem, '')))) AS rem,
+          MAX(LTRIM(RTRIM(ISNULL(name, '')))) AS vendorName,
+          MAX(LTRIM(RTRIM(ISNULL(Org_sh, '')))) AS orgSh
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Delivery
+        WHERE Delivery_Type = 'Dyeing'
+          AND Dcdt >= '2025-07-01'
+          AND NULLIF(LTRIM(RTRIM(ISNULL(OrdNo, ''))), '') IS NOT NULL
+          AND NULLIF(LTRIM(RTRIM(ISNULL(DesignNo, ''))), '') IS NOT NULL
+        GROUP BY LTRIM(RTRIM(ISNULL(Dly_Dcno, ''))), LTRIM(RTRIM(ISNULL(OrdNo, ''))), LTRIM(RTRIM(ISNULL(DesignNo, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Dly_Dcno, ''))) AS outDc,
+          LTRIM(RTRIM(ISNULL(OrdNo, ''))) AS poNo,
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+          CONVERT(varchar(10), Dcdt, 120) AS inwDt,
+          SUM(ISNULL(qty, 0)) AS rcvQty,
+          COUNT(DISTINCT Dcno) AS rcvDcs,
+          MAX(LTRIM(RTRIM(ISNULL(name, '')))) AS vendorName
+        FROM Dinesh_Weaving_ERP.dbo.Yarn_Received
+        WHERE Received_Type = 'Dyeing'
+          AND Dcdt >= '2025-10-01'
+          AND NULLIF(LTRIM(RTRIM(ISNULL(OrdNo, ''))), '') IS NOT NULL
+          AND NULLIF(LTRIM(RTRIM(ISNULL(DesignNo, ''))), '') IS NOT NULL
+        GROUP BY LTRIM(RTRIM(ISNULL(Dly_Dcno, ''))), LTRIM(RTRIM(ISNULL(OrdNo, ''))), LTRIM(RTRIM(ISNULL(DesignNo, ''))), Dcdt
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))) AS outDc,
+          LTRIM(RTRIM(ISNULL(V_Order, ''))) AS poNo,
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+          CONVERT(varchar(10), MIN(Dcdt), 120) AS outDt,
+          SUM(ISNULL(Mtr, 0)) AS sentQty,
+          MAX(LTRIM(RTRIM(ISNULL(Vehicle_No, '')))) AS vehNo,
+          MAX(LTRIM(RTRIM(ISNULL(Driver_name, '')))) AS drvName,
+          MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS rem,
+          MAX(LTRIM(RTRIM(ISNULL(Vendor_Name, '')))) AS vendorName,
+          MAX(LTRIM(RTRIM(ISNULL(Org_sh, '')))) AS orgSh,
+          MAX(LTRIM(RTRIM(ISNULL(Process_type, '')))) AS processType
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Delivery
+        WHERE Dc_type = 'Process Delivery'
+          AND Dcdt >= '2025-07-01'
+          AND NULLIF(LTRIM(RTRIM(ISNULL(V_Order, ''))), '') IS NOT NULL
+          AND NULLIF(LTRIM(RTRIM(ISNULL(DesignNo, ''))), '') IS NOT NULL
+        GROUP BY LTRIM(RTRIM(ISNULL(Dcno_Yearid, ''))), LTRIM(RTRIM(ISNULL(V_Order, ''))), LTRIM(RTRIM(ISNULL(DesignNo, '')))
+      `),
+      executeReadOnlyQuery(`
+        SELECT
+          LTRIM(RTRIM(ISNULL(Dlyno, ''))) AS outDc,
+          LTRIM(RTRIM(ISNULL(V_order, ''))) AS poNo,
+          LTRIM(RTRIM(ISNULL(DesignNo, ''))) AS designNo,
+          CONVERT(varchar(10), Inwdt, 120) AS inwDt,
+          SUM(ISNULL(TMtr, 0)) AS rcvQty,
+          COUNT(DISTINCT refno) AS rcvDcs,
+          MAX(LTRIM(RTRIM(ISNULL(yname, '')))) AS vendorName,
+          MAX(LTRIM(RTRIM(ISNULL(remarks, '')))) AS rem
+        FROM Dinesh_Weaving_ERP.dbo.Cloth_Pur_Inw
+        WHERE Inw_type = 'Process Inward'
+          AND Inwdt >= '2025-10-01'
+          AND NULLIF(LTRIM(RTRIM(ISNULL(V_order, ''))), '') IS NOT NULL
+          AND NULLIF(LTRIM(RTRIM(ISNULL(DesignNo, ''))), '') IS NOT NULL
+        GROUP BY LTRIM(RTRIM(ISNULL(Dlyno, ''))), LTRIM(RTRIM(ISNULL(V_order, ''))), LTRIM(RTRIM(ISNULL(DesignNo, ''))), Inwdt
+      `),
+      fetchBuyerMetaAll(false)
+    ]);
+
+    // Build dynamic Merchandiser -> Core Team map strictly from orders taken under the 4 team leads
+    const merchTeamCounts = new Map();
+    for (const meta of buyerMetaMap.values()) {
+      const m = cleanStr(meta.merchandiser).toUpperCase();
+      const t = normalizeCoreTeam(meta.orderTakenBy);
+      if (!m || !t) continue;
+      if (!merchTeamCounts.has(m)) merchTeamCounts.set(m, new Map());
+      const tm = merchTeamCounts.get(m);
+      tm.set(t, (tm.get(t) || 0) + 1);
+    }
+    const merchToTeam = new Map();
+    for (const [m, tm] of merchTeamCounts.entries()) {
+      let best = '';
+      let bestCnt = -1;
+      for (const [t, c] of tm.entries()) {
+        if (c > bestCnt) { best = t; bestCnt = c; }
+      }
+      if (best) merchToTeam.set(m, best);
+    }
+
+    const isInvalidYarnOut = (d) => {
+      const veh = cleanStr(d.vehNo);
+      if (!veh || veh === '-') return true;
+      if (/MILL TO MILL|MILL TO BUYER|USED THIS ORDER|DEL DATE/i.test(cleanStr(d.rem))) return true;
+      return false;
+    };
+    const isInvalidClothOut = (d) => {
+      const veh = cleanStr(d.vehNo);
+      if (!veh || veh === '-') return true;
+      if (/MILL TO MILL|MILL TO BUYER/i.test(`${cleanStr(d.drvName)} ${cleanStr(d.rem)}`)) return true;
+      return false;
+    };
+
+    const buildOutwardNextInward = (delRows, rcvRows, stream) => {
+      const delByDc = new Map();
+      const delByPo = new Map();
+      for (const d of delRows) {
+        if (stream === 'yarn' ? isInvalidYarnOut(d) : isInvalidClothOut(d)) continue;
+        const outDc = cleanStr(d.outDc).toUpperCase();
+        const poKey = cleanStr(d.poNo).toUpperCase();
+        const dsKey = cleanStr(d.designNo).toUpperCase();
+        if (!poKey || !dsKey || !d.outDt) continue;
+        if (outDc && outDc !== '-') delByDc.set(`${outDc}|${poKey}|${dsKey}`, d);
+        const pk = `${poKey}|${dsKey}`;
+        if (!delByPo.has(pk)) delByPo.set(pk, []);
+        delByPo.get(pk).push(d);
+      }
+      for (const list of delByPo.values()) list.sort((a, b) => a.outDt.localeCompare(b.outDt));
+
+      // Aggregate matched inwards per Outward DC so partial lots don't double-count an outward DC
+      const agg = new Map();
+      for (const r of rcvRows) {
+        const poNo = cleanStr(r.poNo);
+        const designNo = cleanStr(r.designNo);
+        if (!poNo || !designNo || designNo === '-' || designNo === '0' || !r.inwDt) continue;
+        if (stream === 'cloth' && /MILL TO MILL|MILL TO BUYER/i.test(cleanStr(r.rem))) continue;
+
+        const rDc = cleanStr(r.outDc).toUpperCase();
+        const poKey = poNo.toUpperCase();
+        const dsKey = designNo.toUpperCase();
+        let d = (rDc && rDc !== '-') ? delByDc.get(`${rDc}|${poKey}|${dsKey}`) : null;
+        let matchVia = 'dc';
+        if (!d && stream === 'cloth') {
+          // Fallback for inward entries missing DC reference: pair with latest real outward strictly before inward date
+          const list = delByPo.get(`${poKey}|${dsKey}`);
+          if (list) {
+            for (let i = list.length - 1; i >= 0; i--) {
+              if (list[i].outDt < r.inwDt) { d = list[i]; matchVia = 'next'; break; }
+            }
+          }
+        }
+        if (!d || !d.outDt) continue;
+        const diffDays = daysBetween(d.outDt, r.inwDt);
+        // Strictly next inward after outward (days >= 1; excludes same-day / backdated entries)
+        if (diffDays === null || diffDays < 1 || diffDays > 365) continue;
+
+        const aggKey = `${cleanStr(d.outDc).toUpperCase() || d.outDt}|${poKey}|${dsKey}`;
+        if (!agg.has(aggKey)) {
+          agg.set(aggKey, {
+            d,
+            poNo,
+            designNo,
+            outDc: cleanStr(d.outDc) || '-',
+            matchVia,
+            firstInwDt: r.inwDt,
+            lastInwDt: r.inwDt,
+            rcvQty: 0,
+            rcvDcs: 0,
+            vendorName: cleanStr(r.vendorName || d.vendorName) || '-'
+          });
+        }
+        const g = agg.get(aggKey);
+        if (r.inwDt < g.firstInwDt) g.firstInwDt = r.inwDt;
+        if (r.inwDt > g.lastInwDt) g.lastInwDt = r.inwDt;
+        g.rcvQty = round2(g.rcvQty + (Number(r.rcvQty) || 0));
+        g.rcvDcs += Number(r.rcvDcs) || 0;
+        if (g.matchVia !== 'dc' && matchVia === 'dc') g.matchVia = 'dc';
+      }
+
+      const out = [];
+      for (const g of agg.values()) {
+        const meta = buyerMetaMap.get(g.designNo.toUpperCase()) || {};
+        const merchandiser = cleanStr(meta.merchandiser).toUpperCase() || 'UNASSIGNED';
+        const directTeam = normalizeCoreTeam(meta.orderTakenBy);
+        const team = directTeam || merchToTeam.get(merchandiser) || '';
+        if (!team) continue; // Strictly ONLY the 4 teams: RANJITH, RAGU, MANOJ, JASWANTH
+
+        const pTypeRaw = stream === 'yarn' ? 'Yarn Dyeing' : (cleanStr(g.d.processType) || 'Cloth Processing');
+        const kind = stream === 'yarn' ? 'yarn' : (/DYE/i.test(pTypeRaw) ? 'cloth' : 'finish');
+        const firstDays = daysBetween(g.d.outDt, g.firstInwDt);
+        const fullDays = daysBetween(g.d.outDt, g.lastInwDt);
+        const orgSh = cleanStr(g.d.orgSh).toUpperCase() || (g.designNo.toUpperCase().startsWith('MTM') ? 'MTM' : 'DEPL');
+
+        out.push({
+          kind, // 'yarn' | 'cloth' (true cloth dyeing) | 'finish' (washing/finishing/singeing)
+          poNo: g.poNo,
+          outDc: g.outDc,
+          matchVia: g.matchVia,
+          designNo: g.designNo,
+          orgSh,
+          team,
+          merchandiser,
+          buyerName: cleanStr(meta.buyerName) || '-',
+          vendorName: g.vendorName,
+          processType: pTypeRaw,
+          firstSentDt: g.d.outDt,
+          firstInwDt: g.firstInwDt,
+          lastInwDt: g.lastInwDt,
+          firstDays,
+          fullDays: (fullDays !== null && fullDays >= firstDays) ? fullDays : firstDays,
+          sentQty: round2(g.d.sentQty),
+          rcvQty: round2(g.rcvQty),
+          rcvDcs: g.rcvDcs,
+          unit: stream === 'yarn' ? 'kg' : 'm'
+        });
+      }
+      return out;
+    };
+
+    const records = [
+      ...buildOutwardNextInward(yarnDel, yarnRcv, 'yarn'),
+      ...buildOutwardNextInward(clothDel, clothRcv, 'cloth')
+    ];
+
+    const merchs = Array.from(new Set(records.map(r => r.merchandiser))).sort();
+
+    return {
+      records,
+      teams: CORE_TEAMS,
+      merchs,
+      sqlTimeMs: Date.now() - t0
+    };
+  }, forceRefresh);
+  return result.data;
+}
+
+function summarizeBucket(list, daysField, fastThreshold) {
+  if (!list || list.length === 0) {
+    return { count: 0, avgDays: null, medianDays: null, fastPct: 0, fastCount: 0, minDays: null, maxDays: null };
+  }
+  let sum = 0;
+  let fastCnt = 0;
+  let minD = Infinity;
+  let maxD = -Infinity;
+  const vals = [];
+  for (let i = 0; i < list.length; i++) {
+    const v = Number(list[i][daysField]) || 0;
+    sum += v;
+    vals.push(v);
+    if (v <= fastThreshold) fastCnt++;
+    if (v < minD) minD = v;
+    if (v > maxD) maxD = v;
+  }
+  return {
+    count: list.length,
+    avgDays: round2(sum / list.length),
+    medianDays: medianOf(vals),
+    fastCount: fastCnt,
+    fastPct: round2((fastCnt / list.length) * 100),
+    minDays: minD,
+    maxDays: maxD
+  };
+}
+
+function buildLeaderboard(records, groupKeyFn, extraMetaFn, buckets, daysField, fastThreshold, minOrders) {
+  const groups = new Map();
+  for (const r of records) {
+    const bIdx = buckets.findIndex(b => r.firstInwDt >= b.from && r.firstInwDt <= b.to);
+    if (bIdx === -1) continue;
+    const key = groupKeyFn(r);
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        ...extraMetaFn(r),
+        all: [],
+        byBucket: buckets.map(() => []),
+        yarnCount: 0,
+        clothCount: 0,
+        merchSet: new Set()
+      });
+    }
+    const g = groups.get(key);
+    g.all.push(r);
+    g.byBucket[bIdx].push(r);
+    if (r.kind === 'yarn') g.yarnCount++;
+    else g.clothCount++;
+    g.merchSet.add(r.merchandiser);
+  }
+
+  const rows = [];
+  for (const g of groups.values()) {
+    if (g.all.length < minOrders) continue;
+    const overall = summarizeBucket(g.all, daysField, fastThreshold);
+    const bStats = g.byBucket.map((list, idx) => ({
+      bucketKey: buckets[idx].key,
+      label: buckets[idx].label,
+      ...summarizeBucket(list, daysField, fastThreshold)
+    }));
+    const firstNonEmpty = bStats.find(b => b.avgDays !== null);
+    const lastNonEmpty = [...bStats].reverse().find(b => b.avgDays !== null);
+    const trendDelta = (firstNonEmpty && lastNonEmpty && firstNonEmpty.bucketKey !== lastNonEmpty.bucketKey)
+      ? round2(lastNonEmpty.avgDays - firstNonEmpty.avgDays)
+      : null;
+
+    rows.push({
+      key: g.key,
+      name: g.name,
+      team: g.team || g.name,
+      merchCount: g.merchSet.size,
+      yarnCount: g.yarnCount,
+      clothCount: g.clothCount,
+      ...overall,
+      buckets: bStats,
+      trendDelta
+    });
+  }
+
+  rows.sort((a, b) => (a.avgDays ?? 9999) - (b.avgDays ?? 9999) || b.count - a.count || a.name.localeCompare(b.name));
+  rows.forEach((r, i) => { r.rank = i + 1; });
+  return rows;
+}
+
+async function getDyeingTurnaroundReport({
+  processMode = 'all',    // 'all' | 'yarn' | 'cloth'
+  orderCategory = 'ALL',  // 'ALL' | 'DEPL' | 'MTM'
+  team = 'ALL',
+  windowKey = 'last6full', // 'last6full' | 'rolling6' | 'prev6full'
+  metric = 'first',       // 'first' | 'full'
+  fastDays = 7,
+  minOrders = 1,
+  search = '',
+  forceRefresh = false
+} = {}) {
+  const t0 = Date.now();
+  const ds = await fetchDyeingTurnaroundDataset(forceRefresh);
+  const buckets = buildTwoMonthBuckets(windowKey);
+  const winFrom = buckets[0].from;
+  const winTo = buckets[buckets.length - 1].to;
+  const daysField = metric === 'full' ? 'fullDays' : 'firstDays';
+  const fastThreshold = Math.max(1, Math.min(60, Number(fastDays) || 7));
+  const minOrd = Math.max(1, Number(minOrders) || 1);
+  const q = cleanStr(search).toLowerCase();
+  const teamUpper = cleanStr(team).toUpperCase();
+  const catUpper = cleanStr(orderCategory).toUpperCase();
+
+  const matched = ds.records.filter(r => {
+    if (r.firstInwDt < winFrom || r.firstInwDt > winTo) return false;
+    if (processMode === 'yarn' && r.kind !== 'yarn') return false;
+    else if (processMode === 'cloth' && r.kind !== 'cloth') return false;
+    else if (processMode === 'finish' && r.kind !== 'finish') return false;
+    else if (processMode === 'all' && r.kind === 'finish') return false; // Pure dyeing only (Yarn + Cloth Dyeing)
+    if (catUpper && catUpper !== 'ALL' && r.orgSh !== catUpper) return false;
+    if (teamUpper && teamUpper !== 'ALL' && r.team !== teamUpper) return false;
+    if (q) {
+      const hay = `${r.designNo} ${r.poNo} ${r.outDc || ''} ${r.team} ${r.merchandiser} ${r.vendorName} ${r.buyerName} ${r.processType || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  // Hide UNASSIGNED from fastest leaderboard podium unless explicitly searched
+  const teamBoard = buildLeaderboard(
+    matched,
+    r => r.team,
+    r => ({ name: r.team, team: r.team }),
+    buckets,
+    daysField,
+    fastThreshold,
+    minOrd
+  );
+
+  // Track primary team per merchandiser (most frequent team in window)
+  const merchTeamCounts = new Map();
+  for (const r of matched) {
+    if (!merchTeamCounts.has(r.merchandiser)) merchTeamCounts.set(r.merchandiser, new Map());
+    const tm = merchTeamCounts.get(r.merchandiser);
+    tm.set(r.team, (tm.get(r.team) || 0) + 1);
+  }
+  const primaryTeam = (m) => {
+    const tm = merchTeamCounts.get(m);
+    if (!tm) return 'UNASSIGNED';
+    let best = 'UNASSIGNED', maxC = -1;
+    for (const [k, v] of tm.entries()) {
+      if (v > maxC) { best = k; maxC = v; }
+    }
+    return best;
+  };
+
+  const merchBoard = buildLeaderboard(
+    matched,
+    r => r.merchandiser,
+    r => ({ name: r.merchandiser, team: primaryTeam(r.merchandiser) }),
+    buckets,
+    daysField,
+    fastThreshold,
+    minOrd
+  );
+
+  const overall = summarizeBucket(matched, daysField, fastThreshold);
+  const bucketTotals = buckets.map(b => {
+    const sub = matched.filter(r => r.firstInwDt >= b.from && r.firstInwDt <= b.to);
+    return { bucketKey: b.key, label: b.label, from: b.from, to: b.to, ...summarizeBucket(sub, daysField, fastThreshold) };
+  });
+
+  const vendorBoard = buildLeaderboard(
+    matched.filter(r => r.vendorName && r.vendorName !== '-'),
+    r => r.vendorName.toUpperCase(),
+    r => ({ name: r.vendorName, team: '' }),
+    buckets,
+    daysField,
+    fastThreshold,
+    minOrd
+  );
+
+  // Attach primary team & order count per vendor for quick context
+  const vTeamMap = new Map();
+  for (const r of matched) {
+    const vk = (r.vendorName || '').toUpperCase();
+    if (!vk || vk === '-') continue;
+    if (!vTeamMap.has(vk)) vTeamMap.set(vk, new Map());
+    const tm = vTeamMap.get(vk);
+    tm.set(r.team, (tm.get(r.team) || 0) + 1);
+  }
+  for (const v of vendorBoard) {
+    const tm = vTeamMap.get(v.key);
+    if (tm) {
+      let best = '', maxC = -1;
+      for (const [k, c] of tm.entries()) {
+        if (c > maxC) { best = k; maxC = c; }
+      }
+      v.team = best;
+    }
+  }
+
+  const rankedVendors = vendorBoard.filter(v => v.count >= 10);
+  const rankedVendorsFb = rankedVendors.length ? rankedVendors : vendorBoard.filter(v => v.count >= 5);
+  const fastestVendor = rankedVendorsFb[0] || vendorBoard[0] || null;
+  const slowestVendor = rankedVendorsFb.length > 1 ? rankedVendorsFb[rankedVendorsFb.length - 1] : null;
+
+  const rankedTeams = teamBoard.filter(t => t.name !== 'UNASSIGNED' && t.count >= 20);
+  const rankedTeamsFb = rankedTeams.length ? rankedTeams : teamBoard.filter(t => t.name !== 'UNASSIGNED' && t.count >= 5);
+  const rankedMerchs = merchBoard.filter(m => m.name !== 'UNASSIGNED' && m.count >= 10);
+  const rankedMerchsFb = rankedMerchs.length ? rankedMerchs : merchBoard.filter(m => m.name !== 'UNASSIGNED' && m.count >= 5);
+  const fastestTeam = rankedTeamsFb[0] || teamBoard[0] || null;
+  const fastestMerch = rankedMerchsFb[0] || merchBoard[0] || null;
+  const slowestMerch = rankedMerchsFb.length > 1 ? rankedMerchsFb[rankedMerchsFb.length - 1] : null;
+  const fastestBucket = [...bucketTotals].filter(b => b.avgDays !== null).sort((a, b) => a.avgDays - b.avgDays)[0] || null;
+
+  return {
+    windowKey,
+    winFrom,
+    winTo,
+    processMode,
+    metric,
+    fastDays: fastThreshold,
+    minOrders: minOrd,
+    buckets,
+    bucketTotals,
+    overall: {
+      ...overall,
+      yarnCount: matched.filter(r => r.kind === 'yarn').length,
+      clothCount: matched.filter(r => r.kind === 'cloth').length,
+      finishCount: matched.filter(r => r.kind === 'finish').length,
+      vendorCount: vendorBoard.length,
+      teamCount: teamBoard.length,
+      merchCount: merchBoard.length
+    },
+    highlights: {
+      fastestVendor,
+      slowestVendor,
+      fastestTeam,
+      fastestMerch,
+      slowestMerch,
+      fastestBucket
+    },
+    vendorBoard,
+    teamBoard,
+    merchBoard,
+    filterOptions: {
+      teams: ds.teams,
+      merchs: ds.merchs
+    },
+    queryTimeMs: Date.now() - t0,
+    sqlTimeMs: ds.sqlTimeMs
+  };
+}
+
+async function getDyeingTurnaroundDetail({
+  groupType = 'team', // 'team' | 'merch'
+  groupName = '',
+  processMode = 'all',
+  orderCategory = 'ALL',
+  windowKey = 'last6full',
+  metric = 'first',
+  bucketKey = 'ALL',
+  forceRefresh = false
+} = {}) {
+  const ds = await fetchDyeingTurnaroundDataset(forceRefresh);
+  const buckets = buildTwoMonthBuckets(windowKey);
+  const winFrom = buckets[0].from;
+  const winTo = buckets[buckets.length - 1].to;
+  const target = cleanStr(groupName).toUpperCase();
+  const catUpper = cleanStr(orderCategory).toUpperCase();
+  const daysField = metric === 'full' ? 'fullDays' : 'firstDays';
+
+  const rows = ds.records.filter(r => {
+    if (r.firstInwDt < winFrom || r.firstInwDt > winTo) return false;
+    if (processMode === 'yarn' && r.kind !== 'yarn') return false;
+    else if (processMode === 'cloth' && r.kind !== 'cloth') return false;
+    else if (processMode === 'finish' && r.kind !== 'finish') return false;
+    else if (processMode === 'all' && r.kind === 'finish') return false;
+    if (catUpper && catUpper !== 'ALL' && r.orgSh !== catUpper) return false;
+    if (groupType === 'vendor' ? (r.vendorName || '').toUpperCase() !== target : (groupType === 'merch' ? r.merchandiser !== target : r.team !== target)) return false;
+    if (bucketKey && bucketKey !== 'ALL') {
+      const b = buckets.find(x => x.key === bucketKey);
+      if (b && (r.firstInwDt < b.from || r.firstInwDt > b.to)) return false;
+    }
+    return true;
+  }).map(r => {
+    const b = buckets.find(x => r.firstInwDt >= x.from && r.firstInwDt <= x.to);
+    return { ...r, bucketLabel: b ? b.label : '', bucketKey: b ? b.key : '', turnDays: r[daysField] };
+  }).sort((a, b) => a.turnDays - b.turnDays || b.firstInwDt.localeCompare(a.firstInwDt));
+
+  return {
+    groupType,
+    groupName: target,
+    buckets,
+    totalOrders: rows.length,
+    rows: rows.slice(0, 500)
+  };
+}
+
 module.exports = {
   getDyeingSummary,
   filterAndSortDyeingSummary,
   getDyeingOrderDetail,
   getDyeingTableInventory,
-  getDyeingTableRows
+  getDyeingTableRows,
+  getDyeingTurnaroundReport,
+  getDyeingTurnaroundDetail
 };

@@ -904,7 +904,31 @@ const App = {
    */
   renderStagePerformanceTable(stages) {
     const tbody = document.getElementById('tbody-stage-performance');
+    const tfoot = document.getElementById('tfoot-stage-performance');
     if (!tbody) return;
+    if (tfoot) {
+      const tot = (stages || []).reduce((a, s) => {
+        a.app += Number(s.totalApplicable) || 0;
+        a.cmp += Number(s.completed) || 0;
+        a.e += Number(s.early) || 0;
+        a.o += Number(s.onTime) || 0;
+        a.d += Number(s.delayed) || 0;
+        a.p += Number(s.pending) || 0;
+        a.ov += Number(s.overdue) || 0;
+        return a;
+      }, { app: 0, cmp: 0, e: 0, o: 0, d: 0, p: 0, ov: 0 });
+      tfoot.innerHTML = (stages || []).length ? `<tr>
+        <td class="px-3 py-2">TOTAL (${stages.length} stages)</td>
+        <td class="px-2 py-2 text-center tabular-nums">${tot.app.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums">${tot.cmp.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-emerald-700">${tot.e.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-sky-700">${tot.o.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-red-700">${tot.d.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-amber-700">${tot.p.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-rose-700">${tot.ov.toLocaleString()}</td>
+        <td></td>
+      </tr>` : '';
+    }
 
     tbody.innerHTML = stages.map((s, idx) => {
       const delayBadgeClass = s.avgDelayDays > 30 ? 'bg-red-100 text-red-800 border-red-200' :
@@ -1173,7 +1197,30 @@ const App = {
    */
   renderPartyTable(parties) {
     const tbody = document.getElementById('tbody-party-performance');
+    const tfoot = document.getElementById('tfoot-party-performance');
     if (!tbody) return;
+    if (tfoot) {
+      const list = (parties || []).slice(0, 15);
+      const tot = list.reduce((a, p) => {
+        a.t += Number(p.totalOrders) || 0;
+        a.e += Number(p.early) || 0;
+        a.o += Number(p.onTime) || 0;
+        a.d += Number(p.delayed) || 0;
+        a.p += Number(p.pending) || 0;
+        return a;
+      }, { t: 0, e: 0, o: 0, d: 0, p: 0 });
+      const cmp = tot.e + tot.o + tot.d;
+      tfoot.innerHTML = list.length ? `<tr>
+        <td class="px-2.5 py-2">TOTAL (${list.length} shown)</td>
+        <td class="px-2 py-2 text-center tabular-nums">${tot.t.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-emerald-700">${tot.e.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-sky-700">${tot.o.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-red-700">${tot.d.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-amber-700">${tot.p.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums">${cmp > 0 ? Math.round(((tot.e + tot.o) / cmp) * 100) : 0}%</td>
+        <td></td>
+      </tr>` : '';
+    }
 
     tbody.innerHTML = parties.slice(0, 15).map(p => `
       <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer" onclick="App.filterByParty('${p.partyName}')" title="Click to filter by this Party">
@@ -1194,7 +1241,30 @@ const App = {
    */
   renderMerchandiserTable(merchandisers) {
     const tbody = document.getElementById('tbody-merch-performance');
+    const tfoot = document.getElementById('tfoot-merch-performance');
     if (!tbody) return;
+    if (tfoot) {
+      const list = merchandisers || [];
+      const tot = list.reduce((a, m) => {
+        a.t += Number(m.totalOrders) || 0;
+        a.e += Number(m.early) || 0;
+        a.o += Number(m.onTime) || 0;
+        a.d += Number(m.delayed) || 0;
+        a.p += Number(m.pending) || 0;
+        return a;
+      }, { t: 0, e: 0, o: 0, d: 0, p: 0 });
+      const cmp = tot.e + tot.o + tot.d;
+      tfoot.innerHTML = list.length ? `<tr>
+        <td class="px-2.5 py-2">TOTAL (${list.length} merch)</td>
+        <td class="px-2 py-2 text-center tabular-nums">${tot.t.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-emerald-700">${tot.e.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-sky-700">${tot.o.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-red-700">${tot.d.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums text-amber-700">${tot.p.toLocaleString()}</td>
+        <td class="px-2 py-2 text-center tabular-nums">${cmp > 0 ? Math.round(((tot.e + tot.o) / cmp) * 100) : 0}%</td>
+        <td></td>
+      </tr>` : '';
+    }
 
     tbody.innerHTML = merchandisers.map(m => `
       <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer" onclick="App.filterByMerchandiser('${m.merchandiser}')" title="Click to filter by this Merchandiser">
@@ -1215,7 +1285,28 @@ const App = {
    */
   renderFabricTable(fabrics) {
     const tbody = document.getElementById('tbody-fabric-performance');
+    const tfoot = document.getElementById('tfoot-fabric-performance');
     if (!tbody) return;
+    if (tfoot) {
+      const list = fabrics || [];
+      const tot = list.reduce((a, f) => {
+        a.t += Number(f.totalOrders) || 0;
+        a.e += Number(f.early) || 0;
+        a.o += Number(f.onTime) || 0;
+        a.d += Number(f.delayed) || 0;
+        return a;
+      }, { t: 0, e: 0, o: 0, d: 0 });
+      const cmp = tot.e + tot.o + tot.d;
+      tfoot.innerHTML = list.length ? `<tr>
+        <td class="px-3 py-2">TOTAL (${list.length} fabrics)</td>
+        <td class="px-3 py-2 text-center tabular-nums">${tot.t.toLocaleString()}</td>
+        <td class="px-3 py-2 text-center tabular-nums text-emerald-700">${tot.e.toLocaleString()}</td>
+        <td class="px-3 py-2 text-center tabular-nums text-sky-700">${tot.o.toLocaleString()}</td>
+        <td class="px-3 py-2 text-center tabular-nums text-red-700">${tot.d.toLocaleString()}</td>
+        <td class="px-3 py-2 text-center tabular-nums text-indigo-700">${cmp > 0 ? Math.round(((tot.e + tot.o) / cmp) * 100) : 0}%</td>
+        <td></td>
+      </tr>` : '';
+    }
 
     tbody.innerHTML = fabrics.map(f => `
       <tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer" onclick="App.filterByFabric('${f.fabricType}')" title="Click to filter by Fabric Type">
@@ -1407,8 +1498,20 @@ const App = {
         </div>
       `;
       if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4">${emptyBox}</td></tr>`;
+      const emptyTf = document.getElementById('tfoot-all-orders');
+      if (emptyTf) emptyTf.innerHTML = '';
       if (cardsEl) cardsEl.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50/50">${emptyBox}</div>`;
       return;
+    }
+
+    const ordTfoot = document.getElementById('tfoot-all-orders');
+    if (ordTfoot) {
+      const totMtr = orders.reduce((s, o) => s + (Number(o.orderQty) || 0), 0);
+      ordTfoot.innerHTML = `<tr>
+        <td colspan="9" class="px-2 py-2 text-slate-900">PAGE TOTAL (${orders.length} orders)</td>
+        <td class="px-2 py-2 text-right font-mono font-black tabular-nums whitespace-nowrap">${totMtr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} m</td>
+        <td colspan="2"></td>
+      </tr>`;
     }
 
     const mapped = orders.map(o => {

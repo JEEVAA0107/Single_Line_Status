@@ -55,6 +55,10 @@
             class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap" title="Cloth Dyeing">
             Cloth
           </button>
+          <button type="button" id="dye-mode-speed" onclick="DyeingDept.setMode('speed')"
+            class="px-2 py-1 rounded-md text-emerald-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap" title="Team &amp; Merchandiser Turnaround Speed (Last 6 Months • 2-2-2)">
+            Speed
+          </button>
           <button type="button" id="dye-mode-tables" onclick="DyeingDept.setMode('tables')"
             class="px-2 py-1 rounded-md text-fuchsia-900 hover:bg-white cursor-pointer transition-colors whitespace-nowrap" title="Database Tables">
             Tables <span id="dye-tbl-count-pill" class="ml-0.5 px-1 rounded bg-white/80 text-fuchsia-800 text-[9.5px]">DB</span>
@@ -331,6 +335,7 @@
                   <td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">Loading dyeing orders...</td>
                 </tr>
               </tbody>
+              <tfoot id="dye-orders-tfoot" class="bg-fuchsia-50/90 border-t-2 border-fuchsia-300 font-black text-fuchsia-950 text-[11px]"></tfoot>
             </table>
           </div>
           <div id="dye-orders-footer" class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between">
@@ -363,6 +368,7 @@
                 </tr>
               </thead>
               <tbody id="dye-vendors-tbody" class="divide-y divide-slate-100"></tbody>
+              <tfoot id="dye-vendors-tfoot" class="bg-fuchsia-50/90 border-t-2 border-fuchsia-300 font-black text-fuchsia-950 text-[11px]"></tfoot>
             </table>
           </div>
         </section>
@@ -388,11 +394,185 @@
                 </tr>
               </thead>
               <tbody id="dye-merch-tbody" class="divide-y divide-slate-100"></tbody>
+              <tfoot id="dye-merch-tfoot" class="bg-fuchsia-50/90 border-t-2 border-fuchsia-300 font-black text-fuchsia-950 text-[11px]"></tfoot>
             </table>
           </div>
         </section>
       </div>
 
+    </div>
+
+    <!-- DEDICATED DYEING SPEED LEADERBOARD (1. FACTORY • 2. TEAM • 3. MERCHANDISER • 2-2-2 MONTHS) -->
+    <div id="dye-speed-section" class="hidden space-y-3">
+      <!-- Simple Controls Bar -->
+      <section class="bg-white rounded-xl border border-emerald-200 shadow-2xs p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div class="inline-flex rounded-lg border border-emerald-200 bg-emerald-50/70 p-0.5 font-bold gap-0.5">
+            <button type="button" data-spd-proc="all" onclick="DyeingSpeed.setProcessMode('all')" class="px-2.5 py-1 rounded-md bg-emerald-700 text-white cursor-pointer">All Dyeing (Yarn + Cloth)</button>
+            <button type="button" data-spd-proc="yarn" onclick="DyeingSpeed.setProcessMode('yarn')" class="px-2.5 py-1 rounded-md text-emerald-900 hover:bg-white cursor-pointer">Yarn Dyeing</button>
+            <button type="button" data-spd-proc="cloth" onclick="DyeingSpeed.setProcessMode('cloth')" class="px-2.5 py-1 rounded-md text-emerald-900 hover:bg-white cursor-pointer">Cloth Dyeing</button>
+            <button type="button" data-spd-proc="finish" onclick="DyeingSpeed.setProcessMode('finish')" class="px-2.5 py-1 rounded-md text-emerald-900 hover:bg-white cursor-pointer">Wash / Finish</button>
+          </div>
+
+          <select id="spd-window" onchange="DyeingSpeed.load(false)" class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-800 cursor-pointer">
+            <option value="last6full" selected>Last 6 Months (2-2-2)</option>
+            <option value="rolling6">Rolling 6 Months (Incl. Now)</option>
+            <option value="prev6full">Previous 6 Months (2-2-2)</option>
+          </select>
+
+          <select id="spd-cat" onchange="DyeingSpeed.load(false)" class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold cursor-pointer">
+            <option value="ALL">All Stream</option>
+            <option value="DEPL">DEPL</option>
+            <option value="MTM">MTM</option>
+          </select>
+
+          <select id="spd-team" onchange="DyeingSpeed.load(false)" class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold max-w-[160px] cursor-pointer">
+            <option value="ALL">All 4 Teams</option>
+          </select>
+
+          <select id="spd-metric" onchange="DyeingSpeed.load(false)" class="h-8 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold cursor-pointer">
+            <option value="first" selected>Outward → Next Inward</option>
+            <option value="full">Outward → Final Inward</option>
+          </select>
+
+          <input id="spd-fast-days" type="hidden" value="15">
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+          <button type="button" onclick="document.getElementById('spd-sec-vendor')?.scrollIntoView({behavior:'smooth'})" class="px-2 py-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 font-bold cursor-pointer">1. Factories</button>
+          <button type="button" onclick="document.getElementById('spd-sec-team')?.scrollIntoView({behavior:'smooth'})" class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 font-bold cursor-pointer">2. Teams (4)</button>
+          <button type="button" onclick="document.getElementById('spd-sec-merch')?.scrollIntoView({behavior:'smooth'})" class="px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 font-bold cursor-pointer">3. Merchandisers</button>
+          <span id="spd-meta-range" class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-bold">—</span>
+        </div>
+      </section>
+
+      <!-- 3 Big Clear Answer Cards (Instant 3-Second Reading!) -->
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div id="spd-card-vendor" onclick="document.getElementById('spd-sec-vendor')?.scrollIntoView({behavior:'smooth'})"
+          class="bg-gradient-to-br from-sky-50 to-white rounded-2xl border-2 border-sky-300 p-4 shadow-2xs cursor-pointer hover:shadow-md transition-all">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-800">1. Fastest Dyeing Factory</div>
+          <div class="mt-1.5 text-lg font-black text-slate-900 truncate" id="spd-hi-vendor">—</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-2xl font-black text-sky-800 tabular-nums" id="spd-hi-vendor-days">—</span>
+            <span class="text-xs font-bold text-slate-600" id="spd-hi-vendor-cnt">—</span>
+          </div>
+          <div class="mt-1.5 text-[11px] font-semibold text-slate-500" id="spd-hi-vendor-sub">—</div>
+        </div>
+
+        <div id="spd-card-team" onclick="document.getElementById('spd-sec-team')?.scrollIntoView({behavior:'smooth'})"
+          class="bg-gradient-to-br from-emerald-50 to-white rounded-2xl border-2 border-emerald-300 p-4 shadow-2xs cursor-pointer hover:shadow-md transition-all">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">2. Fastest Team (Out of 4)</div>
+          <div class="mt-1.5 text-lg font-black text-slate-900 truncate" id="spd-hi-team">—</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-2xl font-black text-emerald-800 tabular-nums" id="spd-hi-team-days">—</span>
+            <span class="text-xs font-bold text-slate-600" id="spd-hi-team-cnt">—</span>
+          </div>
+          <div class="mt-1.5 text-[11px] font-semibold text-slate-500" id="spd-hi-team-sub">—</div>
+        </div>
+
+        <div id="spd-card-merch" onclick="document.getElementById('spd-sec-merch')?.scrollIntoView({behavior:'smooth'})"
+          class="bg-gradient-to-br from-indigo-50 to-white rounded-2xl border-2 border-indigo-300 p-4 shadow-2xs cursor-pointer hover:shadow-md transition-all">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">3. Fastest Merchandiser</div>
+          <div class="mt-1.5 text-lg font-black text-slate-900 truncate" id="spd-hi-merch">—</div>
+          <div class="mt-1 flex items-baseline justify-between gap-2">
+            <span class="text-2xl font-black text-indigo-800 tabular-nums" id="spd-hi-merch-days">—</span>
+            <span class="text-xs font-bold text-slate-600" id="spd-hi-merch-cnt">—</span>
+          </div>
+          <div class="mt-1.5 text-[11px] font-semibold text-slate-500" id="spd-hi-merch-sub">—</div>
+        </div>
+      </section>
+
+      <!-- Simple Color Legend -->
+      <div class="px-3 py-1.5 bg-white rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div id="spd-legend-tags" class="flex flex-wrap items-center gap-3 font-bold">
+          <span class="text-slate-600">Outward → Next Inward: <b class="text-slate-900">Lower days = Faster!</b></span>
+          <span class="inline-flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>Fast (≤ 15 days)</span>
+          <span class="inline-flex items-center gap-1 text-sky-700"><span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span>Good (15–22 days)</span>
+          <span class="inline-flex items-center gap-1 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Moderate (22–30 days)</span>
+          <span class="inline-flex items-center gap-1 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Slow (&gt; 30 days)</span>
+        </div>
+        <span class="text-slate-500 font-semibold" id="spd-meta-time">—</span>
+      </div>
+
+      <!-- SECTION 1: FASTEST DYEING FACTORIES (MILL WISE) -->
+      <section id="spd-sec-vendor" class="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
+        <div class="px-3.5 py-2.5 bg-sky-50 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs sm:text-sm font-black text-sky-950">1. Which Dyeing Factory Finishes Fastest?</h2>
+          </div>
+          <div class="flex items-center gap-2 text-[11px]">
+            <button type="button" id="spd-vendor-toggle-btn" onclick="DyeingSpeed.toggleAllVendors()"
+              class="px-2.5 py-1 rounded-md bg-white hover:bg-sky-100 border border-sky-300 text-sky-900 font-bold cursor-pointer">Show All Factories</button>
+            <span class="font-bold text-sky-900" id="spd-vendor-count">0 factories</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs erp-table">
+            <thead id="spd-vendor-thead" class="bg-slate-50 border-b border-slate-200 text-[10.5px] uppercase text-slate-600"></thead>
+            <tbody id="spd-vendor-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Loading dyeing factories...</td></tr>
+            </tbody>
+            <tfoot id="spd-vendor-tfoot" class="bg-sky-50/90 border-t-2 border-sky-300 font-black text-sky-950 text-[11px]"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 2: FASTEST TEAMS (4 TEAMS ONLY) -->
+      <section id="spd-sec-team" class="bg-white rounded-xl border border-emerald-200 shadow-2xs overflow-hidden">
+        <div class="px-3.5 py-2.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs sm:text-sm font-black text-emerald-950">2. Which Team Gets Dyeing Inward Fastest? (4 Teams)</h2>
+          <span class="text-[11px] font-bold text-emerald-900" id="spd-team-count">4 teams</span>
+        </div>
+        <!-- Visual 4-Team Race Cards -->
+        <div id="spd-team-cards" class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 border-b border-slate-100 bg-slate-50/50"></div>
+        <!-- Clean 2-2-2 Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs erp-table">
+            <thead id="spd-team-thead" class="bg-slate-50 border-b border-slate-200 text-[10.5px] uppercase text-slate-600"></thead>
+            <tbody id="spd-team-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Loading teams...</td></tr>
+            </tbody>
+            <tfoot id="spd-team-tfoot" class="bg-emerald-50/90 border-t-2 border-emerald-300 font-black text-emerald-950 text-[11px]"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 3: FASTEST MERCHANDISERS (SPLIT BY 4 TEAMS) -->
+      <section id="spd-sec-merch" class="bg-white rounded-xl border border-indigo-200 shadow-2xs overflow-hidden">
+        <div class="px-3.5 py-2.5 bg-indigo-50 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-xs sm:text-sm font-black text-indigo-950">3. Which Merchandiser Finishes Orders Fastest? (Team-Wise)</h2>
+          <div class="flex items-center gap-2">
+            <div class="inline-flex rounded-lg border border-indigo-200 bg-white/80 p-0.5 text-[10.5px] font-bold gap-0.5">
+              <button type="button" data-spd-mv="grouped" onclick="DyeingSpeed.setMerchView('grouped')" class="px-2.5 py-0.5 rounded bg-indigo-700 text-white cursor-pointer">Split by 4 Teams</button>
+              <button type="button" data-spd-mv="flat" onclick="DyeingSpeed.setMerchView('flat')" class="px-2.5 py-0.5 rounded text-indigo-900 hover:bg-white cursor-pointer">All Ranked</button>
+            </div>
+            <span class="text-[11px] font-bold text-indigo-900" id="spd-merch-count">0 merchandisers</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs erp-table">
+            <thead id="spd-merch-thead" class="bg-slate-50 border-b border-slate-200 text-[10.5px] uppercase text-slate-600"></thead>
+            <tbody id="spd-merch-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Loading merchandisers...</td></tr>
+            </tbody>
+            <tfoot id="spd-merch-tfoot" class="bg-indigo-50/90 border-t-2 border-indigo-300 font-black text-indigo-950 text-[11px]"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- Clean Comparison Bar Chart -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-2xs p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="text-xs font-black text-slate-900 uppercase tracking-wide" id="spd-chart-title">2-2-2 Months Visual Chart</h2>
+          <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[10.5px] font-bold gap-0.5">
+            <button type="button" data-spd-cg="vendor" onclick="DyeingSpeed.setChartGroup('vendor')" class="px-2.5 py-0.5 rounded text-slate-700 hover:bg-white cursor-pointer">Top 10 Factories</button>
+            <button type="button" data-spd-cg="team" onclick="DyeingSpeed.setChartGroup('team')" class="px-2.5 py-0.5 rounded bg-slate-900 text-white cursor-pointer">4 Teams</button>
+            <button type="button" data-spd-cg="merch" onclick="DyeingSpeed.setChartGroup('merch')" class="px-2.5 py-0.5 rounded text-slate-700 hover:bg-white cursor-pointer">Top 12 Merch</button>
+          </div>
+        </div>
+        <div class="relative h-[220px] sm:h-[240px]">
+          <canvas id="spd-chart"></canvas>
+        </div>
+      </section>
     </div>
 
     <!-- DEDICATED ALL DYEING DB TABLES EXPLORER (STRICT READ-ONLY) -->
@@ -505,9 +685,11 @@
     class="hidden fixed bottom-4 right-4 z-40 px-3 py-2 rounded-full bg-slate-900/90 hover:bg-fuchsia-700 text-white text-xs font-bold shadow-lg backdrop-blur transition-all cursor-pointer"
     title="Back to Top">↑ Top</button>
 
+  <script src="/vendor/chart.umd.min.js?v=4.4.1" defer></script>
   <script src="/js/shared-filters.js?v=2.5"></script>
-  <script src="/js/components/header-nav.js?v=1.30"></script>
-  <script src="/js/dyeing.js?v=1.10"></script>
+  <script src="/js/components/header-nav.js?v=1.37"></script>
+  <script src="/js/dyeing.js?v=1.12"></script>
+  <script src="/js/dyeing-speed.js?v=1.3"></script>
 </body>
 
 </html>

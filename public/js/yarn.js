@@ -706,11 +706,35 @@ const YarnDept = {
 
   renderDesktopTable() {
     const tbody = document.getElementById('yarn-table-tbody');
+    const tfoot = document.getElementById('yarn-table-tfoot');
     if (!tbody) return;
 
     if (this.orders.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-12 text-center text-slate-400 text-xs">No designs found for current filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       return;
+    }
+
+    if (tfoot) {
+      const s = this.orders.reduce((a, o) => {
+        a.ordMtr += Number(o.orderMtrs) || 0;
+        a.req += Number(o.requiredKg) || 0;
+        a.gOut += Number(o.greyOutwardKg) || 0;
+        a.dIn += Number(o.dyedInwardKg) || 0;
+        a.dOut += Number(o.dyedOutwardKg) || 0;
+        a.bal += Number(o.dyedStoreBalanceKg) || 0;
+        a.ret += (Number(o.greyReturnKg) || 0) + (Number(o.dyedReturnTotalKg) || 0);
+        return a;
+      }, { ordMtr: 0, req: 0, gOut: 0, dIn: 0, dOut: 0, bal: 0, ret: 0 });
+      tfoot.innerHTML = `<tr>
+        <td class="px-3 py-2">TOTAL (${this.orders.length} designs) • ${this.fmtKg(s.ordMtr)} m</td>
+        <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtKg(s.req)} kg</td>
+        <td class="px-3 py-2 tabular-nums whitespace-nowrap">Grey Out: ${this.fmtKg(s.gOut)} kg</td>
+        <td class="px-3 py-2 text-right tabular-nums text-purple-900 whitespace-nowrap">${this.fmtKg(s.dIn)} kg</td>
+        <td class="px-3 py-2 tabular-nums whitespace-nowrap">Dyed Out: ${this.fmtKg(s.dOut)} kg</td>
+        <td class="px-3 py-2 text-right tabular-nums whitespace-nowrap"><div>Bal: ${this.fmtKg(s.bal)} kg</div><div class="text-[9.5px] text-amber-800">Ret: ${this.fmtKg(s.ret)} kg</div></td>
+        <td></td>
+      </tr>`;
     }
 
     tbody.innerHTML = this.orders.map(o => {

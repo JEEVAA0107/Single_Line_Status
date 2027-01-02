@@ -321,11 +321,36 @@ const FinishedTransfers = {
 
   renderTable() {
     const tbody = document.getElementById('trf-tbody');
+    const tfoot = document.getElementById('trf-tfoot');
     const mobile = document.getElementById('trf-mobile-cards');
     if (this.rows.length === 0) {
       tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 text-xs">No design-to-design transfers match your filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       mobile.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No design-to-design transfers match your filters.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.trfMtr += Number(r.trfMtr) || 0;
+        a.pcs += Number(r.pcs) || 0;
+        a.inwMtr += Number(r.inwMtr) || 0;
+        a.invMtr += Number(r.exactInvoices ? r.exactInvTotalMtr : r.soldMtr) || 0;
+        a.balMtr += r.hasExactTrace
+          ? ((Number(r.balanceMtr) || 0) + (Number(r.unreceivedMtr) || 0))
+          : (Number(r.balanceMtr) || 0);
+        return a;
+      }, { trfMtr: 0, pcs: 0, inwMtr: 0, invMtr: 0, balMtr: 0 });
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="3" class="px-2 py-2 text-teal-950">PAGE TOTAL (${this.rows.length} transfers)</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div>${this.fmtMtr(s.trfMtr)}</div><div class="text-[9px] text-teal-800">${this.fmtNum(s.pcs)} pcs</div></td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${s.inwMtr > 0 ? this.fmtMtr(s.inwMtr) : '—'}</td>
+          <td></td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap">${this.fmtNum(s.invMtr, 2)} m</td>
+          <td class="px-2 py-2 text-right tabular-nums text-rose-800 whitespace-nowrap">${this.fmtNum(s.balMtr, 2)} m</td>
+          <td></td>
+        </tr>`;
     }
 
     tbody.innerHTML = this.rows.map((r, i) => {

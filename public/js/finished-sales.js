@@ -334,6 +334,7 @@ const FinishedSales = {
     const colgroup = document.getElementById('sal-colgroup');
     const thead = document.getElementById('sal-thead');
     const tbody = document.getElementById('sal-tbody');
+    const tfoot = document.getElementById('sal-tfoot');
     const mob = document.getElementById('sal-mobile-cards');
 
     if (this.viewMode === 'design') {
@@ -369,8 +370,29 @@ const FinishedSales = {
       }
       if (!this.rows.length) {
         if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">No sales records found for the current filters.</td></tr>`;
+        if (tfoot) tfoot.innerHTML = '';
         if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No sales records found.</div>`;
         return;
+      }
+      if (tfoot) {
+        const s = this.rows.reduce((a, r) => {
+          a.invs += Number(r.invCount) || 0;
+          a.tot += Number(r.totalMtr) || 0;
+          a.dom += Number(r.domMtr) || 0;
+          a.exp += Number(r.expMtr) || 0;
+          a.val += (Number(r.domAmt) || 0) + (Number(r.expInrEstAmt) || 0);
+          return a;
+        }, { invs: 0, tot: 0, dom: 0, exp: 0, val: 0 });
+        tfoot.innerHTML = `
+          <tr>
+            <td colspan="4" class="px-2 py-2 text-sky-950">PAGE TOTAL (${this.rows.length} designs)</td>
+            <td class="px-1.5 py-2 text-right tabular-nums">${this.fmtN(s.invs)}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.tot)} m</td>
+            <td class="px-1.5 py-2 text-right tabular-nums text-emerald-800 whitespace-nowrap">${s.dom > 0 ? `${this.fmtM(s.dom)} m` : '—'}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums text-violet-800 whitespace-nowrap">${s.exp > 0 ? `${this.fmtM(s.exp)} m` : '—'}</td>
+            <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtInr(s.val)}</td>
+            <td></td>
+          </tr>`;
       }
       if (tbody) {
         tbody.innerHTML = this.rows.map(r => `
@@ -447,8 +469,26 @@ const FinishedSales = {
     }
     if (!this.rows.length) {
       if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-10 text-center text-slate-400 text-xs">No sales invoices found for the current filters.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">No sales invoices found.</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.mtr += Number(r.mtr) || 0;
+        a.inr += r.invMode === 'Export' ? (Number(r.amtInrEst) || 0) : (Number(r.amount) || 0);
+        return a;
+      }, { mtr: 0, inr: 0 });
+      const avgRate = s.mtr > 0.01 ? s.inr / s.mtr : 0;
+      const grandNote = this.filteredTotalMtr > s.mtr + 0.5 ? ` • Filtered: ${this.fmtM(this.filteredTotalMtr)} m` : '';
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="7" class="px-2 py-2 text-sky-950">PAGE TOTAL (${this.rows.length} lines)${grandNote}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.mtr)} m</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-slate-600 whitespace-nowrap">${avgRate > 0 ? `₹${this.fmtAmt(avgRate)}` : '—'}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtInr(s.inr)}</td>
+        </tr>`;
     }
 
     if (tbody) {

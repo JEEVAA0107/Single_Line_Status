@@ -270,12 +270,42 @@ const ProcessDesignStatus = {
 
   renderDetailTable() {
     const tbody = document.getElementById('pds-tbody');
+    const tfoot = document.getElementById('pds-tfoot');
     const mob = document.getElementById('pds-mobile-cards');
     if (!this.rows.length) {
       const empty = 'No design process status records match the selected filters.';
       if (tbody) tbody.innerHTML = `<tr><td colspan="12" class="px-4 py-10 text-center text-slate-400 text-xs">${empty}</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       if (mob) mob.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 px-4 py-10 text-center text-slate-400 text-xs">${empty}</div>`;
       return;
+    }
+
+    if (tfoot) {
+      const s = this.rows.reduce((a, r) => {
+        a.ord += Number(r.ordMtr) || 0;
+        a.greyNet += Number(r.greyNetDely) || 0;
+        a.greyRtn += Number(r.greyRtn) || 0;
+        a.finalDly += Number(r.finalDely) || 0;
+        a.prosInwd += Number(r.prosInwd) || 0;
+        a.pass += Number(r.passMtr) || 0;
+        a.rtn += Number(r.rtnMtr) || 0;
+        a.bit += Number(r.bitMtr) || 0;
+        a.buyDly += Number(r.buyDelyMtr) || 0;
+        a.ordBal += Number(r.ordBal) || 0;
+        return a;
+      }, { ord: 0, greyNet: 0, greyRtn: 0, finalDly: 0, prosInwd: 0, pass: 0, rtn: 0, bit: 0, buyDly: 0, ordBal: 0 });
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="4" class="px-2 py-2 text-indigo-950">PAGE TOTAL (${this.rows.length} designs)</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.ord)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-amber-800 whitespace-nowrap"><div>${this.fmtM(s.greyNet)}</div>${s.greyRtn > 0 ? `<div class="text-[8.5px] text-rose-700">Rtn ${this.fmtM(s.greyRtn)}</div>` : ''}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(s.finalDly)}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums text-teal-800 whitespace-nowrap">${this.fmtM(s.prosInwd)}</td>
+          <td></td>
+          <td class="px-1.5 py-2 text-[9px] tabular-nums leading-tight"><span class="text-emerald-800">OK ${this.fmtM(s.pass)}</span>${s.rtn > 0 ? ` · <span class="text-rose-700">R ${this.fmtM(s.rtn)}</span>` : ''}${s.bit > 0 ? ` · <span class="text-amber-800">B ${this.fmtM(s.bit)}</span>` : ''}</td>
+          <td class="px-1.5 py-2 text-right tabular-nums whitespace-nowrap"><div class="text-emerald-800">${this.fmtM(s.buyDly)}</div><div class="text-[9px] text-amber-900">Bal ${this.fmtM(s.ordBal)}</div></td>
+          <td></td>
+        </tr>`;
     }
 
     if (tbody) {
@@ -359,10 +389,47 @@ const ProcessDesignStatus = {
   renderGroupTable() {
     document.getElementById('pds-group-col-name').textContent = this.tab === 'buyer' ? 'Buyer' : 'Merchandiser';
     const tb = document.getElementById('pds-group-tbody');
+    const tf = document.getElementById('pds-group-tfoot');
     if (!tb) return;
     if (!this.groups.length) {
       tb.innerHTML = '<tr><td colspan="14" class="px-4 py-10 text-center text-slate-400">No groups found.</td></tr>';
+      if (tf) tf.innerHTML = '';
       return;
+    }
+    if (tf) {
+      const s = this.groups.reduce((a, g) => {
+        a.orders += Number(g.orders) || 0;
+        a.withPo += Number(g.withPo) || 0;
+        a.del += Number(g.delivered) || 0;
+        a.ordMtr += Number(g.ordMtr) || 0;
+        a.gDly += Number(g.greyDely) || 0;
+        a.gRtn += Number(g.greyRtn) || 0;
+        a.fDly += Number(g.finalDely) || 0;
+        a.pInw += Number(g.prosInwd) || 0;
+        a.pBal += Number(g.inwBal) || 0;
+        a.pass += Number(g.passMtr) || 0;
+        a.rb += (Number(g.rtnMtr) || 0) + (Number(g.bitMtr) || 0);
+        a.bDly += Number(g.buyDelyMtr) || 0;
+        a.oBal += Number(g.ordBal) || 0;
+        return a;
+      }, { orders: 0, withPo: 0, del: 0, ordMtr: 0, gDly: 0, gRtn: 0, fDly: 0, pInw: 0, pBal: 0, pass: 0, rb: 0, bDly: 0, oBal: 0 });
+      tf.innerHTML = `
+        <tr>
+          <td class="px-3 py-2">TOTAL (${this.groups.length} groups)</td>
+          <td class="px-2 py-2 text-right tabular-nums">${this.fmtN(s.orders)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-violet-800">${this.fmtN(s.withPo)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtN(s.del)}</td>
+          <td class="px-2 py-2 text-right tabular-nums">${this.fmtM(s.ordMtr)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtM(s.gDly)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-rose-700">${this.fmtM(s.gRtn)}</td>
+          <td class="px-2 py-2 text-right tabular-nums">${this.fmtM(s.fDly)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-teal-800">${this.fmtM(s.pInw)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-rose-700">${this.fmtM(s.pBal)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-sky-800">${this.fmtM(s.pass)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-amber-800">${this.fmtM(s.rb)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-emerald-800">${this.fmtM(s.bDly)}</td>
+          <td class="px-2 py-2 text-right tabular-nums text-amber-900">${this.fmtM(s.oBal)}</td>
+        </tr>`;
     }
     tb.innerHTML = this.groups.map(g => `
       <tr class="hover:bg-indigo-50/40 cursor-pointer" onclick="ProcessDesignStatus.drillGroup('${this.escAttr(g.key)}')">
@@ -573,6 +640,23 @@ const ProcessDesignStatus = {
 
       const tb = document.getElementById('pds-lc-tbody');
       if (tb) {
+        const ltf = document.getElementById('pds-lc-tfoot');
+        if (ltf) {
+          if (!this.lcRows.length) ltf.innerHTML = '';
+          else {
+            const pcs = this.lcRows.reduce((s, x) => s + (Number(x.pcs) || 0), 0);
+            const mtrs = this.lcRows.reduce((s, x) => s + (Number(x.mtrs) || 0), 0);
+            const billAmt = this.lcRows.reduce((s, x) => s + (x.sord === 4 ? (Number(x.bitMtr) || Number(x.nett) || 0) : 0), 0);
+            ltf.innerHTML = `
+              <tr>
+                <td colspan="7" class="px-2 py-2">PAGE TOTAL (${this.lcRows.length} rows)</td>
+                <td class="px-2 py-2 text-right tabular-nums">${this.fmtN(pcs)}</td>
+                <td class="px-2 py-2 text-right tabular-nums whitespace-nowrap">${this.fmtM(mtrs)} m</td>
+                <td class="px-2 py-2 tabular-nums text-emerald-900 whitespace-nowrap">${billAmt > 0 ? `Bill Total: ₹${billAmt.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—'}</td>
+                <td></td>
+              </tr>`;
+          }
+        }
         tb.innerHTML = this.lcRows.length === 0
           ? '<tr><td colspan="11" class="px-4 py-10 text-center text-slate-400">No PO lifecycle records found.</td></tr>'
           : this.lcRows.map(x => `
